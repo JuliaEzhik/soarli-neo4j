@@ -44,12 +44,12 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
     },
     { id: "learn", label: "Learn next", short: "Learn" },
     { id: "soarli", label: "Soarli", short: "Soarli" },
-    { id: "settings", label: "Settings", short: "Settings" },
   ];
   const [tab, setTab] = useState(tabs[0].id);
   const [keepSoarli, setKeepSoarli] = useState(false);
   const [soarliAsk, setSoarliAsk] = useState<{ id: string; text: string } | null>(null);
   const extra = extraTabs.find((t) => t.id === tab);
+  const openSettings = () => setTab("settings");
 
   useEffect(() => {
     if (tab === "soarli") setKeepSoarli(true);
@@ -79,6 +79,9 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
         <AIStatus />
         <div className="jw-user">
           <span className="field-hint jw-user-email">{user?.isAnonymous ? "Guest" : user?.email}</span>
+          <button type="button" className="icon-btn" onClick={openSettings} aria-label="Settings" title="Settings" aria-current={tab === "settings" ? "page" : undefined}>
+            <SettingsGearIcon />
+          </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onSignOut}>
             Sign out
           </button>
@@ -106,10 +109,10 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
       <main className="jw-main">
         {extra?.render()}
         {tab === "feed" && (
-          <FeedView jobs={data.jobs} applications={data.applications} newIds={data.newIds} onSeed={data.seed} onOpenSettings={() => setTab("settings")} />
+          <FeedView jobs={data.jobs} applications={data.applications} newIds={data.newIds} onSeed={data.seed} onOpenSettings={openSettings} />
         )}
         {tab === "matches" && (
-          <TopMatchesView jobsCount={data.jobs.length} onAskSoarli={askSoarli} onOpenSettings={() => setTab("settings")} />
+          <TopMatchesView jobsCount={data.jobs.length} onAskSoarli={askSoarli} onOpenSettings={openSettings} />
         )}
         {tab === "tracker" && (
           <TrackerView applications={data.applications} jobsById={data.jobsById} onAskSoarli={askSoarli} />
@@ -145,5 +148,20 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
       )}
     </div>
     </AgentsProvider>
+  );
+}
+
+/** Same gear mark as on New positions (MotivationPanel). */
+function SettingsGearIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M19.4 13.5a1.4 1.4 0 0 0 .3 1.5l.1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.4 1.4 0 0 0-1.5-.3 1.4 1.4 0 0 0-.8 1.3V18a1.8 1.8 0 1 1-3.6 0v-.1a1.4 1.4 0 0 0-.9-1.3 1.4 1.4 0 0 0-1.5.3l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.4 1.4 0 0 0 .3-1.5 1.4 1.4 0 0 0-1.3-.8H6a1.8 1.8 0 1 1 0-3.6h.1a1.4 1.4 0 0 0 1.3-.9 1.4 1.4 0 0 0-.3-1.5l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.4 1.4 0 0 0 1.5.3h.1a1.4 1.4 0 0 0 .8-1.3V6a1.8 1.8 0 1 1 3.6 0v.1a1.4 1.4 0 0 0 .8 1.3 1.4 1.4 0 0 0 1.5-.3l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.4 1.4 0 0 0-.3 1.5v.1a1.4 1.4 0 0 0 1.3.8H18a1.8 1.8 0 1 1 0 3.6h-.1a1.4 1.4 0 0 0-1.3.8Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
