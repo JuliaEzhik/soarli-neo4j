@@ -1,4 +1,21 @@
-# Demo script (3 minutes)
+# Demo script
+
+## Relate pitch (1–2 minutes)
+
+**Setup:** `npm run seed:relate` once; `npm run dev:local`; sign in; **Settings → Use demo CV**; **Settings → Local graph → Load demo data**.
+
+| Time | Say / show |
+|---|---|
+| 0:00 | “Soarli is a private job copilot. Relate is its **local shared memory** — Context, connected — so agents stop guessing why you were rejected.” |
+| 0:15 | Open a **rejected** Mira app → **What Soarli sees**: Pattern / Possible pattern badges with “based on N applications”. |
+| 0:35 | Soarli chat: **“What went wrong?”** → Agent trace **read from graph** · evidence levels, no invented reason. |
+| 0:55 | **“Where should I focus?”** → stage counts by industry / role. |
+| 1:10 | **Learn next** → courses under Patterns. Caption: notes & insights stay on-device (OPFS); Delete my graph never touches Firestore. |
+| 1:30 | Optional: `npx relate query ./relate-store "MATCH (i:Insight) RETURN i.level, i.evidenceCount"` |
+
+---
+
+## Full product demo (3 minutes)
 
 **Setup before recording**
 - Gemini Nano shows "ready" in Chrome.
@@ -60,6 +77,7 @@ Use the mermaid diagram from the README. Points to make:
   - cloud with Grounding for research
   - `inferenceSource` drives the LOCAL/CLOUD badges
 - **Privacy router:** an anonymized profile built on-device, a leak check, and a preview the user must approve.
+- **Relate:** local OPFS graph for evidence-based Insights; Manager **read from graph** / **wrote to graph**; notes never go to cloud Gemini.
 - **Firebase services:**
   - Firestore `onSnapshot` for the live feed
   - Remote Config for thresholds and models

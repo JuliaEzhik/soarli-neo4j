@@ -64,11 +64,11 @@ Each application also keeps the job card and the date you applied. Tracker data 
 
 ## Architecture
 
-Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It classifies the intent (Gemini Nano on-device, with a rule-based fallback), routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context only through stored data (Firestore emulator now; the Relate graph later).
+Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It classifies the intent (Gemini Nano on-device, with a rule-based fallback), routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context through Firestore (emulator) **and** a local **Relate** graph (browser OPFS / Node markdown store).
 
 ```mermaid
 flowchart TB
-  User([You]) --> Manager["Soarli (Manager)<br/>route · orchestrate · compose"]
+  User([You]) --> Manager["Soarli (Manager)<br/>route · read/write graph · compose"]
   Manager --> Scout["Job Scout"]
   Manager --> Tracker["Tracker"]
   Manager --> Follow["Follow-up"]
@@ -76,8 +76,9 @@ flowchart TB
   Manager --> Writer["Writer"]
   Manager --> Learn["Learning Coach"]
   Manager --> Opt["Optimizer"]
-  Scout & Tracker & Follow & Interview & Writer & Learn & Opt --> Store[("Shared store<br/>Firestore emulator<br/>companies · skills · weaknesses ·<br/>cvWeaknesses · interviewInsights ·<br/>rejectionReasons · replyEvaluations ·<br/>learningResources · followUps · drafts · agentRuns")]
-  Store -. later .-> Graph[(Relate graph)]
+  Scout & Tracker & Follow & Interview & Writer & Learn & Opt --> Store[("Firestore emulator<br/>agent docs · applications")]
+  Manager <--> Graph[("Relate local graph<br/>OPFS / relate-store<br/>Insights · evidence · courses")]
+  Store -. mirror apps .-> Graph
 ```
 
 | Specialist | What it does |
@@ -85,10 +86,55 @@ flowchart TB
 | **Job Scout** | Ranks jobs for your CV; CV tips that only reword what’s already there (never invents experience). |
 | **Tracker** | My applications: statuses, dates, CV version, documents; **archive** instead of delete; duplicate/repost warnings. |
 | **Follow-up** | Finds stale applications and proposes when/how to follow up; drafting goes back via the Manager to the Writer. |
-| **Interview Coach** | On **rejected** applications: reads roadmap stage + step notes (CV screen / HR / technical / behavioural) and coaches from that — no separate Coach tab. |
+| **Interview Coach** | On **rejected** applications: reads roadmap stage + step notes (CV screen / HR / technical / behavioural) and coaches from that — no separate Coach tab. Notes stay on-device (Nano or rules). |
 | **Writer** | Cover letters, recruiter replies, follow-up emails, form answers in your style. |
-| **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses (prefer free providers). |
+| **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses and graph Patterns (prefer free providers). |
 | **Optimizer** | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps. |
+
+## Relate — local shared memory
+
+Built on Soarli (**#BuildHybridAI**). Relate hackathon work starts after commit `e1b7f32` (graph module from `3ef27e1` onward).
+
+**Context, connected:** applications, rejections, stages, skills, courses, and **Insights** live in a property graph. The Manager traces **read from graph** / **wrote to graph** with the Cypher statement name.
+
+**Evidence rule (never invent a reason from one rejection):**
+
+| Evidence | Insight level |
+|---|---|
+| 1 rejection | **Observation** |
+| 2 sharing stage / role / industry / gap / topic | **Possible pattern** |
+| 3+, or 2 + corroborating interview notes | **Pattern** |
+
+**Privacy:** notes, rejection texts, and insights never leave the device and are never shared. Real user graphs only in browser **OPFS** (`opfs://soarli`) or a gitignored local path; only the fictional `relate-store/` Mira demo is committed. Interview notes / rejection analysis: **Gemini Nano only** (else local rules + tell the user) — never silent cloud. No telemetry from the graph layer. **Settings → Local graph → Delete my graph** wipes Relate only (Firestore untouched).
+
+```mermaid
+flowchart LR
+  Apps[Applications] --> Rej[Rejections]
+  Rej --> Ins[Insights]
+  Ins -->|ABOUT| StageOrGap[Stage / Topic / Weakness]
+  Ins -->|SUPPORTED_BY| Rej
+  Course[Courses] -->|TEACHES| SkillOrGap[Skill / Weakness]
+  User[User] -->|APPLIED_TO| Apps
+```
+
+### Quick start (Relate)
+
+```bash
+npm install --legacy-peer-deps
+npm run seed:relate          # Mira demo → ./relate-store (markdown vault)
+npx relate query ./relate-store "MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10"
+npm run relate:copy-wasm     # optional public/ copy; Vite also loads @relate/relate-wasm
+npm run dev:local            # Settings → Load demo data (browser OPFS) · ask Soarli below
+```
+
+**Example questions (after Load demo data or seed):**
+
+- “What went wrong?” → Insights with level + evidence counts  
+- “Where should I focus?” → stage reach by industry / role family  
+- “What should I learn next?” → courses under Patterns  
+- Application detail → **What Soarli sees** (Observation / Possible pattern / Pattern badges)
+
+Inspect the committed demo: `relate-store/` (User **Mira Beispiel**, ~30 applications, ATS + SQL logistics arcs).
 
 ```mermaid
 flowchart LR
