@@ -15,7 +15,7 @@ export async function runLegacyEngine(agent: AgentId, req: AgentRequest, ctx: Ag
   const out = await handleAssistantTurn({
     text: req.text,
     ctx: ctx.app,
-    applications: ctx.applications,
+    applications: ctx.applications.filter((a) => !a.archived),
     feeds: ctx.feeds,
     jobs: ctx.jobs,
     runtime: ctx.legacy.runtime,

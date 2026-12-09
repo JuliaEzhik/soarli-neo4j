@@ -359,6 +359,7 @@ export function JobCard({
   onDismiss,
   onCompany,
   footer,
+  duplicateWarning,
 }: {
   card: JobCardSnapshot;
   source: JobSource;
@@ -369,6 +370,8 @@ export function JobCard({
   onCompany?: () => void;
   /** Replaces the ✅/❌ buttons (e.g. "Add to tracker" in the extension). */
   footer?: ReactNode;
+  /** Tracker found the same company + a similar title (possible repost). */
+  duplicateWarning?: string;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -422,6 +425,12 @@ export function JobCard({
           <p className="jw-card-location">{card.location || "Location not listed"}</p>
 
           <p className="jw-card-posted">{card.postedLabel || "Posted recently"}</p>
+
+          {duplicateWarning ? (
+            <p className="jw-card-duplicate" role="note" title="Checked by the Tracker agent">
+              ⚠️ {duplicateWarning}
+            </p>
+          ) : null}
 
           <p className="jw-apply-line">
             📝{" "}

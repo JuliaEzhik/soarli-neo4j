@@ -1,7 +1,11 @@
 import {
   APP_RESULTS,
   APP_STATUSES,
+  archivePatch,
   changeStatus,
+  companyId,
+  unarchivePatch,
+  type ApplicationDocument,
   createApplication,
   deleteStatusEvent,
   deleteStep,
@@ -16,7 +20,7 @@ import {
   type Job,
 } from "@soarli/core";
 import { useEffect, useMemo, useState } from "react";
-import { createApplicationDoc, deleteApplication, saveApplication } from "../../services/data.ts";
+import { createApplicationDoc, saveApplication } from "../../services/data.ts";
 import { useSoarli } from "../../state/SoarliProvider.tsx";
 import { ApplicationAiTools } from "./ApplicationAiTools.tsx";
 import { JobCardBody } from "../JobCard.tsx";
@@ -116,13 +120,16 @@ export function TrackerView({
     return () => mq.removeEventListener("change", fn);
   }, []);
 
-  const totals = useMemo(() => trackerTotals(applications), [applications]);
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedCount = useMemo(() => applications.filter((a) => a.archived).length, [applications]);
+  const visible = useMemo(() => applications.filter((a) => !!a.archived === showArchived), [applications, showArchived]);
+  const totals = useMemo(() => trackerTotals(visible), [visible]);
   const rows = useMemo(
     () =>
       sortApplications(
-        applications.filter((a) => (filter === "all" || a.status === filter) && matchesSearch(a, query)),
+        visible.filter((a) => (filter === "all" || a.status === filter) && matchesSearch(a, query)),
       ),
-    [applications, filter, query],
+    [visible, filter, query],
   );
   const active = applications.find((a) => a.id === activeId) ?? null;
   const isFiltered = filter !== "all" || query.trim().length > 0;
@@ -155,7 +162,14 @@ export function TrackerView({
             <h2 className="panel-title" id="jw-tracker-title">
               My applications
             </h2>
-            <p className="panel-desc">{applications.length ? T.note_items(applications.length) : T.note_empty}</p>
+            <p className="panel-desc">
+              {showArchived ? T.archived_note(visible.length) : visible.length ? T.note_items(visible.length) : T.note_empty}
+            </p>
+            {archivedCount || showArchived ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setShowArchived((v) => !v), setActiveId(null))}>
+                {showArchived ? T.hide_archived : T.show_archived(archivedCount)}
+              </button>
+            ) : null}
           </div>
           <button type="button" className="btn btn-primary btn-sm jw-tracker-new" onClick={() => setNewOpen(true)}>
             {T.new}
@@ -290,6 +304,8 @@ export function TrackerView({
                 <div className="jw-tracker-detail-pills">
                   <span className={`jw-tracker-status is-${active.status}`}>{T.statusLabel[active.status]}</span>
                   {active.applied_on && <span className="jw-tracker-pill">{T.applied_on} {active.applied_on}</span>}
+                  {active.archived && <span className="jw-tracker-pill">{T.archived_badge}</span>}
+                  {active.cv_version && <span className="jw-tracker-pill">CV {active.cv_version}</span>}
                 </div>
               </header>
 
@@ -378,9 +394,9 @@ export function TrackerView({
                   await persist({ ...active, ...patch });
                   setMsg(T.saved);
                 }}
-                onDelete={async () => {
-                  if (!user || !confirm(T.confirm_delete)) return;
-                  await deleteApplication(services.db, user.uid, active.id);
+                onArchive={async () => {
+                  await persist({ ...active, ...(active.archived ? unarchivePatch() : archivePatch()), company_id: active.company_id || companyId(active.company_name) });
+                  toast(active.archived ? `Restored ${active.company_name}.` : `Archived ${active.company_name} — find it under “Show archived”.`);
                   setActiveId(null);
                 }}
               />
@@ -443,13 +459,17 @@ function DetailForm({
   app,
   msg,
   onSave,
-  onDelete,
+  onArchive,
 }: {
   app: Application;
   msg: string;
   onSave: (patch: Partial<Application>) => Promise<void>;
-  onDelete: () => void;
+  onArchive: () => void;
 }) {
+  const [cvVersion, setCvVersion] = useState(app.cv_version ?? "");
+  const [documents, setDocuments] = useState<ApplicationDocument[]>(app.documents ?? []);
+  const [docName, setDocName] = useState("");
+  const [docUrl, setDocUrl] = useState("");
   const [company, setCompany] = useState(app.company_name);
   const [vacancy, setVacancy] = useState(app.vacancy_title);
   const [linkedin, setLinkedin] = useState(app.linkedin_url);
@@ -463,7 +483,17 @@ function DetailForm({
       className="form-stack jw-tracker-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ company_name: company, vacancy_title: vacancy, linkedin_url: linkedin, position_url: position, applied_on: appliedOn || null, job_description: description, notes });
+        onSave({
+          company_name: company,
+          vacancy_title: vacancy,
+          linkedin_url: linkedin,
+          position_url: position,
+          applied_on: appliedOn || null,
+          job_description: description,
+          notes,
+          cv_version: cvVersion.trim(),
+          documents,
+        });
       }}
     >
       <p className="jw-tracker-kicker">Details</p>
@@ -497,14 +527,58 @@ function DetailForm({
         <span className="field-label">{T.notes}</span>
         <textarea className="input textarea" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
+      <label className="field">
+        <span className="field-label">{T.cv_version}</span>
+        <span className="field-hint">{T.cv_version_hint}</span>
+        <input className="input" maxLength={60} value={cvVersion} onChange={(e) => setCvVersion(e.target.value)} />
+      </label>
+      <div className="field">
+        <span className="field-label">{T.documents}</span>
+        <span className="field-hint">{T.documents_hint}</span>
+        {documents.length ? (
+          <ul className="jw-tracker-docs">
+            {documents.map((d, i) => (
+              <li key={`${d.name}-${i}`}>
+                {d.url ? (
+                  <a href={d.url} target="_blank" rel="noopener noreferrer">
+                    {d.name}
+                  </a>
+                ) : (
+                  d.name
+                )}{" "}
+                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove ${d.name}`} onClick={() => setDocuments((all) => all.filter((_, j) => j !== i))}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="jw-tracker-doc-add">
+          <input className="input" placeholder={T.document_name} value={docName} onChange={(e) => setDocName(e.target.value)} />
+          <input className="input" type="url" placeholder={T.document_url} value={docUrl} onChange={(e) => setDocUrl(e.target.value)} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={!docName.trim()}
+            onClick={() => {
+              const kind: ApplicationDocument["kind"] = /cover/i.test(docName) ? "cover_letter" : /portfolio|github/i.test(docName) ? "portfolio" : /cert/i.test(docName) ? "certificate" : /\b(cv|resume)\b/i.test(docName) ? "cv" : "other";
+              setDocuments((all) => [...all, { name: docName.trim(), kind, ...(docUrl.trim() ? { url: docUrl.trim() } : {}), added_at: new Date().toISOString() }]);
+              setDocName("");
+              setDocUrl("");
+            }}
+          >
+            {T.document_add}
+          </button>
+        </div>
+      </div>
       <div className="form-actions jw-tracker-form-actions">
         <button type="submit" className="btn btn-primary btn-sm">
           {T.save}
         </button>
         <span className="form-status">{msg}</span>
-        <button type="button" className="btn btn-sm jw-tracker-delete" onClick={onDelete}>
+        <button type="button" className="btn btn-sm jw-tracker-delete" onClick={onArchive} title="Archived applications are kept, never deleted">
           <BinIcon />
-          {T.delete}
+          {app.archived ? T.unarchive : T.archive}
         </button>
       </div>
     </form>

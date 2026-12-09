@@ -3,7 +3,10 @@ import {
   buildCardSnapshot,
   createApplication,
   dismissalsToday,
+  duplicateLine,
+  findDuplicates,
   isFreshJob,
+  type DuplicateHit,
   type Analysis,
   type Application,
   type Job,
@@ -101,8 +104,19 @@ export function FeedView({
     return matches.length + appliedN + dismissedN;
   }, [matches.length, applications, profile.dismissals]);
 
+  const duplicates = useMemo(() => {
+    const out = new Map<string, DuplicateHit>();
+    for (const j of candidates) {
+      const hit = findDuplicates({ company: j.company, title: j.title, jobId: j.id, url: j.url }, applications)[0];
+      if (hit) out.set(j.id, hit);
+    }
+    return out;
+  }, [candidates, applications]);
+
   async function markApplied(job: Job, analysis?: Analysis) {
     if (!user) return;
+    const dup = duplicates.get(job.id);
+    if (dup && !confirm(`${duplicateLine(dup)}\n\nAdd it to My applications anyway?`)) return;
     const card = buildCardSnapshot(job, analysis ?? null);
     const app = createApplication({
       company_name: card.company,
@@ -140,6 +154,7 @@ export function FeedView({
         source={registry.get(job.sourceId)}
         analysis={a}
         isNew={newIds.has(job.id)}
+        duplicateWarning={duplicates.has(job.id) ? duplicateLine(duplicates.get(job.id)!) : undefined}
         onApplied={() => markApplied(job, a)}
         onDismiss={(r) => dismiss(job, r)}
         onCompany={() => setResearch({ company: job.company || a?.parsed.company || "", role: job.title || a?.parsed.title || "" })}

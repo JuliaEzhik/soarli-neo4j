@@ -32,8 +32,8 @@ const RE = {
   topMatches: /\btop matches\b|\bbest (jobs|matches|fits?|positions|roles)\b|\bwhich (jobs|positions|roles) (fit|suit|match)\b|\brecommend (me )?(some )?(jobs|positions|roles)\b|\bwhat should i apply\b|\bcv tips?\b|\bimprove my (cv|resume)\b|\bstrengthen my (cv|resume)\b|\bcv weak(ness(es)?)?\b|\bwhere is my (cv|resume) weak\b/i,
   scoutLegacy: /\b(open|new) positions\b|\bcompare (the )?(fit|jobs|top)\b|\bfit compar|\bfilters?\b|\bonly remote\b|\bsalary floor\b|\bresearch\b/i,
   archive: /\b(un-?archive|restore)\b|\barchiv(e|ed|ing)?\b/i,
-  cvVersion: /\bcv version\b|\bresume version\b|\bused (my )?(cv|resume) v?\d/i,
-  document: /\b(add|attach|record|log)\b.*\b(document|file|pdf|portfolio|certificate|reference letter)\b/i,
+  cvVersion: /\b(cv|resume) version\b|\b(cv|resume)\s+v\d|\b(sent|used|submitted) (my )?(cv|resume) (v?\d|["“'])/i,
+  document: /\b(add|attach|attached|record|log)\b.*\b(document|file|pdf|portfolio|certificate|reference letter|cover letter)\b/i,
   duplicate: /\bduplicates?\b|\brepost(ed)?\b|\balready applied\b|\bdid i (already )?apply\b|\bapplied (there|before)\b/i,
   tracker: /\b(applied|application|applications|status|statuses|interview|interviews|offer|offers|rejected|rejection|withdr[ae]w|tracker|bewerbung)\b/i,
   rejectionEmail: /\b(unfortunately|regret to inform|not (to )?(move|proceed) forward|other candidates|leider|absage|nicht weiter berücksichtigen|decided not to)\b/i,
@@ -100,7 +100,11 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
   if (RE.interviewNotes.test(t)) return decide("interviewCoach", t.length > 140 ? "analyze_notes" : "patterns", 0.85, "interview notes / rejection patterns", { ...withCompany, ...(t.length > 140 ? { text: t } : {}) });
   if (RE.interviewPrep.test(t)) return decide("interviewCoach", "legacy", 0.8, "interview prep");
   if (RE.learn.test(t)) return decide("learningCoach", "recommend", 0.8, "learning resources");
-  if (RE.topMatches.test(t)) return decide("jobScout", "top_matches", 0.85, "best-matching jobs / CV tips");
+  if (RE.topMatches.test(t)) {
+    return company
+      ? decide("jobScout", "cv_tips", 0.85, "CV tips for one company's job", withCompany)
+      : decide("jobScout", "top_matches", 0.85, "best-matching jobs / CV tips");
+  }
   if (RE.scoutLegacy.test(t)) return decide("jobScout", "legacy", 0.75, "open positions / fit / filters / research");
 
   if (RE.archive.test(t)) {

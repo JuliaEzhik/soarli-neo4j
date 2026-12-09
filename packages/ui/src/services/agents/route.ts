@@ -8,8 +8,10 @@ export function hasPendingTrackerFlow(r: AssistantRuntimeState | undefined): boo
   return Boolean(r.pendingConfirmation || r.pendingTemporaryClarification || r.pendingIncompleteCreate || r.pendingRejection || r.pendingApplyConfirm || r.pendingInterview);
 }
 
-export function companyHints(ctx: Pick<AgentContext, "applications">): string[] {
-  return [...new Set(ctx.applications.map((a) => a.company_name).filter(Boolean))];
+/** Tracked companies first (exact names for tracker actions), then companies from the job feed. */
+export function companyHints(ctx: Pick<AgentContext, "applications" | "jobs">): string[] {
+  const feed = ctx.jobs.map((j) => j.company.replace(/\s*\(demo\)\s*$/i, "").trim());
+  return [...new Set([...ctx.applications.map((a) => a.company_name), ...feed].filter(Boolean))];
 }
 
 /** Gemini Nano classification (on-device only). Null when Nano is unavailable, fails or is unsure. */

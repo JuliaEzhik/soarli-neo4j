@@ -31,14 +31,15 @@ const TAB_TONES = ["yellow", "blue", "green", "pink"] as const;
 function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; compact: boolean; onSignOut: () => void }) {
   const { user } = useSoarli();
   const data = useSoarliData();
+  const activeApps = data.applications.filter((a) => !a.archived).length;
   const tabs = [
     ...extraTabs.map((t) => ({ id: t.id, label: t.label, short: t.label })),
     { id: "feed", label: "New positions", short: "New" },
     { id: "matches", label: "Top matches", short: "Top" },
     {
       id: "tracker",
-      label: `My applications${data.applications.length ? ` (${data.applications.length})` : ""}`,
-      short: data.applications.length ? `Apps (${data.applications.length})` : "Apps",
+      label: `My applications${activeApps ? ` (${activeApps})` : ""}`,
+      short: activeApps ? `Apps (${activeApps})` : "Apps",
     },
     { id: "soarli", label: "Soarli", short: "Soarli" },
     { id: "settings", label: "Settings", short: "Settings" },

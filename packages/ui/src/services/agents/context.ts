@@ -14,6 +14,8 @@ export interface AgentContext {
   store: AgentStore;
   now: Date;
   signal?: AbortSignal;
+  /** Writes users/{uid}/applications/{id}; defaults to Firestore. */
+  writeApplication?: (app: Application) => Promise<void>;
   /** Chat only: state of the conversational tracker engine (multi-step email/interview flows). */
   legacy?: { runtime: AssistantRuntimeState; recentMessages: AssistantMessage[] };
 }
