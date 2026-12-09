@@ -23,9 +23,12 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/extension && tsc -p functions",
     "seed": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/seed.ts",
     "ingest:local": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/ingest-local.ts",
-    "verify:resources": "node --experimental-strip-types --no-warnings scripts/verify-resources.ts"
+    "verify:resources": "node --experimental-strip-types --no-warnings scripts/verify-resources.ts",
+    "graph:schema": "node --experimental-strip-types --no-warnings scripts/graph-schema.ts",
+    "graph:smoke": "node --experimental-strip-types --no-warnings scripts/graph-smoke.ts"
   },
   "devDependencies": {
+    "@relate/relate": "1.6.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.0"
   }

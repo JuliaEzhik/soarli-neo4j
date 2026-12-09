@@ -15,6 +15,13 @@ database-debug.log
 coverage/
 apps/extension/release/
 
+# Relate: never commit live user graphs or lock/WAL noise.
+# Demo seed markdown under relate-store/ is committed intentionally (hackathon).
+*.rl
+**/.relate.lock
+**/.relate.writer
+relate-store/.relate/
+
 # Secrets / service accounts — never commit
 *serviceAccount*.json
 *service-account*.json
