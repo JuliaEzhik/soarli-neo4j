@@ -18,6 +18,7 @@ import {
 } from "@soarli/core";
 import { saveApplication } from "../../data.ts";
 import type { AgentContext } from "../context.ts";
+import { mirrorApplicationsList } from "../persistApplication.ts";
 import { putCompany } from "../persist.ts";
 import { runLegacyEngine } from "./legacy.ts";
 
@@ -39,6 +40,15 @@ async function write(ctx: AgentContext, app: Application): Promise<void> {
   const i = ctx.applications.findIndex((a) => a.id === app.id);
   if (i >= 0) ctx.applications[i] = app;
   else ctx.applications.push(app);
+  // Lockstep: mirror after every Tracker write when OPFS/WASM graph is open (Manager mirror remains a backup).
+  await mirrorApplicationsList(ctx.uid, {
+    graph: ctx.graph,
+    applications: ctx.applications,
+    userName:
+      (ctx.app.profile as { displayName?: string; name?: string } | null)?.displayName ||
+      (ctx.app.profile as { displayName?: string; name?: string } | null)?.name ||
+      undefined,
+  });
 }
 
 function label(a: Application): string {

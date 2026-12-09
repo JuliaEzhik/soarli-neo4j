@@ -58,8 +58,7 @@ describe("computeInsightsFromEvidence (pure)", () => {
     const insights = computeInsightsFromEvidence("u1", [base(1, "ats_screening")]);
     expect(insights).toHaveLength(1);
     expect(insights[0].level).toBe("observation");
-    expect(insights[0].text).toMatch(/Observation/);
-    expect(insights[0].text).toMatch(/No pattern claimed/);
+    expect(insights[0].text).toMatch(/not enough to call a pattern|ATS|CV screening/i);
     expect(insights[0].text).not.toMatch(/because you lack/i);
   });
 

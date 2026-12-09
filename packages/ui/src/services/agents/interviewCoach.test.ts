@@ -85,7 +85,7 @@ describe("Interview Coach specialist", () => {
     for (const t of [NOTES, "Call with Wattwagen. I struggled with SQL joins again and forgot the syntax for CTEs."]) {
       await runManager({ text: "Analyse", route: { agent: "interviewCoach", intent: "analyze_notes", args: { text: t } } }, ctx, registry);
     }
-    const out = await runManager({ text: "Why do I keep getting rejected?" }, ctx, registry);
+    const out = await runManager({ text: "What patterns do you see in my interview notes?" }, ctx, registry);
     const p = (out.results[0].data as CoachData).patterns!;
     expect(p.notes).toBe(2);
     expect(p.weak[0]).toMatchObject({ key: "sk_sql", count: 2 });

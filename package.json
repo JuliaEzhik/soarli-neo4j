@@ -29,6 +29,7 @@
     "graph:insights": "node --experimental-strip-types --no-warnings scripts/graph-insights-smoke.ts",
     "graph:sync": "node --experimental-strip-types --no-warnings scripts/graph-sync-smoke.ts",
     "seed:relate": "node --experimental-strip-types --no-warnings scripts/seed-relate.ts",
+    "seed:mira-apps": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/seed-mira-apps.ts",
     "relate:copy-wasm": "mkdir -p apps/web/public/relate && cp -R node_modules/@relate/relate-wasm/relate.js node_modules/@relate/relate-wasm/relate_bg.wasm node_modules/@relate/relate-wasm/trap.js node_modules/@relate/relate-wasm/snippets apps/web/public/relate/"
   },
   "devDependencies": {

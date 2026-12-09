@@ -99,6 +99,8 @@ export function scoreFitLocally(cvText: string, parsed: ParsedJob, job: Pick<Job
 
   return {
     score,
+    matchedSkills: matched,
+    missingSkills: missing,
     fitSummary,
     missing: missingText,
     cvTip,

@@ -2,7 +2,7 @@
 
 ## Relate pitch (1–2 minutes)
 
-**Setup:** `npm run seed:relate` once; `npm run dev:local`; sign in; **Settings → Use demo CV**; **Settings → Local graph → Load demo data**.
+**Setup:** `npm run seed:relate` once; `npm run dev:local`; sign in; **Settings → Use demo CV**; **Settings → Load demo data** (fills **My applications** + local graph). Tracker saves stay in lockstep with Relate (new apps → new nodes).
 
 | Time | Say / show |
 |---|---|
@@ -60,6 +60,8 @@ Show the **New positions** feed with cards already scored.
 - Open **My applications**. It's the Memoway tracker: stats, filters, the same card and the applied date.
 - Go to **Add → Add step**, name it "HR screen", set a date and time, paste a Meet link, add a follow-up task, then **Done**. The roadmap shows *Applied → HR screen*.
 - Then **Add → Change status → Interviewing**.
+
+With Mira's demo applications loaded, ask Soarli **“What should I improve based on my rejections?”** Choose **All history**, **Last 30 days**, or **Last week** (by application date). All history shows why three low matches averaging 20% are set aside, where Snowflake recurs in stronger matches, and which skills showed up in applications that reached interviews. This comparison uses the signed-in user's saved tracker cards; it still works without Relate or Gemini.
 
 ### 2:10 — Employer post appears live
 

@@ -126,6 +126,7 @@ export function FeedView({
       job_description: job.description,
       required_skills: analysis?.parsed.skills ?? [],
       status: "applied",
+      appliedNow: true,
       card,
       jobId: job.id,
     });

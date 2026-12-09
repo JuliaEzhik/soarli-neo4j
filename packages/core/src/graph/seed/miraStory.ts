@@ -5,6 +5,7 @@
  */
 import { companyId, skillId, stableId } from "../../agents/ids.ts";
 import resourcesCatalog from "../../agents/resources.json" with { type: "json" };
+import { buildCardSnapshot } from "../../card.ts";
 import {
   changeStatus,
   createApplication,
@@ -42,6 +43,23 @@ function step(partial: Partial<InterviewStep> & Pick<InterviewStep, "id" | "shor
   };
 }
 
+// Fictional snapshots at submission, not scores inferred later from outcomes.
+// Unlisted applications intentionally represent older rows without snapshots.
+type DemoFit = { hoursAfterPosting: number; score: number; matched: string[]; missing: string[] };
+const demoFit: Partial<Record<string, DemoFit>> = {
+  app_ats_1: { hoursAfterPosting: 192, score: 58, matched: ["SQL", "Python"], missing: ["Snowflake", "Tableau"] },
+  app_ats_3: { hoursAfterPosting: 246, score: 81, matched: ["SQL", "Python", "dbt"], missing: ["Snowflake", "SAS"] },
+  app_ats_4: { hoursAfterPosting: 150, score: 85, matched: ["SQL", "Python", "dbt"], missing: ["Snowflake"] },
+  app_one_1: { hoursAfterPosting: 28, score: 21, matched: ["Excel"], missing: ["SEO", "Campaign management"] },
+  app_one_2: { hoursAfterPosting: 14, score: 17, matched: ["Product analytics"], missing: ["Roadmap planning", "Product discovery"] },
+  app_one_3: { hoursAfterPosting: 36, score: 22, matched: ["SQL"], missing: ["Energy forecasting", "Grid modelling"] },
+  app_ats_7: { hoursAfterPosting: 9, score: 86, matched: ["SQL", "Python", "dbt"], missing: [] },
+  app_log_1: { hoursAfterPosting: 31, score: 84, matched: ["SQL", "Python", "dbt"], missing: [] },
+  app_prog_1: { hoursAfterPosting: 7, score: 93, matched: ["SQL", "Python", "dbt", "BigQuery"], missing: [] },
+  app_prog_2: { hoursAfterPosting: 20, score: 89, matched: ["SQL", "dbt", "Looker"], missing: [] },
+  app_prog_3: { hoursAfterPosting: 43, score: 82, matched: ["SQL", "Python"], missing: ["Amplitude"] },
+};
+
 function base(
   id: string,
   company: string,
@@ -49,7 +67,7 @@ function base(
   applied: string,
   extra: Partial<Application> = {},
 ): Application {
-  return {
+  const app = {
     ...createApplication({
       company_name: company,
       vacancy_title: title,
@@ -62,6 +80,25 @@ function base(
     id,
     company_id: companyId(company),
     ...extra,
+  };
+  const fit = demoFit[id];
+  if (!fit) return app;
+  const appliedAt = Date.parse(`${applied}T12:00:00Z`);
+  const publishedAt = appliedAt - fit.hoursAfterPosting * 3_600_000;
+  const card = buildCardSnapshot({
+    id: app.jobId || stableId("job", app.company_id, title),
+    sourceId: "seed",
+    title, company, location: "", url: "", description: app.job_description, postedAt: publishedAt,
+  }, null, appliedAt);
+  return {
+    ...app, appliedAt,
+    required_skills: [...fit.matched, ...fit.missing],
+    card: {
+      ...card, publishedAt, hasFit: true, matchScore: fit.score,
+      matchedSkills: [...fit.matched], missingSkills: [...fit.missing],
+      summary: `${card.summary} Matches: ${fit.matched.join(", ")}.`,
+      missing: fit.missing.join(", "),
+    },
   };
 }
 

@@ -6,6 +6,13 @@ import { xmlAttr, xmlBlocks, xmlText } from "./xml.ts";
 
 const MAX_DESCRIPTION = 20000;
 
+/** A date-only value, update, or fetch time can order the feed, but isn't a publication instant. */
+function publicationDate(raw: string | undefined): Pick<Job, "publishedAt"> {
+  if (!raw || !/\d{1,2}:\d{2}/.test(raw) || !/(?:Z|GMT|UTC|[+-]\d{2}:?\d{2})$/i.test(raw.trim())) return {};
+  const publishedAt = Date.parse(raw);
+  return Number.isFinite(publishedAt) ? { publishedAt } : {};
+}
+
 function feedJobId(feed: FeedConfig, externalId: string): string {
   return `${feed.type}-${(feed.token ?? hashString(feed.url ?? "")).toLowerCase()}-${externalId}`.replace(/[^\w-]/g, "_");
 }
@@ -67,6 +74,7 @@ export const greenhouseSource: JobSource = {
         applyUrl: j.absolute_url,
         description,
         postedAt: Date.parse(j.first_published ?? j.updated_at ?? "") || Date.now(),
+        ...publicationDate(j.first_published),
         contractType: detectContractType(description),
         postedBy: "ingest" as const,
       };
@@ -199,6 +207,7 @@ export const rssSource: JobSource = {
         applyUrl: link,
         description,
         postedAt: Date.parse(xmlText(it, "pubDate") || xmlText(it, "updated") || xmlText(it, "published")) || Date.now(),
+        ...publicationDate(xmlText(it, "pubDate") || xmlText(it, "published")),
         contractType: detectContractType(description),
         postedBy: "ingest" as const,
       };

@@ -45,6 +45,7 @@ export function EmployerView({ jobs }: { jobs: Job[] }) {
     try {
       const salaryLine = f.salaryBand.trim() ? `\n\nSalary: ${f.salaryBand.trim()}` : "";
       const contractLine = `\nContract: ${CONTRACTS.find(([c]) => c === f.contractType)?.[1]}`;
+      const publishedAt = Date.now();
       await postPublicJob(services.db, user.uid, {
         id: `employer-${newId()}`,
         sourceId: "employer",
@@ -57,7 +58,8 @@ export function EmployerView({ jobs }: { jobs: Job[] }) {
         salaryText: f.salaryBand.trim() || undefined,
         salaryBand: f.salaryBand.trim() || undefined,
         contractType: f.contractType,
-        postedAt: Date.now(),
+        postedAt: publishedAt,
+        publishedAt,
         postedBy: "employer",
         directApply: f.directApply,
       });

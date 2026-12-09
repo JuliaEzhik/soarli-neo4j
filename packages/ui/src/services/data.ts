@@ -26,13 +26,21 @@ function millis(v: unknown, fallback = Date.now()): number {
   return fallback;
 }
 
+function optionalMillis(v: unknown): number | undefined {
+  if (v instanceof Timestamp) return v.toMillis();
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  return undefined;
+}
+
 function toJob(d: QueryDocumentSnapshot<DocumentData>): Job {
   const data = d.data({ serverTimestamps: "estimate" });
+  const publishedAt = optionalMillis(data.publishedAt);
   return {
     ...(data as Job),
     id: d.id,
     postedAt: millis(data.postedAt),
     createdAt: millis(data.createdAt),
+    ...(publishedAt !== undefined ? { publishedAt } : {}),
   };
 }
 

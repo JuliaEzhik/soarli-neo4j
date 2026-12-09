@@ -25,13 +25,28 @@ RETURN a.id AS applicationId,
        i.level AS level,
        i.confidence AS confidence,
        i.evidenceCount AS evidenceCount,
-       [x IN aboutNodes | {labels: labels(x), id: x.id}] AS about,
+       [x IN aboutNodes | {labels: labels(x), id: x.id, name: coalesce(x.name, x.text, x.id)}] AS about,
        size(evidence) AS evidenceLinks
 ORDER BY
   CASE i.level WHEN 'pattern' THEN 0 WHEN 'possible_pattern' THEN 1 ELSE 2 END,
   i.confidence DESC
 `,
     params: { userId: p.userId, applicationId: p.applicationId ?? null },
+  };
+}
+
+/** Rejections grouped by industry (chat: “from which industries was I rejected?”). */
+export function rejectionsByIndustry(p: { userId: string }): GraphStatement {
+  return {
+    name: "query.rejectionsByIndustry",
+    cypher: `
+MATCH (u:User {id: $userId})-[:APPLIED_TO]->(a:Application)-[:ENDED_WITH]->(r:Rejection)
+OPTIONAL MATCH (a)-[:FOR]->(:Job)-[:POSTED_BY]->(:Company)-[:IN_INDUSTRY]->(ind:Industry)
+WITH coalesce(ind.name, '(unknown industry)') AS industry, count(DISTINCT r) AS rejections
+RETURN industry, rejections
+ORDER BY rejections DESC, industry
+`,
+    params: { userId: p.userId },
   };
 }
 

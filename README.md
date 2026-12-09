@@ -107,6 +107,8 @@ Built on Soarli (**#BuildHybridAI**). Relate hackathon work starts after commit 
 
 **Privacy:** notes, rejection texts, and insights never leave the device and are never shared. Real user graphs only in browser **OPFS** (`opfs://soarli`) or a gitignored local path; only the fictional `relate-store/` Mira demo is committed. Interview notes / rejection analysis: **Gemini Nano only** (else local rules + tell the user) — never silent cloud. No telemetry from the graph layer. **Settings → Local graph → Delete my graph** wipes Relate only (Firestore untouched).
 
+**Tracker ↔ graph lockstep:** every My applications save (UI or Tracker chat) upserts Firestore and mirrors into Relate when OPFS is open, so new applications become graph nodes without waiting for a later chat turn.
+
 ```mermaid
 flowchart LR
   Apps[Applications] --> Rej[Rejections]
@@ -124,10 +126,10 @@ npm install --legacy-peer-deps
 npm run seed:relate          # Mira demo → ./relate-store (markdown vault)
 npx relate query ./relate-store "MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10"
 npm run relate:copy-wasm     # optional public/ copy; Vite also loads @relate/relate-wasm
-npm run dev:local            # Settings → Load demo data (browser OPFS) · ask Soarli below
+npm run dev:local            # Settings → Load demo data → My applications + OPFS graph
 ```
 
-**Example questions (after Load demo data or seed):**
+**Example questions (after Load demo data — tracker and graph stay in sync):**
 
 - “What went wrong?” → Insights with level + evidence counts  
 - “Where should I focus?” → stage reach by industry / role family  

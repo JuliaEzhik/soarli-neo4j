@@ -1,4 +1,4 @@
-import { AGENT_META, MemoryAgentStore, type Agent, type AgentResult, type AgentRunDoc, type SpecialistId } from "@soarli/core";
+import { AGENT_META, buildMiraApplications, MemoryAgentStore, type Agent, type AgentResult, type AgentRunDoc, type SpecialistId } from "@soarli/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SoarliContext } from "../../state/SoarliProvider.tsx";
 import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
@@ -62,6 +62,26 @@ const ALL: AgentRegistry = {
 
 describe("Manager", () => {
   beforeEach(() => clearRuns());
+
+  it("asks once for the period, then compares the user's tracker snapshots without a graph or model", async () => {
+    const c = ctx({ applications: buildMiraApplications() });
+    const ask = await runManager({ text: "What should I improve based on my rejections?" }, c, ALL);
+    const rich = ask.reply.rich;
+    if (rich?.kind !== "choices") throw new Error("Expected review periods");
+    expect(rich.choices.map(x => x.label)).toEqual(["All history", "Last 30 days", "Last week"]);
+    for (const choice of rich.choices) {
+      const out = await runManager({ text: choice.value }, { ...c, legacy: { runtime: RUNTIME, recentMessages: [ask.reply] } }, ALL);
+      const direct = await runManager({ text: `Review my rejections for ${choice.label}` }, c, ALL);
+      expect(out.reply.text).toBe(direct.reply.text);
+      expect(out.run.steps[0].action).toBe("compare saved applications");
+      if (choice.label === "All history") {
+        expect(out.reply.text).toContain("## Snapshot");
+        expect(out.reply.text).toMatch(/set aside \*\*3\*\* below 40% fit: the average was \*\*20%\*\*/);
+        expect(out.reply.text).toContain("Snowflake");
+        expect(out.reply.text).toContain("Mobility");
+      }
+    }
+  });
 
   it("uses the rule router when Gemini Nano is unavailable", async () => {
     const out = await runManager({ text: "What should I learn next?" }, ctx(), ALL);

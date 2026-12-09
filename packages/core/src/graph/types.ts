@@ -77,6 +77,10 @@ export interface GraphApplication {
   id: string;
   status: GraphAppStatus;
   date?: string | null;
+  /** Epoch ms when the user pressed Applied in Soarli (exact). */
+  appliedAt?: number | null;
+  /** Epoch ms of the job's posted/published time frozen from the application card. */
+  jobPostedAt?: number | null;
   cvVersion?: string | null;
   archived?: boolean;
 }

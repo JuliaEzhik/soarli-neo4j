@@ -21,6 +21,11 @@ const STARTERS: Array<{ label: string; hint: string; prompt: string }> = [
     prompt: "In which statuses have I applications?",
   },
   {
+    label: "Improve from rejections",
+    hint: "Compare fit, timing, and skills",
+    prompt: "What should I improve based on my rejections?",
+  },
+  {
     label: "Next interview",
     hint: "What’s coming up soon",
     prompt: "When is my next interview?",
@@ -662,7 +667,7 @@ export function SoarliAssistantView({
             </button>
           </div>
           <div className="jw-assistant-suggestions-list">
-            {suggestions.slice(0, 6).map((s) => (
+            {suggestions.slice(0, 7).map((s) => (
               <button
                 key={s.prompt}
                 type="button"

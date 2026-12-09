@@ -64,6 +64,8 @@ export interface Application {
   status: AppStatus;
   result: AppResult;
   applied_on: string | null;
+  /** Epoch ms of explicitly marking applied now; never reconstructed from a day or import. */
+  appliedAt?: number;
   notes: string;
   /** Same content as the feed card (title link, company · location, summary, missing, tip, HR, message, match). */
   card: JobCardSnapshot | null;
@@ -107,6 +109,7 @@ export function createApplication(input: {
   required_skills?: string[];
   status?: AppStatus;
   applied_on?: string | null;
+  appliedNow?: boolean;
   card?: JobCardSnapshot | null;
   jobId?: string | null;
   now?: Date;
@@ -114,6 +117,7 @@ export function createApplication(input: {
   const now = input.now ?? new Date();
   const status = input.status ?? "applied";
   const appliedOn = input.applied_on ?? (status === "applied" ? todayIso(now) : null);
+  const appliedNow = status === "applied" && input.appliedNow && input.applied_on == null;
   return {
     jobId: input.jobId ?? null,
     company_name: input.company_name,
@@ -125,10 +129,11 @@ export function createApplication(input: {
     status,
     result: "pending",
     applied_on: appliedOn,
+    ...(appliedNow ? { appliedAt: now.getTime() } : {}),
     notes: "",
     card: input.card ?? null,
     status_history: [
-      { id: newId(), from_status: null, to_status: status, changed_at: appliedOn ? dateToIso(appliedOn) : now.toISOString(), note: "" },
+      { id: newId(), from_status: null, to_status: status, changed_at: appliedOn && !appliedNow ? dateToIso(appliedOn) : now.toISOString(), note: "" },
     ],
     interview_steps: [],
     created_at: now.toISOString(),
@@ -136,7 +141,7 @@ export function createApplication(input: {
   };
 }
 
-export function changeStatus(app: Application, to: AppStatus, opts: { date?: string; result?: AppResult; now?: Date } = {}): Application {
+export function changeStatus(app: Application, to: AppStatus, opts: { date?: string; appliedNow?: boolean; result?: AppResult; now?: Date } = {}): Application {
   const now = opts.now ?? new Date();
   const changed_at = opts.date ? dateToIso(opts.date) : now.toISOString();
   let history: StatusEvent[];
@@ -145,7 +150,7 @@ export function changeStatus(app: Application, to: AppStatus, opts: { date?: str
     // Same status with a new date re-dates the latest event (Memoway `update` behaviour).
     history = app.status_history.map((e, i, arr) => (i === arr.length - 1 ? { ...e, changed_at } : e));
   else history = app.status_history;
-  return {
+  const next: Application = {
     ...app,
     status: to,
     result: opts.result ?? app.result,
@@ -153,10 +158,15 @@ export function changeStatus(app: Application, to: AppStatus, opts: { date?: str
     status_history: history,
     updated_at: now.toISOString(),
   };
+  if (to === "applied" && app.status === "pre_applied" && !app.applied_on && app.appliedAt == null && opts.appliedNow && !opts.date) next.appliedAt = now.getTime();
+  if (to === "applied" && app.status === to && opts.date) delete next.appliedAt;
+  return next;
 }
 
 export function updateStatusEventDate(app: Application, eventId: string, date: string): Application {
-  return { ...app, status_history: app.status_history.map((e) => (e.id === eventId ? { ...e, changed_at: dateToIso(date) } : e)) };
+  const next = { ...app, status_history: app.status_history.map((e) => (e.id === eventId ? { ...e, changed_at: dateToIso(date) } : e)) };
+  if (app.status_history.some((e) => e.id === eventId && e.to_status === "applied")) delete next.appliedAt;
+  return next;
 }
 
 /** Memoway rule: keep at least one status on the roadmap; current status follows the last event. */
@@ -168,7 +178,9 @@ export function deleteStatusEvent(app: Application, eventId: string): Applicatio
   const history = app.status_history
     .map((e, i) => (i === idx + 1 ? { ...e, from_status: removed.from_status } : e))
     .filter((e) => e.id !== eventId);
-  return { ...app, status_history: history, status: history[history.length - 1].to_status };
+  const next = { ...app, status_history: history, status: history[history.length - 1].to_status };
+  if (removed.to_status === "applied") delete next.appliedAt;
+  return next;
 }
 
 export function emptyStep(sortOrder: number, now = new Date()): InterviewStep {

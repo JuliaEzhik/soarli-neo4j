@@ -1,6 +1,6 @@
 import type { Application } from "@soarli/core";
 import { useEffect, useState } from "react";
-import { levelLabel, whatWentWrongForApp } from "../../services/agents/graphReads.ts";
+import { whatWentWrongForApp } from "../../services/agents/graphReads.ts";
 import { useGraphOptional } from "../../state/GraphProvider.tsx";
 import { useSoarli } from "../../state/SoarliProvider.tsx";
 
@@ -42,21 +42,29 @@ export function WhatSoarliSees({ app }: { app: Application }) {
   return (
     <section className="panel jw-coach-card" aria-label="What Soarli sees">
       <h3>What Soarli sees</h3>
-      <p className="field-hint">From your local graph only — Observations need more evidence before they become Patterns. Nothing is invented.</p>
-      {busy ? <p className="field-hint">Reading local graph…</p> : null}
+      <p className="field-hint">Themes that show up across your rejections. One rejection is a hint; many with the same theme are clearer. We never invent reasons.</p>
+      {busy ? <p className="field-hint">Checking your history…</p> : null}
       {error ? <p className="jw-agent-error">{error}</p> : null}
-      {!busy && !rows.length ? <p className="field-hint">No linked insights for this application yet. Sync happens after Tracker / Interview Coach turns, or load the Mira demo in Settings.</p> : null}
+      {!busy && !rows.length ? <p className="field-hint">Nothing linked to this application yet. Load the demo in Settings, or keep tracking rejections.</p> : null}
       <ul className="jw-opt-tips">
-        {rows.map((r) => (
-          <li key={r.insightId}>
-            <span className="jw-coach-badge">{levelLabel(r.level)}</span> based on {r.evidenceCount} application{r.evidenceCount === 1 ? "" : "s"}
-            {open ? <q className="jw-coach-quote">{r.text}</q> : r.text ? <span> — {r.text.slice(0, 120)}{r.text.length > 120 ? "…" : ""}</span> : null}
-          </li>
-        ))}
+        {rows.map((r) => {
+          const badge =
+            r.level === "pattern" ? "Clear theme" : r.level === "possible_pattern" ? "Early signal" : "Single hint";
+          const cleaned = r.text
+            .replace(/^(Observation|Possible pattern|Pattern)\s*\([^)]+\):\s*/i, "")
+            .replace(/\brepeated rejections share \w+\s+[“"]([^”"]+)[”"]\.?/i, "Often about “$1”.")
+            .slice(0, open ? 400 : 120);
+          return (
+            <li key={r.insightId}>
+              <span className="jw-coach-badge">{badge}</span>
+              {cleaned ? <span> — {cleaned}{!open && r.text.length > 120 ? "…" : ""}</span> : null}
+            </li>
+          );
+        })}
       </ul>
       {rows.length ? (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen((v) => !v)}>
-          {open ? "Hide evidence text" : "Expand evidence"}
+          {open ? "Show less" : "Show more"}
         </button>
       ) : null}
     </section>

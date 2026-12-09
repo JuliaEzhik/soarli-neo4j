@@ -7,6 +7,8 @@ import {
   hashString,
   SEARCH_COUNTRIES,
   SEED_FEEDS,
+  buildMiraApplications,
+  importApplicationsFromGraph,
   slug,
   type CompanySize,
   type FeedType,
@@ -20,7 +22,7 @@ import { useState } from "react";
 import demoCv from "../../../../demo/cv_demo.txt?raw";
 import { approveCloudParse } from "../services/cloud.ts";
 import { extractCvText } from "../services/cvImport.ts";
-import { addFeed, setFeedSubscription, type FeedDoc } from "../services/data.ts";
+import { addFeed, saveApplication, setFeedSubscription, type FeedDoc } from "../services/data.ts";
 import { EMPTY_PROFILE } from "../services/profile.ts";
 import { useGraphOptional } from "../state/GraphProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
@@ -602,7 +604,7 @@ function AiSection() {
 
 function LocalGraphSection() {
   const graph = useGraphOptional();
-  const { toast, user, profile } = useSoarli();
+  const { toast, user, profile, services } = useSoarli();
   if (!graph) return null;
 
   const modeLabel =
@@ -618,9 +620,9 @@ function LocalGraphSection() {
     <section className="panel jw-settings-section jw-prefs">
       <header className="jw-prefs-head">
         <p className="jw-prefs-kicker">Private</p>
-        <h2 className="panel-title">Local graph</h2>
+        <h2 className="panel-title">Local graph + demo tracker</h2>
         <p className="panel-desc">
-          Relate shared memory stays in this browser (OPFS) only — never synced to Firestore, never telemetried. Interview notes, rejection texts, and insights are analysed on-device (Gemini Nano or local rules) and never sent to cloud Gemini.
+          <strong>Load demo data</strong> fills My applications and rebuilds the local OPFS graph. <strong>Import from graph</strong> copies Application nodes already in OPFS into My applications (Mira demo ids get full steps/notes). Neo4j Browser on <code>relate-store</code> is a separate CLI store — use Load demo to put that story into the app.
         </p>
       </header>
 
@@ -633,16 +635,29 @@ function LocalGraphSection() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading"}
+            disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading" || !user}
             onClick={async () => {
+              if (!user?.uid) return toast("Sign in first.", "error");
+              if (
+                !confirm(
+                  "Load Mira’s demo into My applications (~30 apps) and the local graph?\n\nDemo rows are upserted by id; your other applications (e.g. Siemens) stay. Insights stay on this device only.",
+                )
+              ) {
+                return;
+              }
               try {
+                const apps = buildMiraApplications();
+                for (const app of apps) await saveApplication(services.db, user.uid, app);
                 const r = await graph.loadDemo({
-                  userId: user?.uid,
-                  userName: (profile as { displayName?: string } | null)?.displayName || user?.email || "Mira Beispiel",
+                  userId: user.uid,
+                  userName: (profile as { displayName?: string } | null)?.displayName || user.email || "Mira Beispiel",
                 });
-                toast(`Loaded Mira demo: ${r.applications} applications, ${r.insights} insights.`, "success");
+                toast(
+                  `Demo ready: ${apps.length} applications in My applications, ${r.insights} insights in the local graph. Open My applications to browse them.`,
+                  "success",
+                );
               } catch (e) {
-                toast(e instanceof Error ? e.message : "Could not load demo graph.", "error");
+                toast(e instanceof Error ? e.message : "Could not load demo.", "error");
               }
             }}
           >
@@ -651,9 +666,30 @@ function LocalGraphSection() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
+            disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading" || !user || !graph.graph}
+            onClick={async () => {
+              if (!user?.uid || !graph.graph) return toast("Sign in and wait for the local graph to open.", "error");
+              try {
+                const apps = await importApplicationsFromGraph(graph.graph);
+                if (!apps.length) {
+                  toast("No Application nodes in the browser graph yet. Use Load demo data first (Neo4j Browser on relate-store is a different store).", "error");
+                  return;
+                }
+                for (const app of apps) await saveApplication(services.db, user.uid, app);
+                toast(`Imported ${apps.length} applications from the local graph into My applications.`, "success");
+              } catch (e) {
+                toast(e instanceof Error ? e.message : "Could not import from graph.", "error");
+              }
+            }}
+          >
+            Import from graph
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
             disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading"}
             onClick={async () => {
-              if (!confirm("Delete the local graph on this device? This does not touch Firestore applications.")) return;
+              if (!confirm("Delete the local graph on this device? This does not remove My applications in Firestore.")) return;
               try {
                 await graph.deleteGraph();
                 toast("Local graph deleted.", "success");

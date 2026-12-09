@@ -32,7 +32,7 @@ export interface AnalyzeContext {
 export const MAX_CV_CHARS = 6000;
 
 /** Bump when parsing or scoring changes so cached on-device analyses are recomputed. */
-export const ANALYSIS_VERSION = 5;
+export const ANALYSIS_VERSION = 6;
 
 export function cvHash(cvText: string, prefs: Preferences): string {
   return hashString(`v${ANALYSIS_VERSION}\n${cvText}\n${JSON.stringify(normalizePreferences(prefs))}`);
@@ -121,6 +121,7 @@ export async function analyzeJob(job: Job, ctx: AnalyzeContext): Promise<Analysi
     parsedBy: p.where,
     parseEngine: p.engine,
     fit: f.fit,
+    hasFit: hasCv,
     fitBy: f.where,
     fitEngine: f.engine,
     messageBy: "LOCAL",

@@ -56,4 +56,10 @@ describe("Interview Coach (rules)", () => {
     expect(routeByRules("Why do I keep getting rejected?")).toMatchObject({ agent: "interviewCoach", intent: "patterns" });
     expect(routeByRules(REJECTION)).toMatchObject({ agent: "tracker", followUps: [{ to: "interviewCoach", intent: "analyze_notes" }] });
   });
+
+  it("routes rejection insight questions to the Manager (graph), not Tracker status updates", () => {
+    expect(routeByRules("what should i improve based on my rejections?")).toMatchObject({ agent: "manager", intent: "general" });
+    expect(routeByRules("from which industries i was rejected?")).toMatchObject({ agent: "manager", intent: "general" });
+    expect(routeByRules("I've been rejected from Siemens")).toMatchObject({ agent: "tracker", intent: "legacy" });
+  });
 });

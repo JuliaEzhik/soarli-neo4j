@@ -133,21 +133,30 @@ export function notesAgreeInCluster(rows: RejectionEvidenceRow[]): boolean {
   return [...counts.values()].some((n) => n >= 2);
 }
 
-function observationText(stage: GraphStageName | null, evidenceCount: number): string {
+function humanDimension(dimension: string): string {
+  if (dimension === "roleFamily") return "role type";
+  if (dimension === "industry") return "industry";
+  if (dimension === "stage") return "hiring stage";
+  if (dimension === "topic") return "topic";
+  if (dimension === "gap") return "skill gap";
+  return dimension;
+}
+
+function observationText(stage: GraphStageName | null, _evidenceCount: number): string {
   const tips = stage ? STAGE_OBSERVATION_TIPS[stage] : null;
   const title = tips?.title ?? "Rejection recorded";
-  const tip = tips?.tip ?? "One rejection is an observation only — Soarli will not invent a reason.";
-  const actions = tips?.actions?.length ? ` Next: ${tips.actions[0]}` : "";
-  return `Observation (based on ${evidenceCount} application${evidenceCount === 1 ? "" : "s"}): ${title}. ${tip}${actions} No pattern claimed yet.`;
+  const tip = tips?.tip ?? "One rejection is not enough to call a pattern — we won’t invent a reason.";
+  const actions = tips?.actions?.length ? ` Next step: ${tips.actions[0]}` : "";
+  return `${title}. ${tip}${actions}`;
 }
 
 function patternText(level: InsightLevel, label: string, dimension: string, evidenceCount: number, notesAgree: boolean): string {
-  const based = `based on ${evidenceCount} applications`;
+  const dim = humanDimension(dimension);
   if (level === "possible_pattern") {
-    return `Possible pattern (${based}): several rejections share ${dimension} “${label}”. Review your notes for a common theme before changing strategy — still not a firm conclusion.`;
+    return `A few rejections (${evidenceCount}) share the same ${dim}: “${label}”. Worth watching, but not a firm conclusion yet.`;
   }
-  const noteBit = notesAgree ? " Interview notes point the same way." : "";
-  return `Pattern (${based}): repeated rejections share ${dimension} “${label}”.${noteBit} Prioritise practice and CV/interview prep for this theme; Learning Coach can suggest verified resources.`;
+  const noteBit = notesAgree ? " Your interview notes point the same way." : "";
+  return `Many rejections (${evidenceCount}) share the same ${dim}: “${label}”.${noteBit} Practice and prep for this theme first.`;
 }
 
 export function computeInsightsFromEvidence(userId: string, rows: RejectionEvidenceRow[]): ComputedInsight[] {

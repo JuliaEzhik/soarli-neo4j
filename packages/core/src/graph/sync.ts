@@ -105,8 +105,21 @@ export function statementsForApplication(userId: string, app: Application, now: 
   const role = inferRoleFamily(app.vacancy_title);
   const industry = inferIndustry(`${app.company_name} ${app.job_description} ${app.vacancy_title}`);
 
+  const cardPostedAt = Number.isFinite(app.card?.postedAt) ? app.card!.postedAt! : null;
+  const cardPublishedAt = Number.isFinite(app.card?.publishedAt) ? app.card!.publishedAt! : null;
+  const jobPostedAt = cardPublishedAt ?? cardPostedAt;
+  const appliedAt = Number.isFinite(app.appliedAt) ? app.appliedAt! : null;
+
   stmts.push(mergeCompany({ id: coId, name: app.company_name }));
-  stmts.push(mergeJob({ id: jobId, title: app.vacancy_title, url: app.position_url || undefined }));
+  stmts.push(
+    mergeJob({
+      id: jobId,
+      title: app.vacancy_title,
+      url: app.position_url || undefined,
+      postedAt: cardPostedAt,
+      publishedAt: cardPublishedAt,
+    }),
+  );
   stmts.push(mergeRoleFamily(role));
   stmts.push(linkJobRoleFamily(jobId, role.id));
   stmts.push(linkJobPostedBy(jobId, coId));
@@ -127,6 +140,8 @@ export function statementsForApplication(userId: string, app: Application, now: 
       id: app.id,
       status,
       date: app.applied_on,
+      appliedAt,
+      jobPostedAt,
       cvVersion: app.cv_version ?? null,
       archived: Boolean(app.archived),
       name: `${app.company_name} — ${app.vacancy_title}`,

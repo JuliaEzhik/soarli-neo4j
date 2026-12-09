@@ -59,11 +59,11 @@ export function mergeTopic(p: { id: string; name: string }): GraphStatement {
   };
 }
 
-export function mergeJob(p: { id: string; title: string; url?: string }): GraphStatement {
+export function mergeJob(p: { id: string; title: string; url?: string; postedAt?: number | null; publishedAt?: number | null }): GraphStatement {
   return {
     name: "merge.job",
-    cypher: `MERGE (j:Job {id: $id}) SET j.title = $title, j.url = coalesce($url, j.url) RETURN j.id AS id`,
-    params: { id: p.id, title: p.title, url: p.url ?? null },
+    cypher: `MERGE (j:Job {id: $id}) SET j.title = $title, j.url = coalesce($url, j.url), j.postedAt = coalesce($postedAt, j.postedAt), j.publishedAt = coalesce($publishedAt, j.publishedAt) RETURN j.id AS id`,
+    params: { id: p.id, title: p.title, url: p.url ?? null, postedAt: p.postedAt ?? null, publishedAt: p.publishedAt ?? null },
   };
 }
 
@@ -71,6 +71,8 @@ export function mergeApplication(p: {
   id: string;
   status: string;
   date?: string | null;
+  appliedAt?: number | null;
+  jobPostedAt?: number | null;
   cvVersion?: string | null;
   archived?: boolean;
   name?: string;
@@ -81,6 +83,8 @@ export function mergeApplication(p: {
 MERGE (a:Application {id: $id})
 SET a.status = $status,
     a.date = $date,
+    a.appliedAt = $appliedAt,
+    a.jobPostedAt = $jobPostedAt,
     a.cvVersion = $cvVersion,
     a.archived = coalesce($archived, false),
     a.name = coalesce($name, a.name, $id)
@@ -90,6 +94,8 @@ RETURN a.id AS id
       id: p.id,
       status: p.status,
       date: p.date ?? null,
+      appliedAt: p.appliedAt ?? null,
+      jobPostedAt: p.jobPostedAt ?? null,
       cvVersion: p.cvVersion ?? null,
       archived: p.archived ?? false,
       name: p.name ?? null,

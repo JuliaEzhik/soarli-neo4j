@@ -2,6 +2,7 @@ import {
   AGENT_META,
   isSpecialist,
   randomId,
+  rejectionReport,
   type AgentId,
   type AgentResult,
   type AgentRun,
@@ -16,7 +17,7 @@ import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
 import { detectGraphRead, readGraphForChat } from "./graphReads.ts";
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
-import { routeRequest } from "./route.ts";
+import { hasPendingTrackerFlow, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
 import { appendRun } from "./traceLog.ts";
 
@@ -34,6 +35,42 @@ export interface ManagerOutcome {
 }
 
 const MAX_CHAIN = 2;
+
+const reviewPeriods = ["All history", "Last 30 days", "Last week"] as const;
+const reviewPrompt = "Which applications should I compare? Choose a period by the date you applied.";
+
+function reviewPeriod(text: string) {
+  if (/\b(?:all history|all time|entire history)\b/i.test(text)) return "all history";
+  if (/\b(?:last|past) 30 days\b/i.test(text)) return "last 30 days";
+  if (/\b(?:last week|(?:last|past) 7 days)\b/i.test(text)) return "last week";
+  return null;
+}
+
+/** Historical fit is stored with the tracker card, not the current CV or an aggregate graph insight. */
+function rejectionReview(req: ManagerRequest, ctx: AgentContext): ManagerOutcome | null {
+  if (req.route || hasPendingTrackerFlow(ctx.legacy?.runtime)) return null;
+  const period = reviewPeriod(req.text);
+  const previous = ctx.legacy?.recentMessages.filter(m => m.role === "assistant" && m.status !== "pending").at(-1);
+  const answeringPrompt = previous?.rich?.kind === "choices" &&
+    previous.rich.choices.some(choice => choice.id === "review-period-0") &&
+    /^(?:please[ ,]+)?(?:the )?(?:all history|all time|entire history|(?:last|past) (?:30|7) days|last week)(?:[ ,]+please)?[.!]?$/i.test(req.text.trim());
+  if (!answeringPrompt && detectGraphRead(req.text) !== "whatWentWrong") return null;
+  const started = performance.now();
+  const runId = randomId("run");
+  const reply: AssistantMessage = {
+    id: randomId("msg"), role: "assistant", at: Date.now(), status: "done", agents: ["manager"], runId,
+    text: period ? rejectionReport(ctx.applications, period, ctx.now.getTime()) : reviewPrompt,
+    ...(!period && { rich: { kind: "choices" as const, choices: reviewPeriods.map((label, i) => ({ id: `review-period-${i}`, label, value: label })) } }),
+  };
+  const ms = Math.round(performance.now() - started);
+  const run: AgentRun = {
+    id: runId, at: reply.at, request: requestSummary(req), agents: ["manager"], totalMs: ms, ok: true,
+    route: { agent: "manager", intent: "general", args: {}, confidence: 1, source: "rules", reason: "review application outcomes" },
+    steps: [{ agent: "manager", action: period ? "compare saved applications" : "ask review period", engine: "rules", where: "LOCAL", ok: true, ms }],
+  };
+  record(ctx, run);
+  return { reply, results: [], run };
+}
 
 function isAbort(e: unknown): boolean {
   return e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError");
@@ -93,6 +130,8 @@ async function runOne(
  * follow-ups it planned itself (specialists never call each other) and composes the final answer.
  */
 export async function runManager(req: ManagerRequest, ctx: AgentContext, registry: AgentRegistry = AGENT_REGISTRY): Promise<ManagerOutcome> {
+  const review = rejectionReview(req, ctx);
+  if (review) return review;
   const started = performance.now();
   const steps: TraceStep[] = [];
 
@@ -119,7 +158,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   // Part E/F: evidence-grounded graph answers (Manager reads Relate before specialists invent).
   let graphText: string | null = null;
   const graphKind = detectGraphRead(req.text);
-  if (ctx.graph && graphKind && graphKind !== "alreadyApplied") {
+  if (ctx.graph && graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong") {
     const tGraph = performance.now();
     try {
       const read = await readGraphForChat(ctx, req.text, graphKind);
@@ -192,15 +231,16 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const agents: AgentId[] = ["manager", ...results.map((r) => r.agent).filter((a) => a !== "manager")];
   const runId = randomId("run");
   let reply: AssistantMessage;
-  if (graphText && (graphKind === "whatWentWrong" || graphKind === "whereToFocus" || graphKind === "everythingForCompany")) {
-    // Prefer graph evidence for pattern / focus questions; keep specialist text only as secondary.
-    const specialist = results.map((r) => r.text).filter((t) => t.trim()).join("\n\n");
-    const useSpecialist =
-      graphKind === "whatWentWrong" && decision.agent === "interviewCoach" && specialist && !/don’t have enough|No stage-reach|Nothing connected/i.test(graphText);
+  if (
+    graphText &&
+    (graphKind === "whereToFocus" ||
+      graphKind === "everythingForCompany" ||
+      graphKind === "rejectionsByIndustry")
+  ) {
     reply = {
       id: Math.random().toString(36).slice(2, 10),
       role: "assistant",
-      text: useSpecialist ? `${graphText}\n\n---\n\n**Interview Coach**\n\n${specialist}` : graphText,
+      text: graphText,
       at: Date.now(),
       status: "done",
       rich: resultChoices.length || offered.length ? { kind: "choices", choices: [...resultChoices, ...offered] } : undefined,

@@ -12,6 +12,7 @@ export * from "./privacyRouter.ts";
 export * from "./analyze.ts";
 export * from "./card.ts";
 export * from "./tracker.ts";
+export * from "./rejectionReport.ts";
 export * from "./motivation.ts";
 export * from "./sources/types.ts";
 export * from "./sources/feeds.ts";

@@ -40,8 +40,10 @@ export interface Job {
   applyUrl?: string;
   /** Plain-text description. */
   description: string;
-  /** Epoch ms. */
+  /** Feed ordering/display time; may be an ingestion fallback. Epoch ms. */
   postedAt: number;
+  /** Source publication instant, never derived from feed ordering/display time. */
+  publishedAt?: number;
   createdAt?: number;
   salaryText?: string;
   contractType?: ContractType;
@@ -120,6 +122,9 @@ export interface Preferences {
 
 export interface FitResult {
   score: number;
+  /** Canonical JD skills present / not found in the CV, compared on-device. */
+  matchedSkills?: string[];
+  missingSkills?: string[];
   fitSummary: string;
   missing: string;
   cvTip: string;
@@ -138,6 +143,8 @@ export interface Analysis {
   parsedBy: Where;
   parseEngine: Engine;
   fit: FitResult;
+  /** False for the no-CV placeholder; older cached analyses may not specify this. */
+  hasFit?: boolean;
   fitBy: Where;
   fitEngine: Engine;
   messageBy: Where;
@@ -164,12 +171,22 @@ export interface JobCardSnapshot {
   location: string;
   /** e.g. "Posted ~2 h ago" — shown on the feed card face. */
   postedLabel: string;
+  /**
+   * Absolute job posted/display time (epoch ms) frozen when the card was saved.
+   * Copied from Job.postedAt so My applications keeps the position's date even after the feed rotates.
+   */
+  postedAt?: number;
   summary: string;
   missing: string;
   cvTip: string;
   hrContact: HrContact | null;
   linkedinMessage: string;
   matchScore: number;
+  hasFit?: boolean;
+  /** Verified source publication instant when known; prefer over postedAt for exact timing. */
+  publishedAt?: number;
+  matchedSkills?: string[];
+  missingSkills?: string[];
   matchBy: Where;
   applyUrl: string;
 }

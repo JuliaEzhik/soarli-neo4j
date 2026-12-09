@@ -25,6 +25,9 @@ const RE = {
   /** User telling us they were rejected — status update, never Follow-up timing. */
   reportsRejection:
     /\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b|\brejection\s+from\b/i,
+  /** Analysis questions about rejections (graph / patterns) — never a Tracker status update. */
+  rejectionInsightAsk:
+    /\bwhat should i improve\b.*\breject|\bimprove\b.*\b(based on|from) (my )?reject|\bbased on my rejection|\b(from which|which) industr\w*.*\breject|\breject\w*.*\bindustr|\bindustr\w*.*\breject|\bwhat (went wrong|to improve).*\breject|\brejection patterns?\b|\bpatterns? in my rejection/i,
   draftVerb: /\b(write|draft|compose|prepare|create|formulate|schreib|verfasse)\b/i,
   evalVerb: /\b(rate|score|evaluate|grade|review|critique|feedback on|improve|polish|optimi[sz]e|how good is|is this (a )?good|check my)\b/i,
   replyNoun: /\b(reply|answer|cover letter|motivation letter|anschreiben|e-?mail|message|response|letter)\b/i,
@@ -64,9 +67,16 @@ export function looksLikePastedLetter(text: string): boolean {
   return t.length > 160 && (RE.pastedLetter.test(t) || /\n\s*(best|kind) regards|mit freundlichen grüßen|viele grüße/i.test(t));
 }
 
+/** Analysis / insight questions about rejections (not “I was rejected by X”). */
+export function asksRejectionInsight(text: string): boolean {
+  return RE.rejectionInsightAsk.test(text.trim());
+}
+
 /** Short status report: the user was rejected (not a pasted HR letter, not pattern analysis). */
 export function reportsRejection(text: string): boolean {
-  return RE.reportsRejection.test(text.trim());
+  const t = text.trim();
+  if (asksRejectionInsight(t)) return false;
+  return RE.reportsRejection.test(t);
 }
 
 /**
@@ -105,8 +115,13 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
   if (RE.progress.test(t)) return decide("optimizer", "progress", 0.85, "asks for score progress");
   if (RE.evalVerb.test(t) && RE.replyNoun.test(t) && !/\b(cv|resume)\b/i.test(t)) return decide("optimizer", "evaluate", 0.85, "evaluate a reply", withCompany);
 
+  // Graph-backed insight questions before Tracker / Interview Coach “open one app”.
+  if (asksRejectionInsight(t)) {
+    return decide("manager", "general", 0.92, "rejection insights from local graph");
+  }
+
   // Before Follow-up: "I've been rejected from Siemens" is a status report, not "when to chase".
-  if (RE.reportsRejection.test(t) && !RE.interviewNotes.test(t)) {
+  if (reportsRejection(t) && !RE.interviewNotes.test(t)) {
     return decide("tracker", "legacy", 0.92, "user reports a rejection → update My applications", withCompany);
   }
 

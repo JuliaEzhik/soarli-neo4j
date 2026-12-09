@@ -176,6 +176,7 @@ export function coerceFit(raw: unknown, fallback: FitResult): FitResult {
   const r = (raw ?? {}) as Record<string, unknown>;
   const score = typeof r.score === "number" ? (r.score <= 1 ? r.score * 100 : r.score) : fallback.score;
   return {
+    ...fallback, // retain the local skill comparison, never model-generated skill lists
     score: clampScore(score),
     fitSummary: s(r.fitSummary) || fallback.fitSummary,
     missing: s(r.missing) || fallback.missing,

@@ -30,6 +30,40 @@ describe("isNoResponse", () => {
 });
 
 describe("syncUserApplications", () => {
+  it("stores appliedAt and job posted time from the application card on Application and Job nodes", async () => {
+    const session = openNodeGraph({ uri: ":memory:" });
+    try {
+      await applySchema(session);
+      const appliedAt = Date.parse("2026-12-09T14:06:00Z");
+      const postedAt = Date.parse("2026-12-08T08:00:00Z");
+      const publishedAt = Date.parse("2026-12-08T07:30:00Z");
+      const timed = app({
+        id: "app_timed",
+        company_name: "Acme",
+        vacancy_title: "Analyst",
+        status: "applied",
+        applied_on: "2026-12-09",
+        appliedAt,
+        card: {
+          jobId: "job_1", sourceId: "greenhouse", title: "Analyst", url: "", company: "Acme", location: "",
+          postedLabel: "Posted ~1 day ago", postedAt, publishedAt, summary: "", missing: "", cvTip: "",
+          hrContact: null, linkedinMessage: "", matchScore: 80, matchBy: "LOCAL", applyUrl: "",
+        },
+      });
+      await syncUserApplications(session, { userId: "user_mira", applications: [timed], now: new Date(appliedAt) });
+      const row = await runOrThrow(session, {
+        name: "test.timing",
+        cypher: `
+MATCH (a:Application {id: 'app_timed'})-[:FOR]->(j:Job)
+RETURN a.appliedAt AS appliedAt, a.jobPostedAt AS jobPostedAt, j.postedAt AS postedAt, j.publishedAt AS publishedAt
+`,
+      });
+      expect(row.rows[0]).toMatchObject({ appliedAt, jobPostedAt: publishedAt, postedAt, publishedAt });
+    } finally {
+      session.close?.();
+    }
+  });
+
   it("mirrors apps, marks no_response, creates rejection + observation insight", async () => {
     const session = openNodeGraph({ uri: ":memory:" });
     try {

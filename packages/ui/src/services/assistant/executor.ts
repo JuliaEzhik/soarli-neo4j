@@ -1,5 +1,6 @@
 import {
   analyzeJob,
+  buildCardSnapshot,
   changeStatus,
   createApplication,
   cvHash,
@@ -7,6 +8,7 @@ import {
   deleteStep,
   emptyStep,
   normalizePreferences,
+  todayIso,
   type Application,
   type InterviewStep,
   type Job,
@@ -547,12 +549,18 @@ export async function executeAssistantAction(input: ExecInput): Promise<ExecOutp
         company: action.company,
         role: action.role,
       });
+      // A current CV comparison isn't evidence for a backdated application.
+      const analysis = matchedJob && (!action.appliedOn || action.appliedOn === todayIso())
+        ? await loadAnalysis(ctx.services.local, user.uid, matchedJob.id, cvHash(ctx.profile.cvText, ctx.profile.prefs)).catch(() => null)
+        : null;
 
       const app = createApplication({
         company_name: action.company.trim(),
         vacancy_title: action.role.trim(),
         position_url: action.positionUrl || matchedJob?.url || "",
         job_description: matchedJob?.description || "",
+        required_skills: analysis?.parsed.skills ?? [],
+        card: matchedJob ? buildCardSnapshot(matchedJob, analysis ?? null) : null,
         status: "applied",
         applied_on: action.appliedOn || undefined,
         jobId: matchedJob?.id ?? null,

@@ -37,6 +37,7 @@ describe("feed sources", () => {
     });
     expect(job).toMatchObject({ id: "greenhouse-demo-123", sourceId: "greenhouse", location: "Berlin, Germany", contractType: "fixed_term" });
     expect(job.description).toContain("Contact links: https://www.linkedin.com/in/jane-doe");
+    expect(job.publishedAt).toBe(Date.parse("2026-11-27T10:00:00Z"));
   });
 
   it("parses the Lever postings API", async () => {
@@ -46,6 +47,7 @@ describe("feed sources", () => {
     const [job] = await leverSource.fetchNewJobs!(feed("lever"), async () => body);
     expect(job).toMatchObject({ id: "lever-demo-abc", title: "Data Engineer", location: "Munich", applyUrl: "https://jobs.lever.co/demo/abc/apply", contractType: "permanent" });
     expect(job.description).toContain("• Python");
+    expect(job).not.toHaveProperty("publishedAt"); // creation isn't necessarily publication
   });
 
   it("parses the Personio XML feed", async () => {
@@ -58,6 +60,7 @@ describe("feed sources", () => {
     });
     expect(job).toMatchObject({ id: "personio-demo-42", company: "Demo SE", title: "BI Analyst", url: "https://demo.jobs.personio.de/job/42", contractType: "permanent" });
     expect(job.description).toContain("Power BI & SQL");
+    expect(job).not.toHaveProperty("publishedAt");
   });
 
   it("parses RSS and Atom career feeds", async () => {
@@ -67,6 +70,20 @@ describe("feed sources", () => {
     const [b] = await rssSource.fetchNewJobs!(feed("rss", { url: "https://demo.example/atom" }), async () => atom);
     expect(a).toMatchObject({ title: "Analyst", url: "https://demo.example/jobs/1", location: "Berlin", description: "SQL" });
     expect(b).toMatchObject({ title: "Engineer", url: "https://demo.example/jobs/2" });
+    expect(a.publishedAt).toBe(Date.parse("2026-11-27T10:00:00Z"));
+    expect(b).not.toHaveProperty("publishedAt");
+    const [both] = await rssSource.fetchNewJobs!(feed("rss"), async () => atom.replace("<updated>", "<published>2026-11-26T12:15:00Z</published><updated>"));
+    expect(both.publishedAt).toBe(Date.parse("2026-11-26T12:15:00Z"));
+  });
+
+  it("does not promote Greenhouse updated, malformed, date-only or ingest times to publication evidence", async () => {
+    const jobs = await greenhouseSource.fetchNewJobs!(feed("greenhouse"), async () => JSON.stringify({
+      jobs: [undefined, "invalid", "2026-12-09"].map((first_published, id) => ({ id, first_published, updated_at: "2026-12-09T13:00:00Z" })),
+    }));
+    for (const job of jobs) {
+      expect(job.postedAt).toBeGreaterThan(0);
+      expect(job).not.toHaveProperty("publishedAt");
+    }
   });
 });
 

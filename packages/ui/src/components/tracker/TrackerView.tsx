@@ -20,7 +20,9 @@ import {
   type Job,
 } from "@soarli/core";
 import { useEffect, useMemo, useState } from "react";
-import { createApplicationDoc, saveApplication } from "../../services/data.ts";
+import { persistApplication, mirrorApplicationsList } from "../../services/agents/persistApplication.ts";
+import { createApplicationDoc } from "../../services/data.ts";
+import { useGraphOptional } from "../../state/GraphProvider.tsx";
 import { useSoarli } from "../../state/SoarliProvider.tsx";
 import { ApplicationAiTools } from "./ApplicationAiTools.tsx";
 import { JobCardBody } from "../JobCard.tsx";
@@ -105,6 +107,7 @@ export function TrackerView({
   onAskSoarli?: (prompt: string) => void;
 }) {
   const { services, user, registry, toast } = useSoarli();
+  const graphCtx = useGraphOptional();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -138,10 +141,19 @@ export function TrackerView({
   const activeNext = active ? nextInterviewStep(active) : null;
   const activeTask = active ? nextOpenTask(active) : null;
 
+  function listAfter(next: Application): Application[] {
+    const i = applications.findIndex((a) => a.id === next.id);
+    if (i >= 0) return applications.map((a, idx) => (idx === i ? next : a));
+    return [...applications, next];
+  }
+
   async function persist(next: Application) {
     if (!user) return;
     try {
-      await saveApplication(services.db, user.uid, next);
+      await persistApplication(services.db, user.uid, next, {
+        graph: graphCtx?.graph,
+        applications: listAfter(next),
+      });
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -255,7 +267,13 @@ export function TrackerView({
                         </span>
                         <span className="jw-tracker-company">{it.company_name}</span>
                         <span className="jw-tracker-meta">
-                          {[it.applied_on ? `${T.applied_on} ${it.applied_on}` : null, it.card?.matchScore ? `Fit ${it.card.matchScore}%` : null]
+                          {[
+                            it.card?.postedAt
+                              ? `Posted ${new Date(it.card.publishedAt ?? it.card.postedAt).toISOString().slice(0, 10)}`
+                              : null,
+                            it.applied_on ? `${T.applied_on} ${it.applied_on}` : null,
+                            it.card?.matchScore ? `Fit ${it.card.matchScore}%` : null,
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
@@ -424,7 +442,13 @@ export function TrackerView({
           onClose={() => setNewOpen(false)}
           onCreate={async (data) => {
             if (!user) return;
-            const id = await createApplicationDoc(services.db, user.uid, createApplication(data));
+            const draft = createApplication(data);
+            const id = await createApplicationDoc(services.db, user.uid, draft);
+            const app: Application = { ...draft, id };
+            await mirrorApplicationsList(user.uid, {
+              graph: graphCtx?.graph,
+              applications: [...applications, app],
+            });
             setNewOpen(false);
             setActiveId(id);
           }}
@@ -435,7 +459,7 @@ export function TrackerView({
           app={active}
           onClose={() => setStatusOpen(false)}
           onSave={async (status, date, result) => {
-            await persist(changeStatus(active, status, { date, result }));
+            await persist(changeStatus(active, status, { date, result, appliedNow: date === undefined }));
             setStatusOpen(false);
           }}
         />
@@ -494,6 +518,7 @@ function DetailForm({
           linkedin_url: linkedin,
           position_url: position,
           applied_on: appliedOn || null,
+          ...((appliedOn || null) !== app.applied_on ? { appliedAt: undefined } : {}),
           job_description: description,
           notes,
           cv_version: cvVersion.trim(),
@@ -590,7 +615,7 @@ function DetailForm({
   );
 }
 
-function StatusModal({ app, onClose, onSave }: { app: Application; onClose: () => void; onSave: (s: AppStatus, date: string, r: AppResult) => void }) {
+function StatusModal({ app, onClose, onSave }: { app: Application; onClose: () => void; onSave: (s: AppStatus, date: string | undefined, r: AppResult) => void }) {
   const [status, setStatus] = useState<AppStatus>(app.status);
   const [date, setDate] = useState(todayIso());
   const [result, setResult] = useState<AppResult>(app.result || "pending");
@@ -616,7 +641,7 @@ function StatusModal({ app, onClose, onSave }: { app: Application; onClose: () =
           </label>
           <label className="field">
             <span className="field-label">{T.status_changed_on}</span>
-            <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input className="input" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
           <label className="field">
             <span className="field-label">{T.result}</span>
@@ -629,6 +654,11 @@ function StatusModal({ app, onClose, onSave }: { app: Application; onClose: () =
             </select>
           </label>
           <div className="form-actions">
+            {app.status === "pre_applied" && status === "applied" && !app.applied_on && date === todayIso() && (
+              <button type="button" className="btn" onClick={() => onSave(status, undefined, result)}>
+                Mark applied now
+              </button>
+            )}
             <button type="submit" className="btn btn-primary">
               {T.save}
             </button>
@@ -651,7 +681,7 @@ function NewApplicationModal({ onClose, onCreate }: { onClose: () => void; onCre
             ×
           </button>
         </header>
-        <form className="form-stack" onSubmit={(e) => (e.preventDefault(), onCreate({ ...f, applied_on: f.applied_on || todayIso() }))}>
+        <form className="form-stack" onSubmit={(e) => (e.preventDefault(), onCreate({ ...f, applied_on: f.status === "pre_applied" ? null : f.applied_on || todayIso() }))}>
           <label className="field">
             <span className="field-label">{T.linkedin}</span>
             <input className="input" type="url" placeholder="https://www.linkedin.com/jobs/view/..." value={f.linkedin_url} onChange={set("linkedin_url")} />
@@ -671,7 +701,7 @@ function NewApplicationModal({ onClose, onCreate }: { onClose: () => void; onCre
           </label>
           <label className="field">
             <span className="field-label">{T.applied_date}</span>
-            <input className="input" type="date" value={f.applied_on} onChange={set("applied_on")} />
+            <input className="input" type="date" disabled={f.status === "pre_applied"} value={f.status === "pre_applied" ? "" : f.applied_on} onChange={set("applied_on")} />
           </label>
           <label className="field">
             <span className="field-label">{T.status}</span>
