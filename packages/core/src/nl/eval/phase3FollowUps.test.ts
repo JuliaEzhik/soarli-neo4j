@@ -238,6 +238,20 @@ describe("Phase 3 follow-up resolver", () => {
     expect(resolveFollowUp("and overall?", f, { companies })?.decision.args.period).toBe("all history");
   });
 
+  it("does not hijack normal messages that merely mention month/week/everything", () => {
+    const f = focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastGraphKind: "whatWentWrong",
+      lastPeriod: "last week",
+    });
+    expect(resolveFollowUp("my Siemens interview moved to next month", f, { companies })).toBeNull();
+    expect(resolveFollowUp("Ist alles gut?", f, { companies })).toBeNull();
+    expect(resolveFollowUp("show me everything I applied to", f, { companies })).toBeNull();
+    // New focus ask — not an elliptical period switch.
+    expect(resolveFollowUp("what should I focus on this month?", f, { companies })).toBeNull();
+  });
+
   it("elliptical period after learning switches learning scope", () => {
     const f = focus({
       lastAgent: "learningCoach",

@@ -126,8 +126,8 @@ export function adviceForRejectionStage(app: Application, stage: RejectionStage,
   if (stage === "cv_screen") {
     return {
       stage,
-      headline: REJECTION_STAGE_LABEL.cv_screen,
-      meaning: "You were filtered before interviews — usually the CV didn’t pass ATS / recruiter scoring against the posting.",
+      headline: REJECTION_STAGE_SHORT.cv_screen,
+      meaning: "You were filtered before interviews — usually the CV didn’t pass the first screening against the posting.",
       actions: [
         "Open Top matches for this role’s skills and apply only the CV tips that reword what’s already on your CV (add real metrics you can defend).",
         skills.length ? `Check the posting asks for: ${skills.join(", ")} — if you’ve used them, make that explicit in the CV bullets.` : "Compare your CV bullets to the posting’s must-have skills.",
@@ -149,7 +149,7 @@ export function adviceForRejectionStage(app: Application, stage: RejectionStage,
   if (stage === "hr_screen") {
     return {
       stage,
-      headline: REJECTION_STAGE_LABEL.hr_screen,
+      headline: REJECTION_STAGE_SHORT.hr_screen,
       meaning: "You passed the CV gate but the first human conversation didn’t land — usually self-presentation, motivation, or “why us / why this role”.",
       actions: hasNotes
         ? [
@@ -176,7 +176,7 @@ export function adviceForRejectionStage(app: Application, stage: RejectionStage,
   if (stage === "technical") {
     return {
       stage,
-      headline: REJECTION_STAGE_LABEL.technical,
+      headline: REJECTION_STAGE_SHORT.technical,
       meaning: "The technical round is where tool depth and problem-solving show. We only coach from your notes and the skills on the posting / your CV — never invent experience.",
       actions: hasNotes
         ? [
@@ -203,7 +203,7 @@ export function adviceForRejectionStage(app: Application, stage: RejectionStage,
   if (stage === "behavioural") {
     return {
       stage,
-      headline: REJECTION_STAGE_LABEL.behavioural,
+      headline: REJECTION_STAGE_SHORT.behavioural,
       meaning: "Behavioural rounds test structured stories (STAR): Situation, Task, Action, Result — with a real outcome from your experience.",
       actions: [
         "Pick 3 stories from your CV (conflict, delivery under pressure, stakeholder pushback).",
@@ -225,7 +225,7 @@ export function adviceForRejectionStage(app: Application, stage: RejectionStage,
 
   return {
     stage: "unknown",
-    headline: REJECTION_STAGE_LABEL.unknown,
+    headline: REJECTION_STAGE_SHORT.unknown,
     meaning: "Your roadmap doesn’t clearly show which interview was last. Add short names to interview steps (HR, Technical, Behavioural) so coaching can specialise.",
     actions: [
       "Open the interview steps and set clear short names, or tell Soarli which round was last.",

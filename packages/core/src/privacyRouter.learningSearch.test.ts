@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   assertCloudSafe,
   buildCloudPreview,
+  findLeaks,
+  isAllowedLearningSearchGap,
   learningSearchNeedTag,
   learningSearchPrompt,
   skillLabelLeaks,
@@ -44,6 +46,55 @@ describe("learningSearch privacy", () => {
       allowedGaps: gaps,
     });
     expect(() => assertCloudSafe(preview)).toThrow(/Blocked cloud call/);
+  });
+
+  it("refuses free-text gaps before approve (notes, email, salary, company)", () => {
+    const companies = ["Siemens", "Kranich GmbH"];
+    const bad = [
+      "my Siemens interview where I blanked on the product case",
+      "julia.zhuravleva@gmail.com",
+      "Kranich GmbH salary 85k",
+      "Siemens",
+    ];
+    for (const g of bad) {
+      expect(isAllowedLearningSearchGap(g, { companies }), g).toBe(false);
+      const prompt = learningSearchPrompt([g], "skill practice");
+      const preview = buildCloudPreview({
+        task: "learningSearch",
+        title: "x",
+        fields: [
+          { label: "Gaps", value: g },
+          { label: "Need tag", value: "skill practice" },
+        ],
+        prompt,
+        model: "m",
+        allowedGaps: [g],
+        learningAllow: { companies },
+        ctx: { cvText: "Julia Zhuravleva\nData Analyst" },
+      });
+      expect(preview.leaks.length, g).toBeGreaterThan(0);
+      expect(() => assertCloudSafe(preview)).toThrow(/Blocked cloud call/);
+    }
+    expect(isAllowedLearningSearchGap("dbt")).toBe(true);
+  });
+
+  it("runs findLeaks for learningSearch skill-labels too", () => {
+    const gaps = ["dbt"];
+    const prompt = learningSearchPrompt(gaps, "skill practice") + "\nContact julia@example.com";
+    const preview = buildCloudPreview({
+      task: "learningSearch",
+      title: "x",
+      fields: [
+        { label: "Gaps", value: "dbt" },
+        { label: "Need tag", value: "skill practice" },
+      ],
+      prompt,
+      model: "m",
+      allowedGaps: gaps,
+      ctx: { cvText: "" },
+    });
+    expect(findLeaks(prompt, {})).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "email" })]));
+    expect(preview.leaks.some((l) => l.kind === "email")).toBe(true);
   });
 
   it("maps origin/stage to fixed need tags", () => {

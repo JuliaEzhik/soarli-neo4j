@@ -125,23 +125,31 @@ export function filterApplicationsByPeriod(
   return { inPeriod, undatedExcluded };
 }
 
+/** Future scheduling — never a review-period switch ("interview moved to next month"). */
+const NEXT_PERIOD = /\bnext\s+(?:week|month)\b|\bnächste[rn]?\s+(?:woche|monat)\b/i;
+
 /**
  * Single period parser for review chips, AnswerScope, follow-ups and Learning Coach.
  * Maps week → "last week", month → "last 30 days". Answers still say "Last 30 days".
+ * Strict: "everything"/"alles" only as explicit all-history phrases; never "next week/month".
  */
 export function parsePeriod(text: string | null | undefined): ReviewPeriod | null {
   if (!text?.trim()) return null;
   const t = text.trim().toLowerCase();
+  if (NEXT_PERIOD.test(t)) return null;
 
-  // All history / overall (EN + DE) — check before bare "week/month" fragments.
+  // All history / overall (EN + DE) — "everything"/"alles" only in dedicated phrases.
   if (
-    /\b(?:all history|all time|entire history|overall|everything|in total)\b/.test(t) ||
-    /\b(?:insgesamt|gesamt|alles)\b/.test(t)
+    /\b(?:all history|all time|entire history|overall|in total)\b/.test(t) ||
+    /\b(?:insgesamt|gesamt)\b/.test(t) ||
+    /^(?:and\s+)?everything\??$/.test(t) ||
+    /\balles zusammen\b/.test(t) ||
+    /^(?:and\s+)?overall\??$/.test(t)
   ) {
     return "all history";
   }
 
-  // Month / 30 days (EN + DE)
+  // Month / 30 days (EN + DE) — not "next month".
   if (
     /\b(?:(?:last|past|this|the)\s+)?(?:30\s*days|month)\b/.test(t) ||
     /\b(?:diesen|letzten|letzter|im letzten)\s+monat\b/.test(t) ||
@@ -150,7 +158,7 @@ export function parsePeriod(text: string | null | undefined): ReviewPeriod | nul
     return "last 30 days";
   }
 
-  // Week / 7 days (EN + DE)
+  // Week / 7 days (EN + DE) — not "next week".
   if (
     /\b(?:(?:last|past|this|the)\s+)?(?:week|7\s*days)\b/.test(t) ||
     /\b(?:diese|dieser|diese[rn]?|letzte[rn]?)\s+woche\b/.test(t) ||
@@ -160,6 +168,41 @@ export function parsePeriod(text: string | null | undefined): ReviewPeriod | nul
   }
 
   return null;
+}
+
+const PERIOD_ONLY =
+  /^(?:(?:last|past|this|the)\s+)?(?:week|month|30\s*days|7\s*days|last week|last 30 days|all history|all time|entire history|overall|everything|insgesamt|gesamt|alles zusammen|diese(?:r|n)?\s+woche|letzte(?:r|n)?\s+woche|diese(?:n)?\s+monat|im letzten monat|diesen monat)\??[.!]*$/i;
+
+const ELLIPTICAL_PREFIX = /^(?:and|what about|how about|und(?:\s+wie|\s+für|\s+im)?)\b/i;
+
+/** Verbs/intents that mean a new topic, not a period switch on the last review. */
+const PERIOD_FOLLOWUP_INTENT =
+  /\b(?:applied|interview|moved|reschedule|offer|write|draft|show me .{0,24}applications?|gut\b|focus on|looking for|jobs?\b|roles?\b|cover letter|cv tip)\b/i;
+
+/**
+ * True when the utterance is only switching the review/learning period
+ * (elliptical "and this month?" or a bare period phrase), not a normal message
+ * that happens to contain "week"/"month"/"everything".
+ */
+export function isPeriodFollowUp(text: string | null | undefined): boolean {
+  if (!text?.trim()) return false;
+  const raw = text.trim();
+  if (NEXT_PERIOD.test(raw)) return false;
+  if (PERIOD_FOLLOWUP_INTENT.test(raw) && !ELLIPTICAL_PREFIX.test(raw)) return false;
+
+  const period = parsePeriod(raw);
+  if (!period) return false;
+
+  if (PERIOD_ONLY.test(raw)) return true;
+  if (/\buse all history\b|\bstay with\b|\b(?:for )?tips\b/i.test(raw) && !PERIOD_FOLLOWUP_INTENT.test(raw)) {
+    return true;
+  }
+
+  const words = raw.replace(/[?.!,]/g, "").trim().split(/\s+/).filter(Boolean);
+  if (ELLIPTICAL_PREFIX.test(raw) && words.length <= 8 && !PERIOD_FOLLOWUP_INTENT.test(raw)) {
+    return true;
+  }
+  return false;
 }
 
 /** Exact chip / title labels ("Last week", "All history"). Prefer parsePeriod for free text. */

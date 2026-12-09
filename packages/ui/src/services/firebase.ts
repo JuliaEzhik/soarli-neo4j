@@ -25,6 +25,8 @@ export interface Services {
   ai: AI;
   rc: RemoteConfig | null;
   local: LocalStore;
+  /** False when emulators have no real AI key/project, or the API key is a placeholder. */
+  cloudAvailable: boolean;
 }
 
 export interface InitOptions {
@@ -39,7 +41,29 @@ export interface InitOptions {
   appCheckDebugToken?: string | boolean;
   /** Connect Auth / Firestore / Functions to the local Emulator Suite (never production). */
   useEmulators?: boolean;
+  /**
+   * Optional real Firebase AI Logic project while Auth/Firestore stay on emulators
+   * (`VITE_AI_FIREBASE_API_KEY` / `VITE_AI_FIREBASE_PROJECT_ID`).
+   */
+  aiFirebaseConfig?: FirebaseOptions;
   local: LocalStore;
+}
+
+/** Placeholder / missing keys never talk to a real Gemini cloud project. */
+export function isCloudAiConfigured(opts: {
+  useEmulators?: boolean;
+  apiKey?: string | null;
+  aiApiKey?: string | null;
+  aiProjectId?: string | null;
+}): boolean {
+  const key = String(opts.aiApiKey || opts.apiKey || "").trim();
+  if (!key || key.length < 20 || /^(demo|test|placeholder|your[_-]?api[_-]?key|changeme)$/i.test(key)) {
+    return false;
+  }
+  if (opts.useEmulators) {
+    return Boolean(opts.aiApiKey && opts.aiProjectId);
+  }
+  return true;
 }
 
 export function initFirebase(opts: InitOptions): Services {
@@ -76,7 +100,20 @@ export function initFirebase(opts: InitOptions): Services {
     console.info("[soarli] Firebase Auth/Firestore/Functions → Emulator Suite (127.0.0.1)");
   }
 
-  const ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: true });
+  const aiConfig = opts.aiFirebaseConfig;
+  const cloudAvailable = isCloudAiConfigured({
+    useEmulators,
+    apiKey: opts.firebaseConfig.apiKey,
+    aiApiKey: aiConfig?.apiKey ?? (useEmulators ? null : opts.firebaseConfig.apiKey),
+    aiProjectId: aiConfig?.projectId ?? (useEmulators ? null : opts.firebaseConfig.projectId),
+  });
+
+  // On-device Nano still needs an AI instance; cloud calls are gated by cloudAvailable.
+  const aiApp =
+    aiConfig?.apiKey && aiConfig.projectId && useEmulators
+      ? initializeApp(aiConfig, "soarli-ai")
+      : app;
+  const ai = getAI(aiApp, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: !useEmulators });
 
   let rc: RemoteConfig | null = null;
   if (!useEmulators) {
@@ -89,7 +126,7 @@ export function initFirebase(opts: InitOptions): Services {
     }
   }
 
-  return { platform: opts.platform, app, auth, db, ai, rc, local: opts.local };
+  return { platform: opts.platform, app, auth, db, ai, rc, local: opts.local, cloudAvailable };
 }
 
 export async function loadRoutingConfig(rc: RemoteConfig | null): Promise<RoutingConfig> {

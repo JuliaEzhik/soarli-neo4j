@@ -10,6 +10,7 @@ import type { InsightLevel } from "../graph/types.ts";
 import { stableId } from "./ids.ts";
 import type { CatalogResource, MatchedResource, ResourceCheck } from "./learningCoach.ts";
 import { catalogHitCountForGap, matchResources, preferenceScoreForResource, verifiedCatalog } from "./learningCoach.ts";
+import { isCatalogueSkill, normalizeSkill } from "../skills.ts";
 import type { GapKind, WeaknessDoc, WeaknessEvidenceOrigin } from "./model.ts";
 import type { TipPreferences } from "./optimizer.ts";
 import {
@@ -265,8 +266,20 @@ export function spokenScopePeriod(scope: AnswerScope | null | undefined): string
   return "last week";
 }
 
+/** Skill / theme display — keep catalogue casing (dbt, SQL, Power BI), never force DBT. */
+export function skillDisplayName(label: string): string {
+  const t = label.trim();
+  if (!t) return t;
+  if (isCatalogueSkill(t)) return normalizeSkill(t);
+  // Multi-word themes (role/industry): keep as authored.
+  if (/\s/.test(t)) return t;
+  return t;
+}
+
 function themeDisplayName(t: ScopeThemeFinding): string {
-  return t.dimension === "stage" ? stageLabel(t.label) : t.label;
+  if (t.dimension === "stage") return stageLabel(t.label);
+  if (t.dimension === "gap") return skillDisplayName(t.label);
+  return t.label;
 }
 
 function formatExampleList(
@@ -356,9 +369,17 @@ export function copyFromEvidenceSummary(summary: EvidenceSummary): {
 
   if (hasRepeatFinding(summary)) {
     if (gapPattern) {
+      const gapName = skillDisplayName(gapPattern.gap.label);
+      const ofTotal = Math.max(gapPattern.count, rejectionCount);
+      const roleTheme =
+        strongest &&
+        strongest.dimension === "roleFamily" &&
+        (strongest.level === "pattern" || strongest.level === "possible_pattern")
+          ? ` Most of these were ${strongest.label} roles (${levelLabelPlain(strongest.level)} · ${strongest.evidenceCount} of ${strongest.rejectionTotal} rejections).`
+          : "";
       return {
         scopeIntro,
-        stateNote: `Here’s what repeats across these rejections: **${gapPattern.gap.label}** · ${levelLabelPlain(gapPattern.level)} · ${gapPattern.count} application${gapPattern.count === 1 ? "" : "s"}.`,
+        stateNote: `Here’s what repeats across these rejections: **${gapName}** · ${levelLabelPlain(gapPattern.level)} · ${gapPattern.count} of ${ofTotal} rejections.${roleTheme}`,
         leadStageAsOther: false,
       };
     }
@@ -527,14 +548,13 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
     if (copy.leadStageAsOther && it.gap.origin === "stage_template") return false;
     return true;
   });
-  let startHere = (startPool.length ? startPool : items.filter((it) => it.resources.length)).slice(
-    0,
-    forChat ? 2 : items.length,
-  );
+  // Never fall back to stage tips as "Start here" when Pattern gaps are exhausted.
+  let startHere = startPool.slice(0, forChat ? 2 : items.length);
   let otherTips: PlanItem[] | undefined;
-  if (copy.leadStageAsOther) {
+  if (copy.leadStageAsOther || (hasStrongGap && !startPool.length)) {
     otherTips = items.filter((it) => it.gap.origin === "stage_template" && it.resources.length);
-    if (!startPool.length) startHere = [];
+  } else if (!startPool.length) {
+    startHere = items.filter((it) => it.resources.length).slice(0, forChat ? 2 : items.length);
   }
 
   const checkedRaw = checkedAtFrom(checks ?? {}, matches);
@@ -588,10 +608,11 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
 
 /** Honest message when every verified tip for a gap was already shown or rejected. */
 export function exhaustedTipsMessage(labels: string[]): string {
-  if (!labels.length) return "I've shown all the tips I have for these gaps.";
-  if (labels.length === 1) return `I've shown all the tips I have for ${labels[0]}.`;
-  if (labels.length === 2) return `I've shown all the tips I have for ${labels[0]} and ${labels[1]}.`;
-  return `I've shown all the tips I have for ${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}.`;
+  const named = labels.map(skillDisplayName);
+  if (!named.length) return "I've shown all my tips for these gaps.";
+  if (named.length === 1) return `I've shown all my ${named[0]} tips.`;
+  if (named.length === 2) return `I've shown all my ${named[0]} and ${named[1]} tips.`;
+  return `I've shown all my ${named.slice(0, -1).join(", ")}, and ${named[named.length - 1]} tips.`;
 }
 
 /** Latest verification date across the verified catalog (for footers). */
@@ -601,11 +622,11 @@ export function catalogCheckedAt(checks?: Record<string, ResourceCheck>): string
   return formatCheckedAt(dates[dates.length - 1] ?? "") || (dates[dates.length - 1] ?? "").slice(0, 10);
 }
 
-/** Always show label AND count: "Observation · 1 application". */
-export function levelLabelWithCount(level: InsightLevel, count: number): string {
+/** Always show label AND count: "Pattern · 5 of 12 rejections" (or Observation · 1 of 1). */
+export function levelLabelWithCount(level: InsightLevel, count: number, rejectionTotal?: number): string {
   const n = Math.max(1, count);
-  const noun = n === 1 ? "application" : "applications";
-  return `${levelLabelPlain(level)} · ${n} ${noun}`;
+  const total = Math.max(n, rejectionTotal ?? n);
+  return `${levelLabelPlain(level)} · ${n} of ${total} rejections`;
 }
 
 function originWording(origin: WeaknessEvidenceOrigin): string {
@@ -746,9 +767,14 @@ export function formatLearningPlanMarkdown(
   const leadSlice = forChat ? lead.slice(0, 4) : lead;
   const groups = mergeLeadGroups(leadSlice).slice(0, forChat ? 2 : 20);
 
+  // When Pattern tips are exhausted, say so before any Observation fallbacks.
+  if (plan.exhaustedLabels?.length && plan.otherTips?.length) {
+    lines.push(exhaustedTipsMessage(plan.exhaustedLabels), "");
+  }
+
   for (const g of groups) {
     lines.push(
-      `**${g.focus} — ${g.headline}** · ${levelLabelWithCount(g.level, g.count)} · ${originWording(g.origin)}`,
+      `**${g.focus} — ${g.headline}** · ${levelLabelWithCount(g.level, g.count, plan.rejectedCount)} · ${originWording(g.origin)}`,
     );
     for (const r of g.resources) {
       if (shown.has(r.resource.id)) continue;
@@ -773,7 +799,7 @@ export function formatLearningPlanMarkdown(
           .find(Boolean) || "";
       const companyBit = company ? ` (${company})` : "";
       lines.push(
-        `**Other tips** · ${levelLabelWithCount(g.level, g.count)}${companyBit} — ${g.headline}`,
+        `**Other tips** · ${levelLabelWithCount(g.level, g.count, plan.rejectedCount)}${companyBit} — ${g.headline}`,
       );
       for (const r of g.resources) {
         if (shown.has(r.resource.id)) continue;
@@ -805,7 +831,7 @@ export function formatLearningPlanMarkdown(
     lines.push("");
   }
 
-  if (plan.exhaustedLabels?.length && (plan.uniqueResources.length || plan.otherTips?.length)) {
+  if (plan.exhaustedLabels?.length && plan.uniqueResources.length && !plan.otherTips?.length) {
     lines.push(exhaustedTipsMessage(plan.exhaustedLabels), "");
   }
 

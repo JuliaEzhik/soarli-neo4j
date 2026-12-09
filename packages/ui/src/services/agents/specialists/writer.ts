@@ -95,15 +95,27 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
   let engine: AgentEngine = "rules";
   let where: Where = "LOCAL";
   let note = "";
-  if (wantsCloud) {
+  let cloudFailed = false;
+  if (wantsCloud && ctx.app.cloudAvailable !== false) {
     try {
       draft = await cloudWriterDraft(ctx.app, writerPromptCloud(input, anonymizedProfile(ctx.app), skills), target, DRAFT_LABEL[kind]);
       engine = "cloud";
       where = "CLOUD";
     } catch (e) {
-      note = e instanceof CloudDeclined ? "Cloud declined — nothing was sent. Here’s the on-device template instead." : `Cloud draft failed (${e instanceof Error ? e.message : String(e)}). Here’s the on-device template instead.`;
+      cloudFailed = true;
+      const { plainCloudError } = await import("../../cloudErrors.ts");
+      note =
+        e instanceof CloudDeclined
+          ? "Cloud declined — nothing was sent. Here’s the on-device draft instead."
+          : plainCloudError(e);
     }
-  } else if (ctx.app.device === "available" && cvText.trim().length > 50) {
+  } else if (wantsCloud && ctx.app.cloudAvailable === false) {
+    cloudFailed = true;
+    const { plainCloudError, CloudUnavailable } = await import("../../cloudErrors.ts");
+    note = plainCloudError(new CloudUnavailable());
+  }
+  // After cloud failure (or when cloud wasn't asked), try Nano before the template.
+  if (!draft && ctx.app.device === "available" && cvText.trim().length > 50) {
     try {
       const res = await ctx.app.runner.text("ONLY_ON_DEVICE", writerPromptOnDevice(input, cvText));
       if (res.where === "LOCAL" && res.text.trim()) {
@@ -114,7 +126,7 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
       // Nano busy or timed out: the template below still gives a grounded draft.
     }
   }
-  if (!draft) draft = templateDraft(input, { skills, facts: profile.facts });
+  if (!draft) draft = templateDraft(input, { skills, facts: profile.facts, cvText });
 
   const sources = [cvText, target.description, req.text, plan?.anchor ?? "", plan?.answerExpectedOn ?? "", input.appliedOn ?? "", String(profile.facts?.years ?? "")];
   const guarded = guardInventedNumbers(draft, sources);
@@ -148,7 +160,10 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
   if (fu?.action === "wait") note = [note, `Follow-up suggests sending this on **${fu.dueOn}**, not yet — keep it for then.`].filter(Boolean).join(" ");
   const head = `${note ? `${note}\n\n` : ""}Draft ${DRAFT_LABEL[kind]} for **${displayTitle(target.title)}** at ${displayCompany(target.company)} — written by ${by}:`;
 
-  const choices = engine !== "cloud" && ctx.app.online ? [{ label: "Rewrite with cloud Gemini (asks first)", value: `Draft the ${DRAFT_LABEL[kind]} for ${stripDemo(target.company)} with cloud Gemini` }] : [];
+  const choices =
+    engine !== "cloud" && ctx.app.online && ctx.app.cloudAvailable !== false && !cloudFailed
+      ? [{ label: "Rewrite with cloud Gemini (asks first)", value: `Draft the ${DRAFT_LABEL[kind]} for ${stripDemo(target.company)} with cloud Gemini` }]
+      : [];
   return {
     agent: "writer",
     intent: kind,

@@ -35,6 +35,10 @@ function leakCtx(ctx: Pick<SoarliContext, "profile">) {
 }
 
 async function gate(ctx: SoarliContext, preview: ReturnType<typeof buildCloudPreview>) {
+  if (ctx.cloudAvailable === false) {
+    const { CloudUnavailable } = await import("./cloudErrors.ts");
+    throw new CloudUnavailable();
+  }
   if (!ctx.online) throw new Error("You're offline. Cloud features need a connection; on-device features keep working.");
   if (!(await ctx.approve(preview))) throw new CloudDeclined();
   assertCloudSafe(preview);
@@ -175,8 +179,17 @@ export async function interviewPrepBriefing(ctx: SoarliContext, input: Interview
  */
 export async function searchLearningResources(
   ctx: SoarliContext,
-  input: { gaps: string[]; needTag?: LearningSearchNeedTag | string },
+  input: {
+    gaps: string[];
+    needTag?: LearningSearchNeedTag | string;
+    weaknessLabels?: string[];
+    companies?: string[];
+  },
 ): Promise<GroundedResult> {
+  if (ctx.cloudAvailable === false) {
+    const { CloudUnavailable } = await import("./cloudErrors.ts");
+    throw new CloudUnavailable();
+  }
   const gaps = [...new Set(input.gaps.map((g) => g.trim()).filter(Boolean))].slice(0, 3);
   if (!gaps.length) throw new Error("No skill gap to search for.");
   const needTag = (input.needTag || "skill practice").trim();
@@ -199,6 +212,11 @@ export async function searchLearningResources(
       ],
       ctx: leakCtx(ctx),
       allowedGaps: gaps,
+      learningAllow: {
+        weaknessLabels: input.weaknessLabels,
+        companies: input.companies,
+        cvText: ctx.profile.cvText,
+      },
     }),
   );
   return ctx.runner.grounded(prompt);

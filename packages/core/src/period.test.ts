@@ -6,6 +6,7 @@ import {
   calendarDay,
   dayInPeriod,
   filterApplicationsByPeriod,
+  isPeriodFollowUp,
   parsePeriod,
   periodWindow,
 } from "./period.ts";
@@ -63,6 +64,30 @@ describe("parsePeriod (shared EN/DE)", () => {
     expect(parsePeriod("and overall?")).toBe("all history");
     expect(parsePeriod("insgesamt")).toBe("all history");
     expect(parsePeriod("everything")).toBe("all history");
+    expect(parsePeriod("alles zusammen")).toBe("all history");
+
+    // Not review periods: scheduling / casual / embedded "everything".
+    expect(parsePeriod("next month")).toBeNull();
+    expect(parsePeriod("next week")).toBeNull();
+    expect(parsePeriod("nächsten Monat")).toBeNull();
+    expect(parsePeriod("Ist alles gut?")).toBeNull();
+    expect(parsePeriod("show me everything I applied to")).toBeNull();
+    expect(parsePeriod("my Siemens interview moved to next month")).toBeNull();
+  });
+
+  it("isPeriodFollowUp only for elliptical / bare period switches", () => {
+    expect(isPeriodFollowUp("and this month?")).toBe(true);
+    expect(isPeriodFollowUp("and for the month?")).toBe(true);
+    expect(isPeriodFollowUp("und im letzten Monat?")).toBe(true);
+    expect(isPeriodFollowUp("and overall?")).toBe(true);
+    expect(isPeriodFollowUp("Last week")).toBe(true);
+    expect(isPeriodFollowUp("what about last week?")).toBe(true);
+
+    expect(isPeriodFollowUp("my Siemens interview moved to next month")).toBe(false);
+    expect(isPeriodFollowUp("Ist alles gut?")).toBe(false);
+    expect(isPeriodFollowUp("show me everything I applied to")).toBe(false);
+    // New focus ask — may still parse a period elsewhere, but is not a follow-up switch.
+    expect(isPeriodFollowUp("what should I focus on this month?")).toBe(false);
   });
 });
 

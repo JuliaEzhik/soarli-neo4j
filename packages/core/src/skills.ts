@@ -25,7 +25,7 @@ const SKILLS: Record<string, string[]> = {
   Looker: ["looker", "lookml"],
   "Power BI": ["power bi", "powerbi"],
   Metabase: ["metabase"],
-  "A/B testing": ["a/b test", "ab test", "a/b-test", "experimentation", "split test"],
+  "A/B testing": ["a/b testing", "a/b test", "ab test", "ab testing", "a/b-test", "experimentation", "split test"],
   Statistics: ["statistics", "statistical", "hypothesis test"],
   "Machine learning": ["machine learning", "ml models", "scikit-learn", "sklearn"],
   "Data modeling": ["data modeling", "data modelling", "dimensional model"],
@@ -83,4 +83,17 @@ export function normalizeSkill(skill: string): string {
     if (name.toLowerCase() === s || aliases.some((a) => a.trim() === s)) return name;
   }
   return skill.trim();
+}
+
+/** Canonical skill display names from the dictionary (dbt, SQL, Power BI, …). */
+export function catalogueSkillNames(): string[] {
+  return Object.keys(SKILLS);
+}
+
+/** True when `skill` normalises to a known catalogue skill (not free text). */
+export function isCatalogueSkill(skill: string): boolean {
+  const raw = skill.trim();
+  if (!raw) return false;
+  const n = normalizeSkill(raw);
+  return Object.keys(SKILLS).some((k) => k.toLowerCase() === n.toLowerCase());
 }

@@ -104,7 +104,7 @@ describe("Learning Coach specialist", () => {
     ]);
     const out = await runManager({ text: "What should I learn next?" }, c, { learningCoach: learningCoachAgent });
     expect(out.reply.text).toMatch(/What to learn next/);
-    expect(out.reply.text).toMatch(/Observation · 1 application/);
+    expect(out.reply.text).toMatch(/Observation · 1 of 1 rejections/);
     expect(out.reply.text).not.toMatch(/No courses linked|local graph|Mira|\n---\n|interviewCoach/);
     expect((out.reply.text.match(/^##?#?/gm) || []).length).toBeLessThanOrEqual(1);
     const data = out.results[0].data as LearningCoachData;
@@ -368,7 +368,7 @@ describe("Learning Coach specialist", () => {
       expect(nextIds.every((id) => !firstIds.includes(id))).toBe(true);
       expect(diff.reply.text).toMatch(/different tips|Were these tips helpful/i);
     } else {
-      expect(diff.reply.text).toMatch(/I've shown all the tips I have/i);
+      expect(diff.reply.text).toMatch(/I've shown all my .+ tips/i);
     }
     const levels = (diff.results[0].data as LearningCoachData).plan.items.map((i) => i.level);
     const before = (first.results[0].data as LearningCoachData).plan.items.map((i) => i.level);

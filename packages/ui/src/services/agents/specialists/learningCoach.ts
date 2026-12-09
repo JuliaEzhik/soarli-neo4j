@@ -16,6 +16,7 @@ import {
   formatLearningPlanMarkdown,
   isAnswerScopeFresh,
   isFinalLearningFeedback,
+  isAllowedLearningSearchGap,
   learningSearchNeedTag,
   parsePeriodFromText,
   planFormats,
@@ -50,6 +51,7 @@ import {
   type WrongTopicContext,
 } from "@soarli/core";
 import { CloudDeclined, searchLearningResources } from "../../cloud.ts";
+import { plainCloudError } from "../../cloudErrors.ts";
 import type { AgentContext } from "../context.ts";
 import { learnNextFromGraph } from "../graphReads.ts";
 
@@ -187,13 +189,34 @@ async function ratedPlanIds(ctx: AgentContext): Promise<string[]> {
   return [...new Set([...fromFocus, ...stored.map((d) => d.planId)])];
 }
 
-function topSearchGap(plan: LearningPlan): { label: string; origin: string; stage?: string } | null {
+function allowedWeaknessSearchLabels(weaknesses: WeaknessDoc[]): string[] {
+  return weaknesses
+    .filter((w) => (w.evidence ?? []).some((e) => e.origin === "cv_analysis" || e.origin === "stage_template"))
+    .map((w) => w.label)
+    .filter(Boolean);
+}
+
+function topSearchGap(
+  plan: LearningPlan,
+  opts: { weaknessLabels?: string[]; companies?: string[]; cvText?: string } = {},
+): { label: string; origin: string; stage?: string } | null {
   const lead =
     plan.startHere.find((i) => i.gap.label) ||
     plan.items.find((i) => i.level === "pattern" || i.level === "possible_pattern") ||
     plan.items.find((i) => i.resources.length > 0) ||
     plan.items[0];
   if (!lead?.gap.label) return null;
+  if (
+    !isAllowedLearningSearchGap(lead.gap.label, {
+      weaknessLabels: opts.weaknessLabels,
+      companies: opts.companies,
+      cvText: opts.cvText,
+    })
+  ) {
+    return null;
+  }
+  // Note-extracted topics are not searchable unless they match a catalogue skill (checked above).
+  if (lead.gap.origin === "your_notes" && !isAllowedLearningSearchGap(lead.gap.label, {})) return null;
   const stage = lead.gap.applications.map((a) => a.stage).find(Boolean);
   return { label: lead.gap.label, origin: lead.gap.origin, stage };
 }
@@ -210,7 +233,9 @@ function actionChoices(plan: LearningPlan): Array<{ label: string; value: string
   if (companies[0]) {
     choices.push({ label: `Open ${companies[0]}`, value: `Open ${companies[0]}` });
   }
-  const searchGap = topSearchGap(plan);
+  const searchGap = topSearchGap(plan, {
+    companies: companies.filter(Boolean) as string[],
+  });
   if (searchGap) {
     choices.push({
       label: `Search online for ${searchGap.label}`,
@@ -236,6 +261,8 @@ function formatOnlineSearchAnswer(
   const lines = [
     `Online finds for ${label} (Google Search; you approved this query):`,
     "",
+    "_Grounded links — not checked by Soarli (separate from the verified catalogue):_",
+    "",
   ];
   const seen = new Set<string>();
   for (const s of result.sources.slice(0, 5)) {
@@ -249,7 +276,10 @@ function formatOnlineSearchAnswer(
   } else if (seen.size === 0) {
     lines.push("No web sources came back. The on-device catalog tips above still apply.");
   }
-  lines.push("", "_Already on device:_ keep the catalog tips from the previous answer — these links are extras.");
+  lines.push(
+    "",
+    "_Already on device:_ keep the catalog tips from the previous answer — these links are extras and are not stored as learning resources.",
+  );
   return lines.join("\n");
 }
 
@@ -787,32 +817,62 @@ async function searchOnline(req: AgentRequest, ctx: AgentContext): Promise<Resul
   const fromText = parseSearchGapFromText(String(req.text ?? ""));
   const fromFocus = focus?.lastLearningGapLabels?.[0] ?? "";
   const gapLabel = fromArgs || fromText || fromFocus;
+  const empty = emptyData(buildLearningPlan({ weaknesses: [], rejectedCount: 0 }));
+  const weaknesses = await ctx.store.list<WeaknessDoc>("weaknesses", { limit: 50 }).catch(() => [] as WeaknessDoc[]);
+  const companies = [...new Set(ctx.applications.map((a) => a.company_name).filter(Boolean))] as string[];
+  const weaknessLabels = allowedWeaknessSearchLabels(weaknesses);
+  const inScopeGaps = [
+    ...new Set([...(focus?.lastLearningGapLabels ?? []), ...weaknessLabels].filter(Boolean)),
+  ].filter((g) => isAllowedLearningSearchGap(g, { weaknessLabels, companies, cvText: ctx.app.profile.cvText }));
+
+  const refuse = (chips: string[]) => ({
+    agent: "learningCoach" as const,
+    intent: "search_online",
+    ok: true,
+    text: "I can only search for a skill name, e.g. dbt or SQL. Which skill?",
+    data: empty,
+    engine: "rules" as const,
+    where: "LOCAL" as const,
+    stored: [] as StoredRef[],
+    choices: chips.slice(0, 3).map((g) => ({ label: `Search online for ${g}`, value: `Search online for ${g}` })),
+  });
+
   if (!gapLabel) {
     return {
-      agent: "learningCoach",
-      intent: "search_online",
-      ok: true,
+      ...refuse(inScopeGaps.length ? inScopeGaps : ["dbt", "SQL"]),
       text: "Tell me which skill to search for — for example “Search online for dbt” — or ask what to learn next first.",
-      data: emptyData(buildLearningPlan({ weaknesses: [], rejectedCount: 0 })),
-      engine: "rules",
-      where: "LOCAL",
-      stored: [],
       choices: [{ label: "What should I learn next?", value: "What should I learn next?" }],
     };
   }
 
-  const weaknesses = await ctx.store.list<WeaknessDoc>("weaknesses", { limit: 50 }).catch(() => [] as WeaknessDoc[]);
+  if (
+    !isAllowedLearningSearchGap(gapLabel, {
+      weaknessLabels,
+      companies,
+      cvText: ctx.app.profile.cvText,
+    })
+  ) {
+    return refuse(inScopeGaps.length ? inScopeGaps : ["dbt", "SQL"]);
+  }
+
   const match =
     weaknesses.find((w) => w.label.toLowerCase() === gapLabel.toLowerCase()) ||
     weaknesses.find((w) => w.label.toLowerCase().includes(gapLabel.toLowerCase()) || gapLabel.toLowerCase().includes(w.label.toLowerCase()));
+  if (match?.evidence?.every((e) => e.origin === "your_notes") && !isAllowedLearningSearchGap(gapLabel, {})) {
+    return refuse(inScopeGaps.length ? inScopeGaps : ["dbt", "SQL"]);
+  }
   const needTag = learningSearchNeedTag({
     origin: match?.evidence?.[0]?.origin,
     stage: match?.evidence?.[0]?.stage,
   });
 
-  const empty = emptyData(buildLearningPlan({ weaknesses: [], rejectedCount: 0 }));
   try {
-    const grounded = await searchLearningResources(ctx.app, { gaps: [gapLabel], needTag });
+    const grounded = await searchLearningResources(ctx.app, {
+      gaps: [gapLabel],
+      needTag,
+      weaknessLabels,
+      companies,
+    });
     return {
       agent: "learningCoach",
       intent: "search_online",
@@ -831,7 +891,7 @@ async function searchOnline(req: AgentRequest, ctx: AgentContext): Promise<Resul
     const note =
       e instanceof CloudDeclined
         ? "Cloud declined — nothing was sent. The on-device catalog tips still apply."
-        : `Online search failed (${e instanceof Error ? e.message : String(e)}). The on-device catalog tips still apply.`;
+        : `${plainCloudError(e)} The on-device catalog tips still apply.`;
     return {
       agent: "learningCoach",
       intent: "search_online",

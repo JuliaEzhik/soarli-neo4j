@@ -191,7 +191,7 @@ describe("Phase 6 — learning tip feedback checklist", () => {
       preferences: { ...deriveTipPreferences([]), excludedResourceIds: allIds },
     });
     expect(empty.uniqueResources).toHaveLength(0);
-    expect(empty.stateNote).toMatch(/I've shown all the tips I have for SQL/);
+    expect(empty.stateNote).toMatch(/I've shown all my SQL tips/);
     expect(empty.stateNote).toBe(exhaustedTipsMessage(["SQL"]));
     expect(JSON.stringify(empty)).not.toMatch(/example\.com|localhost|http:\/\//i);
   });

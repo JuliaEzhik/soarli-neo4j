@@ -2,10 +2,10 @@
  * Period-scoped rejection review: one answer from applications sent in the chosen window.
  * Themes and evidence levels are recomputed inside the period (never all-history Insight nodes).
  */
+import { skillDisplayName } from "./agents/learningPlan.ts";
 import {
   classifyRejectionStage,
   collectApplicationNotes,
-  REJECTION_STAGE_LABEL,
   REJECTION_STAGE_SHORT,
 } from "./agents/rejectionStage.ts";
 import type { ComputedInsight } from "./graph/insights.ts";
@@ -95,15 +95,10 @@ function levelLabel(level: string): string {
 }
 
 
-/** Display label for themes — never print raw ids like **airflow**. */
+/** Display label for themes — catalogue skills keep their casing (dbt, SQL), never **DBT**. */
 function insightDisplayName(insight: ComputedInsight): string {
   if (insight.dimension === "stage") return stageLabel(insight.label);
-  if (insight.dimension === "gap") {
-    return insight.label
-      .split(/\s+/)
-      .map((w) => (w.length <= 3 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-      .join(" ");
-  }
+  if (insight.dimension === "gap") return skillDisplayName(insight.label);
   return insight.label;
 }
 
@@ -145,7 +140,7 @@ function observationDetail(app: Application): string {
   const stage = classifyRejectionStage(app);
   const stageBit = stage === "cv_screen"
     ? "stopped before any interview was recorded (CV screening)"
-    : REJECTION_STAGE_LABEL[stage].replace(/^Rejected\s+/i, "stopped after ").toLowerCase();
+    : `stopped after ${REJECTION_STAGE_SHORT[stage]}`;
   const score = fit(app);
   const scoreBit = score === null ? "No fit score saved" : `Fit score ${Math.round(score)}%`;
   const notes = quoteNotes(app);
@@ -162,9 +157,18 @@ function nextStepFromEvidence(insights: ComputedInsight[], rejected: Application
   const patterns = insights.filter(i => i.level === "pattern");
   const possible = insights.filter(i => i.level === "possible_pattern");
   if (patterns.length) {
+    const gap = patterns.find((i) => i.dimension === "gap");
+    if (gap) {
+      return `Start with **${insightDisplayName(gap)}** (skill gap · ${gap.evidenceCount} of ${rejected.length || gap.evidenceCount}). Ask “what should I learn next?” for concrete resources.`;
+    }
+    const roleOrIndustry = patterns.find((i) => i.dimension === "roleFamily" || i.dimension === "industry");
+    if (roleOrIndustry) {
+      const kind = roleOrIndustry.dimension === "roleFamily" ? "roles" : "industries";
+      return `Most rejections were ${insightDisplayName(roleOrIndustry)} ${kind} (${roleOrIndustry.evidenceCount} of ${rejected.length || roleOrIndustry.evidenceCount}). Ask “what should I learn next?” for concrete resources.`;
+    }
     const top = patterns.find((i) => i.dimension !== "stage") ?? null;
     if (top) {
-      return `I’d practice **${insightDisplayName(top)}** first (${dimKind(top.dimension)}). Ask “what should I learn next?” for concrete resources.`;
+      return `Start with **${insightDisplayName(top)}** (${dimKind(top.dimension)} · ${top.evidenceCount} of ${rejected.length || top.evidenceCount}). Ask “what should I learn next?” for concrete resources.`;
     }
     const stageName = stageLabel(patterns[0]!.label);
     return `Most of these stopped at ${stageName}, so matching your CV to the posting is the first thing to fix. Ask “what should I learn next?” for concrete resources.`;
@@ -174,6 +178,10 @@ function nextStepFromEvidence(insights: ComputedInsight[], rejected: Application
     if (top.dimension === "stage" && possible.every((i) => i.dimension === "stage")) {
       const stageName = stageLabel(top.label);
       return `Most of these stopped at ${stageName}, so matching your CV to the posting is the first thing to fix. Add interview notes so a clearer skill pattern can form.`;
+    }
+    if (top.dimension === "roleFamily" || top.dimension === "industry") {
+      const kind = top.dimension === "roleFamily" ? "roles" : "industries";
+      return `Most rejections were ${insightDisplayName(top)} ${kind} — it showed up twice. Add interview notes so a clearer pattern can form.`;
     }
     return `Keep an eye on **${insightDisplayName(top)}** (${dimKind(top.dimension)}) — it showed up twice. Add interview notes so a clearer pattern can form.`;
   }

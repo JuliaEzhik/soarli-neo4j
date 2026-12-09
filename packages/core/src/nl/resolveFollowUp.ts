@@ -1,7 +1,7 @@
 import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
-import { parsePeriod } from "../period.ts";
+import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
@@ -93,20 +93,16 @@ export function resolveFollowUp(
         note: `resolved from context: search online for ${gap || "last gap"}`,
       };
     }
-    const learnPeriod = parsePeriod(raw);
-    if (
-      learnPeriod &&
-      (/\b(for )?tips\b/i.test(raw) ||
-        /\buse all history\b|\bstay with\b/i.test(raw) ||
-        /\b(?:and|what about|how about|und)\b/i.test(raw) ||
-        raw.trim().length < 40)
-    ) {
-      return {
-        decision: decide("learningCoach", "recommend", "resolved from context: learning scope period", {
-          period: learnPeriod,
-        }),
-        note: `resolved from context: learning scope ${learnPeriod}`,
-      };
+    if (isPeriodFollowUp(raw)) {
+      const learnPeriod = parsePeriod(raw);
+      if (learnPeriod) {
+        return {
+          decision: decide("learningCoach", "recommend", "resolved from context: learning scope period", {
+            period: learnPeriod,
+          }),
+          note: `resolved from context: learning scope ${learnPeriod}`,
+        };
+      }
     }
   }
 
@@ -232,7 +228,8 @@ export function resolveFollowUp(
   }
 
   // Period / industry / role filters on the same graph or list intent (incl. elliptical EN/DE).
-  const period = parsePeriod(raw);
+  const periodFollowUp = isPeriodFollowUp(raw);
+  const period = periodFollowUp ? parsePeriod(raw) : null;
   const industryHint = inferIndustry(raw);
   const roleHint = /\bonly\b/i.test(t) ? inferRoleFamily(raw) : null;
   const ellipticalPeriod =
@@ -254,7 +251,8 @@ export function resolveFollowUp(
         note: `resolved from context: same intent for ${company}`,
       };
     }
-    if (period && focus.lastAgent === "tracker" && !focus.lastGraphKind) {
+    // Period on tracker lists only when it's a real period follow-up (not "interview next month").
+    if (period && periodFollowUp && focus.lastAgent === "tracker" && !focus.lastGraphKind) {
       return {
         decision: decide("tracker", "legacy", "resolved from context: list with period", {
           ...(focus.lastCompany ? { company: focus.lastCompany } : {}),
@@ -263,17 +261,24 @@ export function resolveFollowUp(
         note: `resolved from context: tracker list ${period}`,
       };
     }
-    if (focus.lastGraphKind || (focus.lastAgent === "manager" && (period || industryHint || ellipticalPeriod))) {
-      const args: Record<string, unknown> = {
-        graphKind: focus.lastGraphKind ?? "whatWentWrong",
-        ...(period ? { period } : focus.lastPeriod ? { period: focus.lastPeriod } : {}),
-        ...(industryHint ? { industry: industryHint.name } : {}),
-        ...(roleHint && roleHint.id !== "rf_other" ? { roleFamily: roleHint.name } : {}),
-      };
-      return {
-        decision: decide("manager", "general", "resolved from context: filter last graph/report", args),
-        note: `resolved from context: filter ${[period, industryHint?.name, roleHint?.name].filter(Boolean).join(", ")}`,
-      };
+    if (
+      (period && periodFollowUp) ||
+      industryHint ||
+      (roleHint && roleHint.id !== "rf_other") ||
+      (focus.lastGraphKind && ellipticalPeriod)
+    ) {
+      if (focus.lastGraphKind || (focus.lastAgent === "manager" && (period || industryHint || ellipticalPeriod))) {
+        const args: Record<string, unknown> = {
+          graphKind: focus.lastGraphKind ?? "whatWentWrong",
+          ...(period ? { period } : focus.lastPeriod ? { period: focus.lastPeriod } : {}),
+          ...(industryHint ? { industry: industryHint.name } : {}),
+          ...(roleHint && roleHint.id !== "rf_other" ? { roleFamily: roleHint.name } : {}),
+        };
+        return {
+          decision: decide("manager", "general", "resolved from context: filter last graph/report", args),
+          note: `resolved from context: filter ${[period, industryHint?.name, roleHint?.name].filter(Boolean).join(", ")}`,
+        };
+      }
     }
   }
 

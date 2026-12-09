@@ -22,6 +22,11 @@ export interface SoarliContext {
   downloadProgress: number | null;
   enableDevice(): void;
   online: boolean;
+  /**
+   * False in emulator mode without a real AI project/key, or when the API key is a placeholder.
+   * Cloud chips and gate() stay off when this is false.
+   */
+  cloudAvailable: boolean;
   /** Shows the "This is all the cloud sees" modal; resolves true only if the user approves. */
   approve(preview: CloudPreview): Promise<boolean>;
   toast(text: string, kind?: ToastItem["kind"]): void;
@@ -150,6 +155,7 @@ export function SoarliProvider({ services, children }: { services: Services; chi
     downloadProgress,
     enableDevice,
     online,
+    cloudAvailable: services.cloudAvailable,
     approve,
     toast,
   };

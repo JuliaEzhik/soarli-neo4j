@@ -26,6 +26,7 @@ describe("Writer", () => {
     expect(skills).not.toContain("Snowflake");
     const text = templateDraft(input(), { skills, facts: { years: 5, roleFamily: "data analytics", skills: [], city: "Berlin" } });
     expect(text).toMatch(/Senior Data Analyst role at Kranich Delivery\./);
+    expect(text).toMatch(/I work in data analytics with 5\+ years/);
     expect(text).not.toMatch(/Snowflake/);
     expect(text).toMatch(/\[One concrete project/);
     expect(text).not.toMatch(/\(demo\)/);
@@ -48,7 +49,7 @@ describe("Writer", () => {
     expect(s).toMatchObject({ greeting: "Hi", signoff: "Cheers", contractions: true, samples: 2 });
     expect(styleLine(s)).toMatch(/opens with "Hi".*signs off with "Cheers"/);
     expect(templateDraft(input({ contactName: "Lena Weber" }), { skills: [] })).toMatch(/^Hi Lena,/);
-    expect(templateDraft(input({ style: s }), { skills: [] })).toMatch(/Cheers,\n\[Your name\]$/);
+    expect(templateDraft(input({ style: s }), { skills: [] })).toMatch(/Cheers,\n\[Your name\]/);
   });
 
   it("writes German when the pasted message is German", () => {

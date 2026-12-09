@@ -1,4 +1,5 @@
 import { detectLanguage } from "../parseLocal.ts";
+import { guessName } from "../privacyRouter.ts";
 import { extractSkills, normalizeSkill } from "../skills.ts";
 import type { ProfileFacts } from "../types.ts";
 import type { FollowUpPlan } from "./followUp.ts";
@@ -202,26 +203,82 @@ function list(items: string[], lang: "en" | "de"): string {
   return `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}`;
 }
 
+const TITLE_ROLE = /\b(analyst|manager|engineer|developer|designer|scientist|consultant|lead|director|specialist)\b/i;
+
+/** Role family as a field ("data & product analytics") vs a job title ("Data & Product Analyst"). */
+export function roleAsFieldOrTitle(roleFamily: string | null | undefined): { field?: string; titlePhrase?: string } {
+  const role = roleFamily?.trim();
+  if (!role) return {};
+  if (TITLE_ROLE.test(role)) return { titlePhrase: role };
+  return { field: role };
+}
+
+/** 1–2 CV bullet lines that mention a number and a shared skill (verbatim). */
+export function cvResultLines(cvText: string, skills: string[]): string[] {
+  if (!cvText.trim() || !skills.length) return [];
+  const skillRe = new RegExp(skills.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
+  const out: string[] = [];
+  for (const line of cvText.split("\n")) {
+    const t = line.trim().replace(/^[-•*]\s*/, "");
+    if (t.length < 24 || t.length > 220) continue;
+    if (!/\d/.test(t) || !skillRe.test(t)) continue;
+    out.push(t);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
 /** Deterministic draft. Claims only skills that are on the CV *and* in the posting. */
-export function templateDraft(input: DraftInput, ctx: { skills: string[]; facts?: ProfileFacts | null }): string {
+export function templateDraft(
+  input: DraftInput,
+  ctx: { skills: string[]; facts?: ProfileFacts | null; cvText?: string },
+): string {
   const lang = draftLanguage(input);
   const company = displayCompany(input.company);
   const title = displayTitle(input.title);
-  const name = firstName(input.contactName);
+  const contact = firstName(input.contactName);
   const s = input.style;
   const top = ctx.skills.slice(0, 3).map((k) => (/^[A-Z][a-z]+ [a-z]/.test(k) ? k[0].toLowerCase() + k.slice(1) : k));
-  const role = ctx.facts?.roleFamily?.trim();
+  const { field, titlePhrase } = roleAsFieldOrTitle(ctx.facts?.roleFamily);
   const years = ctx.facts?.years && ctx.facts.years > 0 ? ctx.facts.years : 0;
   const im = s.contractions === false ? "I am" : "I’m";
   const id = s.contractions === false ? "I would" : "I’d";
+  const signer = guessName(ctx.cvText ?? "") || "[Your name]";
+  const results = cvResultLines(ctx.cvText ?? "", ctx.skills);
+  const projectLine =
+    results[0] ||
+    `[One concrete project where you used ${top[0] ?? "a skill from the ad"}, and what changed — use your real result.]`;
+  const roleEn = titlePhrase
+    ? ` ${im === "I am" ? "I am" : "I’m"} a ${titlePhrase}${years ? ` with ${years}+ years of experience` : ""}.`
+    : field
+      ? ` I work in ${field}${years ? ` with ${years}+ years of experience` : ""}.`
+      : "";
+  const roleDe = titlePhrase
+    ? ` Ich bin ${titlePhrase}${years ? ` mit ${years}+ Jahren Erfahrung` : ""}.`
+    : field
+      ? ` Ich arbeite im Bereich ${field}${years ? ` seit ${years}+ Jahren` : ""}.`
+      : "";
+  const missing: string[] = [];
+  if (signer === "[Your name]") missing.push("[Your name]");
+  if (!results.length) missing.push("a concrete CV result line");
 
   if (lang === "de") {
-    const hello = name ? `Hallo ${name},` : s.greeting === "Dear" || !s.greeting ? "Sehr geehrte Damen und Herren," : "Hallo,";
-    const bye = "Viele Grüße\n[Ihr Name]";
+    const hello = contact ? `Hallo ${contact},` : s.greeting === "Dear" || !s.greeting ? "Sehr geehrte Damen und Herren," : "Hallo,";
+    const bye = `Viele Grüße\n${signer === "[Your name]" ? "[Ihr Name]" : signer}`;
     const skillsDe = top.length ? `Meine Erfahrung mit ${list(top, "de")} passt gut zu den Anforderungen.` : "[Ein Satz, warum Ihr Profil zur Stelle passt.]";
     switch (input.kind) {
       case "cover_letter":
-        return [hello, `ich bewerbe mich auf die Stelle als ${title} bei ${company}.${role ? ` Ich arbeite im Bereich ${role}${years ? ` seit ${years}+ Jahren` : ""}.` : ""}`, skillsDe, `[Ein konkretes Projekt mit ${top[0] ?? "einem relevanten Tool"} und Ihrem echten Ergebnis.]`, `Ich freue mich auf ein Gespräch darüber, wie ich ${company} unterstützen kann.`, bye].join("\n\n");
+        return [
+          hello,
+          `ich bewerbe mich auf die Stelle als ${title} bei ${company}.${roleDe}`,
+          skillsDe,
+          projectLine,
+          `Ich freue mich auf ein Gespräch darüber, wie ich ${company} unterstützen kann.`,
+          bye,
+          missing.length ? `\n_Fill in: ${missing.join("; ")}._` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
       case "recruiter_reply":
         return [hello, `vielen Dank für Ihre Nachricht zur Position ${title}. Ich bin interessiert und freue mich auf ein Gespräch.`, "[Ihre verfügbaren Termine]", bye].join("\n\n");
       case "follow_up_email": {
@@ -235,22 +292,25 @@ export function templateDraft(input: DraftInput, ctx: { skills: string[]; facts?
         return [p?.channel === "linkedin" ? "" : `Betreff: ${title} – kurze Nachfrage`, hello, body, bye].filter(Boolean).join("\n\n");
       }
       case "application_answer":
-        return [`Die Position als ${title} bei ${company} reizt mich, weil ${top.length ? `sie ${list(top, "de")} verbindet – genau die Arbeit, die ich am liebsten mache` : "[was Sie an der Rolle reizt]"}.`, `[Was Sie konkret an ${company} schätzen: Produkt, Mission oder Team.]`, `[Ein Beispiel aus Ihrer Arbeit mit Ihrem echten Ergebnis.]`].join(" ");
+        return [`Die Position als ${title} bei ${company} reizt mich, weil ${top.length ? `sie ${list(top, "de")} verbindet – genau die Arbeit, die ich am liebsten mache` : "[was Sie an der Rolle reizt]"}.`, `[Was Sie konkret an ${company} schätzen: Produkt, Mission oder Team.]`, results[0] || `[Ein Beispiel aus Ihrer Arbeit mit Ihrem echten Ergebnis.]`].join(" ");
     }
   }
 
-  const hello = name ? `${s.greeting && s.greeting !== "Dear" ? s.greeting : "Hi"} ${name},` : s.greeting === "Dear" || !s.greeting ? `Dear ${company} team,` : `${s.greeting},`;
-  const bye = `${s.signoff ?? "Best regards"},\n[Your name]`;
+  const hello = contact ? `${s.greeting && s.greeting !== "Dear" ? s.greeting : "Hi"} ${contact},` : s.greeting === "Dear" || !s.greeting ? `Dear ${company} team,` : `${s.greeting},`;
+  const bye = `${s.signoff ?? "Best regards"},\n${signer}`;
   const skillsLine = top.length ? `The role lines up with what I do every day: ${list(top, "en")}.` : "[One sentence on why your background fits this role.]";
   switch (input.kind) {
     case "cover_letter":
       return [
         hello,
-        `${im} applying for the ${title} role at ${company}.${role ? ` I work in ${role}${years ? ` with ${years}+ years of experience` : ""}.` : ""} ${skillsLine}`,
-        `[One concrete project where you used ${top[0] ?? "a skill from the ad"}, and what changed — use your real result.]`,
+        `${im} applying for the ${title} role at ${company}.${roleEn} ${skillsLine}`,
+        projectLine,
         `${id} welcome a conversation about how I can help ${company}.`,
         bye,
-      ].join("\n\n");
+        missing.length ? `\n_Fill in: ${missing.join("; ")}._` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
     case "recruiter_reply":
       return [hello, `Thank you for reaching out about the ${title} role at ${company}. ${im} interested and would be glad to talk.`, "[Your available time slots]", bye].join("\n\n");
     case "follow_up_email": {
@@ -267,7 +327,7 @@ export function templateDraft(input: DraftInput, ctx: { skills: string[]; facts?
       return [
         `The ${title} role at ${company} appeals to me because ${top.length ? `it combines ${list(top, "en")} — the work I enjoy most` : "[what draws you to the role]"}.`,
         `[One specific thing you genuinely like about ${company}: product, mission or team.]`,
-        "[One example from your work with your real result.]",
+        results[0] || "[One example from your work with your real result.]",
       ].join(" ");
   }
 }

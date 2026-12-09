@@ -164,7 +164,7 @@ describe("buildLearningPlan (Phase 2)", () => {
       ],
     });
     const md = formatLearningPlanMarkdown(plan, { forChat: true });
-    expect(md).toMatch(/Observation · 1 application/);
+    expect(md).toMatch(/Observation · 1 of 1 rejections/);
     expect(md).toMatch(/typical for a rejection at this stage|Links last checked/);
     expect(md).not.toMatch(/Mira|local graph|sync rejections|interviewCoach|freemium|Possible patterns \/ Patterns/i);
     expect(md).not.toMatch(/\(interviewCoach\)/);
@@ -356,12 +356,12 @@ describe("buildLearningPlan (Phase 2)", () => {
     if (second.uniqueResources.length) {
       expect(formatLearningPlanMarkdown(second)).toMatch(/Here are different tips for SQL/);
     } else {
-      expect(second.stateNote).toMatch(/I've shown all the tips I have for SQL/);
+      expect(second.stateNote).toMatch(/I've shown all my SQL tips/);
     }
   });
 
   it("exhaustedTipsMessage is plain English", () => {
-    expect(exhaustedTipsMessage(["Quantifying impact"])).toBe("I've shown all the tips I have for Quantifying impact.");
+    expect(exhaustedTipsMessage(["Quantifying impact"])).toBe("I've shown all my Quantifying impact tips.");
     expect(exhaustedTipsMessage(["SQL", "Python"])).not.toMatch(/Mira|local graph|sync/i);
   });
 });

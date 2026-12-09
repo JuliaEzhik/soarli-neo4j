@@ -12,6 +12,7 @@ import {
   NOTES_SCHEMA,
   reportWeaknesses,
   REJECTION_STAGE_LABEL,
+  REJECTION_STAGE_SHORT,
   sameCompany,
   stableId,
   type Agent,
@@ -282,7 +283,7 @@ async function fromApplication(req: AgentRequest, ctx: AgentContext): Promise<Re
         evidence: {
           applicationId: app.id,
           company: app.company_name,
-          stage: REJECTION_STAGE_LABEL[stage] ?? stage,
+          stage: REJECTION_STAGE_SHORT[stage] ?? stage,
           origin: "stage_template",
           at: now,
         },
@@ -335,7 +336,9 @@ async function fromApplication(req: AgentRequest, ctx: AgentContext): Promise<Re
     choices: advice.talkPrompts.slice(0, 2).map((p) => ({ label: p.length > 60 ? `${p.slice(0, 57)}…` : p, value: p })),
     handoffs: [
       { to: "learningCoach", intent: "recommend", args: {}, reason: `stage ${stage}`, auto: false, label: "What should I learn next?" },
-      ...(stage === "cv_screen" ? [{ to: "jobScout" as const, intent: "top_matches", args: {}, reason: "CV screen", auto: false, label: "Show top matches" }] : []),
+      ...(stage === "cv_screen"
+        ? [{ to: "jobScout" as const, intent: "top_matches", args: {}, reason: "CV screen", auto: false, label: "Show my top matches" }]
+        : []),
     ],
   };
 }

@@ -30,6 +30,7 @@ function mockCtx(user: { uid: string } | null): SoarliContext {
       auth: {} as never,
       platform: "web",
       rc: null,
+      cloudAvailable: false,
     },
     user: user as never,
     authReady: true,
@@ -82,6 +83,7 @@ function mockCtx(user: { uid: string } | null): SoarliContext {
     downloadProgress: null,
     enableDevice: () => {},
     online: true,
+    cloudAvailable: false,
     approve: async () => true,
     toast: () => {},
   };

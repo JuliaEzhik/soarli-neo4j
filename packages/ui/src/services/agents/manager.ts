@@ -670,8 +670,18 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const resultChoices: AssistantChoiceOption[] = results.flatMap((r) => (r.choices ?? []).map((c, i) => ({ id: `${r.agent}-${i}`, label: c.label, value: c.value })));
   const uniqueChoices = (list: AssistantChoiceOption[]): AssistantChoiceOption[] => {
     const seen = new Set<string>();
+    const meaningKey = (label: string, value: string) => {
+      const norm = `${label}\0${value}`
+        .toLowerCase()
+        .replace(/\bmy\b/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      // "Show top matches" ≈ "Show my top matches"
+      if (/show\s+top\s+matches/.test(norm)) return "show top matches";
+      return norm;
+    };
     return list.filter((c) => {
-      const key = `${c.label}\0${c.value}`;
+      const key = meaningKey(c.label, c.value);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

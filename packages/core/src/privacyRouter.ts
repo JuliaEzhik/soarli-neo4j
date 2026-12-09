@@ -1,6 +1,18 @@
+import catalogJson from "./agents/resources.json";
 import { learningSearchPrompt } from "./prompts.ts";
 import { RC_DEFAULTS, type RoutingConfig } from "./remoteConfig.ts";
+import { catalogueSkillNames, isCatalogueSkill, normalizeSkill } from "./skills.ts";
 import type { ProfileFacts } from "./types.ts";
+
+const RESOURCE_SKILLS = new Set(
+  (catalogJson as Array<{ skills?: string[] }>)
+    .flatMap((r) => r.skills ?? [])
+    .map((s) => normalizeSkill(s).toLowerCase()),
+);
+for (const name of catalogueSkillNames()) RESOURCE_SKILLS.add(name.toLowerCase());
+
+const SKILL_LABEL_CHARS = /^[\p{L}\p{N} #+./&\-]+$/u;
+const CURRENCY_OR_K = /\b\d+\s*k\b|\b€|\b\$|£|\bsalary\b/i;
 
 /** Mirrors Firebase AI Logic `InferenceMode` keys. */
 export type Mode = "PREFER_ON_DEVICE" | "ONLY_ON_DEVICE" | "PREFER_IN_CLOUD" | "ONLY_IN_CLOUD";
@@ -281,6 +293,41 @@ export interface CloudPreview {
   leaks: Leak[];
 }
 
+export interface LearningSearchAllowOpts {
+  /** WeaknessDoc.label values whose evidence origin is cv_analysis or stage_template. */
+  weaknessLabels?: string[];
+  /** Tracker company names — never allowed as a "skill". */
+  companies?: string[];
+  cvText?: string;
+}
+
+/**
+ * True when a learning-search gap is a short catalogue / allowed weakness skill label —
+ * never free-form interview notes, emails, salary, or company names.
+ */
+export function isAllowedLearningSearchGap(label: string, opts: LearningSearchAllowOpts = {}): boolean {
+  const g = label.trim();
+  if (!g || g.length > 40) return false;
+  if (g.split(/\s+/).filter(Boolean).length > 4) return false;
+  if (!SKILL_LABEL_CHARS.test(g)) return false;
+  if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(g) || /\bhttps?:\/\/|\bwww\./i.test(g) || CURRENCY_OR_K.test(g)) return false;
+  for (const c of opts.companies ?? []) {
+    const name = c.trim();
+    if (name.length >= 2 && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(g)) {
+      return false;
+    }
+  }
+  const cv = opts.cvText ?? "";
+  for (const line of cv.split("\n")) {
+    const l = line.trim();
+    if (l.length >= 24 && g.toLowerCase().includes(l.toLowerCase().slice(0, 40))) return false;
+  }
+  if (isCatalogueSkill(g) || RESOURCE_SKILLS.has(normalizeSkill(g).toLowerCase()) || RESOURCE_SKILLS.has(g.toLowerCase())) {
+    return true;
+  }
+  return (opts.weaknessLabels ?? []).some((w) => w.trim().toLowerCase() === g.toLowerCase());
+}
+
 export function buildCloudPreview(args: {
   task: Task;
   title: string;
@@ -291,15 +338,23 @@ export function buildCloudPreview(args: {
   ctx?: { cvText?: string; salaryFloor?: number; needsVisa?: boolean };
   /** Required for learningSearch — the only skill strings allowed in the prompt. */
   allowedGaps?: string[];
+  /** Extra allow-list context for skill-labels (weakness labels, companies). */
+  learningAllow?: LearningSearchAllowOpts;
 }): CloudPreview {
   const route = ROUTES[args.task];
   if (route.cloudInput === "none") throw new Error(`Task ${args.task} must never run in the cloud.`);
+  // Always scan for PII — including skill-labels (email/CV/salary must never slip through).
   const baseLeaks =
-    route.cloudInput === "employer-jd" || route.cloudInput === "public-job" || route.cloudInput === "skill-labels"
+    route.cloudInput === "employer-jd" || route.cloudInput === "public-job"
       ? []
       : findLeaks(args.prompt, args.ctx ?? {});
   const skillLeaks =
-    route.cloudInput === "skill-labels" ? skillLabelLeaks(args.prompt, args.fields, args.allowedGaps ?? []) : [];
+    route.cloudInput === "skill-labels"
+      ? skillLabelLeaks(args.prompt, args.fields, args.allowedGaps ?? [], {
+          ...args.learningAllow,
+          cvText: args.learningAllow?.cvText ?? args.ctx?.cvText,
+        })
+      : [];
   return {
     task: args.task,
     title: args.title,
@@ -319,14 +374,25 @@ export function skillLabelLeaks(
   prompt: string,
   fields: Array<{ label: string; value: string }>,
   allowedGaps: string[],
+  opts: LearningSearchAllowOpts = {},
 ): Leak[] {
   const leaks: Leak[] = [];
   const gaps = allowedGaps.map((g) => g.trim()).filter(Boolean).slice(0, 3);
+  for (const g of gaps) {
+    if (!isAllowedLearningSearchGap(g, opts)) {
+      leaks.push({ kind: "cv-line", value: g.slice(0, 60) });
+    }
+  }
   const gapsField = fields.find((f) => /^gaps$/i.test(f.label))?.value.trim() ?? "";
   const needField = fields.find((f) => /^need tag$/i.test(f.label))?.value.trim() ?? "skill practice";
   const expectedGaps = gaps.join(", ");
   if (gapsField && gapsField.toLowerCase() !== expectedGaps.toLowerCase()) {
     leaks.push({ kind: "cv-line", value: gapsField.slice(0, 60) });
+  }
+  for (const part of gapsField.split(",").map((s) => s.trim()).filter(Boolean)) {
+    if (!isAllowedLearningSearchGap(part, opts)) {
+      leaks.push({ kind: "cv-line", value: part.slice(0, 60) });
+    }
   }
   const needOk = (LEARNING_SEARCH_NEED_TAGS as readonly string[]).some((t) => t.toLowerCase() === needField.toLowerCase());
   if (!needOk) {

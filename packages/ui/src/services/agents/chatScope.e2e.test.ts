@@ -272,6 +272,17 @@ function mockApp(): SoarliContext {
   return {
     device: "unavailable",
     online: false,
+    cloudAvailable: false,
+    services: {
+      platform: "web",
+      db: {} as never,
+      local: { get: async () => undefined, set: async () => {}, del: async () => {}, clear: async () => {} },
+      ai: {} as never,
+      app: {} as never,
+      auth: {} as never,
+      rc: null,
+      cloudAvailable: false,
+    },
     runner: {
       json: async () => ({ data: {}, where: "LOCAL" }),
       text: async () => {
@@ -502,6 +513,36 @@ describe("chatScope.e2e (Phase 7)", () => {
       answers.push(out.reply.text);
       assertClean(out.reply.text, text);
     }
-    expect(answers.join("\n")).not.toMatch(/\*\*airflow\*\*/i);
+    const joined = answers.join("\n");
+    expect(joined).not.toMatch(/\*\*airflow\*\*/i);
+    expect(joined).not.toMatch(/\bDBT\b/);
+    expect(joined).not.toMatch(/Rejected right after apply/i);
+    expect(joined).not.toMatch(/\bATS\b/);
+    expect(joined).not.toMatch(/firebasevertexai|API key/i);
+  });
+
+  it("8. Period words in normal messages do not re-run Last week review", async () => {
+    const { emptyFocus, resolveFollowUp } = await import("@soarli/core");
+    const focus = {
+      ...emptyFocus(),
+      lastAgent: "manager" as const,
+      lastIntent: "general",
+      lastGraphKind: "whatWentWrong" as const,
+      lastPeriod: "last week" as const,
+      lastTurnAt: Date.now(),
+      turnsSinceFocus: 1,
+    };
+    for (const phrase of [
+      "my Siemens interview moved to next month",
+      "Ist alles gut?",
+      "show me everything I applied to",
+      "what should I focus on this month?",
+    ]) {
+      expect(resolveFollowUp(phrase, focus, { companies: ["Siemens"] }), phrase).toBeNull();
+    }
+    // Real elliptical switches still work after a Last week review.
+    expect(resolveFollowUp("and this month?", focus, { companies: ["Siemens"] })?.decision.args.period).toBe(
+      "last 30 days",
+    );
   });
 });

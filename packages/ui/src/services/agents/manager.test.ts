@@ -370,7 +370,7 @@ describe("Manager", () => {
     });
     expect(out.reply.agents).toEqual(["manager", "learningCoach"]);
     expect(out.reply.text).toMatch(/What to learn next/);
-    expect(out.reply.text).toMatch(/Observation · 1 application/);
+    expect(out.reply.text).toMatch(/Observation · 1 of 1 rejections/);
     expect(out.reply.text).not.toMatch(/No courses linked|\n---\n|Mira|local graph/);
     expect((out.reply.text.match(/^## /gm) || []).length).toBeLessThanOrEqual(1);
     // AgentChip renders "via Learning Coach" from reply.agents
