@@ -38,7 +38,7 @@ import {
   planActionFromText,
 } from "./parser.ts";
 import { openBoardJobs, uniqueOpenBoardJobForCompany } from "./matchers.ts";
-import { guardScope } from "./scopeGuard.ts";
+import { guardScopeAsync } from "./scopeGuard.ts";
 import type { SoarliContext } from "../../state/SoarliProvider.tsx";
 import type { FeedDoc } from "../data.ts";
 import type {
@@ -84,6 +84,8 @@ export interface AssistantRuntimeState {
   lastInterviewFocusIndex: number | null;
   /** Last successfully created/updated interview step (real DB ids). */
   activeInterview: ActiveInterviewEntity | null;
+  /** Phase 3: on-device follow-up focus (intents, list items, offers). */
+  conversationFocus?: import("@soarli/core").ConversationFocus | null;
 }
 
 /** Matches OpenAI / ChatGPT client default request timeout (10 minutes). */
@@ -2322,10 +2324,46 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
     ? { ...input.runtime, pendingIncompleteCreate: null }
     : input.runtime;
 
-  const scope = guardScope(trimmed, {
-    hasActiveContext: Boolean(runtimeAfterDrop.activeInterview || runtimeAfterDrop.lastFocusedCompany || runtimeAfterDrop.lastInterviewList?.length),
+  const scope = await guardScopeAsync(trimmed, {
+    hasActiveContext: Boolean(
+      runtimeAfterDrop.activeInterview ||
+        runtimeAfterDrop.lastFocusedCompany ||
+        runtimeAfterDrop.lastInterviewList?.length ||
+        runtimeAfterDrop.conversationFocus?.lastAgent,
+    ),
     looksLikeFollowUp: looksLikeContextualFollowUp(trimmed) || looksLikeMutationRequest(trimmed),
     looksLikeTrackerMutation: looksLikeTrackerMutation(trimmed, input.applications),
+    followUpResolved: Boolean(runtimeAfterDrop.conversationFocus?.pendingClarification),
+    companies: input.applications.map((a) => a.company_name),
+    askNanoIsJobSearch:
+      input.ctx.device === "available"
+        ? async (text) => {
+            try {
+              const res = await input.ctx.runner.json(
+                "ONLY_ON_DEVICE",
+                [
+                  "Is this message about job search, careers, applications, interviews, CV, salary, or workplace?",
+                  'Reply JSON: { "jobSearch": true|false, "confidence": 0-1 }.',
+                  "If unsure, set confidence below 0.6.",
+                  "",
+                  `Message: """${text.slice(0, 500)}"""`,
+                ].join("\n"),
+                {
+                  type: "object",
+                  properties: { jobSearch: { type: "boolean" }, confidence: { type: "number" } },
+                  required: ["jobSearch", "confidence"],
+                },
+              );
+              if (res.where !== "LOCAL") return null;
+              const d = res.data as { jobSearch?: unknown; confidence?: unknown };
+              const conf = typeof d.confidence === "number" ? d.confidence : 0;
+              if (conf < 0.6) return null;
+              return d.jobSearch === true ? true : d.jobSearch === false ? false : null;
+            } catch {
+              return null;
+            }
+          }
+        : undefined,
   });
   if (!scope.allowed) return { reply: msg(scope.response || "I can only help with job-search topics."), runtime: runtimeAfterDrop };
 

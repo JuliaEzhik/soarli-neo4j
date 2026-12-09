@@ -1,4 +1,6 @@
 import { todayIso, type AppStatus } from "@soarli/core";
+import * as chronoDe from "chrono-node/de";
+import * as chronoEn from "chrono-node/en";
 import { stripPromptInjection } from "./scopeGuard.ts";
 import type { AssistantAction, GetApplicationsAction, ParsedInterviewMessage } from "./types.ts";
 
@@ -192,6 +194,17 @@ export function isAppliedDateQuestion(text: string): boolean {
   );
 }
 
+/** Split "Siemens as data analyst" → company + role (Phase 7). */
+export function splitCompanyAsRole(raw: string): { company: string; role?: string } {
+  const m = raw.trim().match(/^(.+?)\s+as\s+(?:(?:a|an|the)\s+)?(.+)$/i);
+  if (m) {
+    const company = cleanCompany(m[1]) || "";
+    const role = cleanRole(m[2]);
+    if (company) return { company, role: role || undefined };
+  }
+  return { company: cleanCompany(raw) || raw.trim() };
+}
+
 function matchCompany(text: string): string | undefined {
   const rejectedBy =
     text.match(/^([\w&.\- ]{2,60}?)\s+rejected\s+me\b/i) ??
@@ -201,9 +214,10 @@ function matchCompany(text: string): string | undefined {
 
   // "applied for a Role at Company" is handled by matchRole + at/with; only here/to/at/in mean company.
   // Allow "(demo)" / "&" / apostrophes in company names.
+  // Phase 7: "I applied at Siemens as data analyst" → company Siemens (not "Siemens as data analyst").
   const appliedHere = text.match(/\bapplied\s+(?:here|to|at|in)\s+(.+?)\s*$/i);
   if (appliedHere?.[1] && !/\bfor\s+(?:a|an|the)\b/i.test(appliedHere[1])) {
-    return cleanCompany(appliedHere[1]);
+    return splitCompanyAsRole(appliedHere[1]).company || undefined;
   }
 
   // Short status lookups only — not pasted emails ("… your application").
@@ -298,6 +312,13 @@ function matchRole(text: string): string | undefined {
 
   const withCompany = text.match(/(?:for|as)\s+(?:(?:a|an|the)\s+)?([^,.]+?)\s+(?:(?:position|role|title)\s+)?(?:at|with)\b/i);
   if (withCompany?.[1]) return cleanRole(withCompany[1]);
+
+  // "I applied at Siemens as data analyst" — role after "as"
+  const asRole = text.match(/\bapplied\s+(?:here|to|at|in)\s+.+?\s+as\s+(?:(?:a|an|the)\s+)?(.+)$/i);
+  if (asRole?.[1]) {
+    const role = cleanRole(asRole[1]);
+    if (role) return role;
+  }
 
   // "i applied for Analytics Engineer (m/w/d)" — role only, company comes next turn
   const appliedForOnly = text.match(/\bapplied\s+for\s+(?:(?:a|an|the)\s+)?(.+)$/i);
@@ -423,8 +444,53 @@ export interface InterviewScheduleExtract {
   scheduledAt: string;
 }
 
+/** Berlin wall-clock offset minutes east of UTC for a calendar day (CET/CEST). */
+function berlinOffsetMinutes(year: number, month: number, day: number): number {
+  // Approximate EU DST: last Sunday of March 01:00 UTC → last Sunday of October 01:00 UTC.
+  const lastSun = (y: number, m: number) => {
+    const d = new Date(Date.UTC(y, m, 0));
+    d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+    return d.getUTCDate();
+  };
+  const marchLast = lastSun(year, 3);
+  const octLast = lastSun(year, 10);
+  const ymd = year * 10000 + month * 100 + day;
+  const dstStart = year * 10000 + 3 * 100 + marchLast;
+  const dstEnd = year * 10000 + 10 * 100 + octLast;
+  return ymd >= dstStart && ymd < dstEnd ? 120 : 60;
+}
+
+/** chrono-node fallback (en + de only) when regexes miss casual dates. Berlin wall-clock. */
+function extractScheduleWithChrono(clean: string, now = new Date()): InterviewScheduleExtract | null {
+  const offset = berlinOffsetMinutes(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  const ref = new chronoEn.ReferenceWithTimezone(now, offset);
+  const hits = [...chronoEn.casual.parse(clean, ref), ...chronoDe.casual.parse(clean, ref)];
+  const hit = hits[0];
+  if (!hit?.start) return null;
+  const y = hit.start.get("year");
+  const mo = hit.start.get("month");
+  const d = hit.start.get("day");
+  const h = hit.start.get("hour");
+  const mi = hit.start.get("minute") ?? 0;
+  if (y == null || mo == null || d == null || h == null) return null;
+  const date = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const time = `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+  let endTime = "";
+  let durationMinutes: number | null = null;
+  if (hit.end) {
+    const eh = hit.end.get("hour");
+    const em = hit.end.get("minute") ?? 0;
+    if (eh != null) {
+      endTime = `${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}`;
+      const mins = eh * 60 + em - (h * 60 + mi);
+      if (mins > 0 && mins <= 12 * 60) durationMinutes = mins;
+    }
+  }
+  return { date, time, endTime, durationMinutes, scheduledAt: `${date}T${time}:00` };
+}
+
 /** Pull interview date/time/duration from recruiter wording like "Thursday, November 26th, 2026, from 4:00 PM to 4:45 PM". */
-export function extractInterviewSchedule(text: string): InterviewScheduleExtract | null {
+export function extractInterviewSchedule(text: string, now = new Date()): InterviewScheduleExtract | null {
   const clean = text.replace(/\s+/g, " ").trim();
 
   let date = "";
@@ -438,7 +504,7 @@ export function extractInterviewSchedule(text: string): InterviewScheduleExtract
     if (named) {
       const month = MONTHS[named[1].toLowerCase()];
       const day = Number(named[2]);
-      const year = named[3] ? Number(named[3]) : new Date().getFullYear();
+      const year = named[3] ? Number(named[3]) : now.getFullYear();
       if (month && day >= 1 && day <= 31) {
         date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       }
@@ -447,7 +513,6 @@ export function extractInterviewSchedule(text: string): InterviewScheduleExtract
       if (dmy) date = `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
     }
   }
-  if (!date) return null;
 
   const range = clean.match(
     /\bfrom\s+(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*(?:to|-|–|—)\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)\b/i,
@@ -456,27 +521,40 @@ export function extractInterviewSchedule(text: string): InterviewScheduleExtract
   const startRaw = range?.[1] || single?.[1] || "";
   const endRaw = range?.[2] || "";
   const time = startRaw ? normalizeClockTime(startRaw) : null;
-  if (!time) return null;
-  const endTime = endRaw ? normalizeClockTime(endRaw) || "" : "";
 
-  let durationMinutes: number | null = null;
-  if (time && endTime) {
-    const [sh, sm] = time.split(":").map(Number);
-    const [eh, em] = endTime.split(":").map(Number);
-    const mins = eh * 60 + em - (sh * 60 + sm);
-    if (mins > 0 && mins <= 12 * 60) durationMinutes = mins;
-  } else {
-    const dur = clean.match(/\b(\d{1,3})\s*(?:min(?:utes?)?|mins?)\b/i);
-    if (dur) durationMinutes = Number(dur[1]);
+  if (date && time) {
+    const endTime = endRaw ? normalizeClockTime(endRaw) || "" : "";
+    let durationMinutes: number | null = null;
+    if (endTime) {
+      const [sh, sm] = time.split(":").map(Number);
+      const [eh, em] = endTime.split(":").map(Number);
+      const mins = eh * 60 + em - (sh * 60 + sm);
+      if (mins > 0 && mins <= 12 * 60) durationMinutes = mins;
+    } else {
+      const dur = clean.match(/\b(\d{1,3})\s*(?:min(?:utes?)?|mins?)\b/i);
+      if (dur) durationMinutes = Number(dur[1]);
+    }
+    return {
+      date,
+      time,
+      endTime,
+      durationMinutes,
+      scheduledAt: `${date}T${time}:00`,
+    };
   }
 
-  return {
-    date,
-    time,
-    endTime,
-    durationMinutes,
-    scheduledAt: `${date}T${time}:00`,
-  };
+  // Phase 7: chrono-node en + de only for casual schedule wording — never mutation
+  // "change date from … to …" (those keep their own parsers).
+  const casual =
+    /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|übermorgen|morgen|nächste[nr]?|next)\b/i.test(
+      clean,
+    ) ||
+    /\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(clean) ||
+    /\b\d{1,2}\s*(am|pm)\b/i.test(clean) ||
+    /\bum\s+\d{1,2}(?::\d{2})?\s*uhr\b/i.test(clean);
+  if (!casual || /\b(change|update|move|from)\b.+\bto\b/i.test(clean)) return null;
+
+  return extractScheduleWithChrono(clean, now);
 }
 
 export function parseInterviewMessage(text: string): ParsedInterviewMessage {

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { emptyFocus, type ConversationFocus } from "../context.ts";
+import { resolveFollowUp } from "../resolveFollowUp.ts";
+
+const companies = ["Siemens", "SAP", "Zalando"];
+
+function focus(partial: Partial<ConversationFocus>): ConversationFocus {
+  return {
+    ...emptyFocus(),
+    lastTurnAt: Date.now(),
+    turnsSinceFocus: 1,
+    ...partial,
+  };
+}
+
+/** Appendix follow-ups: previous answer → phrase → expected resolution. Target ≥ 10/13. */
+const CASES: Array<{
+  name: string;
+  focus: ConversationFocus;
+  phrase: string;
+  expect: (r: NonNullable<ReturnType<typeof resolveFollowUp>>) => boolean;
+}> = [
+  {
+    name: "ordinal second from top matches",
+    focus: focus({
+      lastAgent: "jobScout",
+      lastIntent: "top_matches",
+      lastListItems: [
+        { label: "Role A at Acme", ref: "j1", company: "Acme" },
+        { label: "Role B at Contoso", ref: "j2", company: "Contoso" },
+      ],
+    }),
+    phrase: "and the second one?",
+    expect: (r) => r.decision.args.listRef === "j2" && r.note.includes("resolved from context"),
+  },
+  {
+    name: "cv tips for focused list item",
+    focus: focus({
+      lastAgent: "jobScout",
+      lastIntent: "top_matches",
+      lastListItems: [{ label: "Data Analyst at Zalando", ref: "j9", company: "Zalando" }],
+    }),
+    phrase: "make my cv fit that one",
+    expect: (r) => r.decision.agent === "jobScout" && r.decision.intent === "cv_tips",
+  },
+  {
+    name: "interview for focused company",
+    focus: focus({ lastAgent: "tracker", lastIntent: "legacy", lastCompany: "SAP" }),
+    phrase: "and when is the interview?",
+    expect: (r) => r.decision.agent === "tracker" && r.decision.args.company === "SAP",
+  },
+  {
+    name: "period on last tracker list",
+    focus: focus({ lastAgent: "tracker", lastIntent: "legacy" }),
+    phrase: "what about last week?",
+    expect: (r) => r.decision.args.period === "last week" || r.note.includes("last week"),
+  },
+  {
+    name: "yes do it accepts Writer offer",
+    focus: focus({
+      lastAgent: "followUp",
+      lastIntent: "stale",
+      lastCompany: "Siemens",
+      lastOffer: { label: "Draft a nudge", value: "Draft a nudge", to: "writer", intent: "follow_up_email", args: { company: "Siemens" } },
+    }),
+    phrase: "yes do it",
+    expect: (r) => r.decision.agent === "writer" && r.decision.intent === "follow_up_email",
+  },
+  {
+    name: "draft for first stale item",
+    focus: focus({
+      lastAgent: "followUp",
+      lastIntent: "stale",
+      lastListItems: [
+        { label: "Analyst at SAP", ref: "a1", company: "SAP" },
+        { label: "PM at Zalando", ref: "a2", company: "Zalando" },
+      ],
+    }),
+    phrase: "draft it for the first one",
+    expect: (r) => r.decision.agent === "followUp" && Boolean(r.decision.followUps?.[0]),
+  },
+  {
+    name: "make cover letter shorter",
+    focus: focus({ lastAgent: "writer", lastIntent: "cover_letter", lastDraftRef: "draft1", lastCompany: "SAP" }),
+    phrase: "make it shorter",
+    expect: (r) => r.decision.agent === "writer" && r.decision.args.style === "shorter",
+  },
+  {
+    name: "more casual rewrite",
+    focus: focus({ lastAgent: "writer", lastIntent: "cover_letter", lastDraftRef: "draft1" }),
+    phrase: "more casual please",
+    expect: (r) => r.decision.args.style === "casual",
+  },
+  {
+    name: "fintech filter on rejection review",
+    focus: focus({ lastAgent: "manager", lastIntent: "general", lastGraphKind: "whatWentWrong", lastPeriod: "all history" }),
+    phrase: "and what about fintech?",
+    expect: (r) => r.decision.args.graphKind === "whatWentWrong" && r.decision.args.industry === "FinTech",
+  },
+  {
+    name: "which ones expands evidence",
+    focus: focus({ lastAgent: "manager", lastIntent: "general", lastGraphKind: "whatWentWrong" }),
+    phrase: "which ones?",
+    expect: (r) => r.decision.args.expandEvidence === true,
+  },
+  {
+    name: "same coach intent for SAP",
+    focus: focus({ lastAgent: "interviewCoach", lastIntent: "from_application", lastCompany: "Siemens" }),
+    phrase: "and for the SAP one?",
+    expect: (r) => r.decision.agent === "interviewCoach" && r.decision.args.company === "SAP",
+  },
+  {
+    name: "learning video format",
+    focus: focus({ lastAgent: "learningCoach", lastIntent: "recommend" }),
+    phrase: "anything shorter, like a video?",
+    expect: (r) => r.decision.agent === "learningCoach" && r.decision.args.format === "video",
+  },
+  {
+    name: "rewrite after optimizer",
+    focus: focus({ lastAgent: "optimizer", lastIntent: "evaluate", lastDraftRef: "paste1" }),
+    phrase: "ok rewrite it then",
+    expect: (r) => (r.decision.agent === "writer" || r.decision.agent === "optimizer") && r.decision.args.rewrite === true,
+  },
+];
+
+describe("Phase 3 follow-up resolver", () => {
+  it("resolves ≥10/13 appendix follow-ups from ConversationFocus", () => {
+    let hits = 0;
+    const misses: string[] = [];
+    for (const c of CASES) {
+      const r = resolveFollowUp(c.phrase, c.focus, { companies });
+      if (r && c.expect(r)) hits++;
+      else misses.push(`${c.name}: ${r ? r.note : "null"}`);
+    }
+    if (hits < 10) console.error(misses.join("\n"));
+    expect(hits).toBeGreaterThanOrEqual(10);
+    expect(CASES).toHaveLength(13);
+  });
+
+  it("ignores follow-ups when focus is stale or topic clearly changes", () => {
+    const f = focus({ lastAgent: "writer", lastIntent: "cover_letter", turnsSinceFocus: 9 });
+    expect(resolveFollowUp("make it shorter", f, { companies })).toBeNull();
+    const fresh = focus({ lastAgent: "followUp", lastIntent: "stale", lastCompany: "SAP" });
+    expect(resolveFollowUp("Write a cover letter for Siemens", fresh, { companies })).toBeNull();
+  });
+});

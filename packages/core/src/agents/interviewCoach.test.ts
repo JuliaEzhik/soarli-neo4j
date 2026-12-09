@@ -53,7 +53,7 @@ describe("Interview Coach (rules)", () => {
 
   it("routes pasted notes and pattern questions to the Interview Coach", () => {
     expect(routeByRules(NOTES)).toMatchObject({ agent: "interviewCoach", intent: "analyze_notes" });
-    expect(routeByRules("Why do I keep getting rejected?")).toMatchObject({ agent: "interviewCoach", intent: "patterns" });
+    expect(routeByRules("Why do I keep getting rejected?")).toMatchObject({ agent: "manager", intent: "general", args: { graphKind: "whatWentWrong" } });
     expect(routeByRules(REJECTION)).toMatchObject({ agent: "tracker", followUps: [{ to: "interviewCoach", intent: "analyze_notes" }] });
   });
 

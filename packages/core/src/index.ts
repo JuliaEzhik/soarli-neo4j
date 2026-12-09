@@ -21,4 +21,5 @@ export * from "./sources/registry.ts";
 export * from "./sources/seedFeeds.ts";
 export * from "./sources/manual.ts";
 export * from "./agents/index.ts";
+export * from "./nl/index.ts";
 export * from "./graph/index.ts";

@@ -20,7 +20,7 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
     id: "manager",
     label: "Soarli (Manager)",
     description: "Understands the request, routes it to one specialist and composes the answer. Handles greetings and general job-search chat.",
-    intents: ["general"],
+    intents: ["general", "daily_plan"],
   },
   jobScout: {
     id: "jobScout",
@@ -120,7 +120,7 @@ export interface TraceStep {
   note?: string;
 }
 
-export type RouteSource = "llm" | "rules" | "ui" | "sticky";
+export type RouteSource = "llm" | "rules" | "ui" | "sticky" | "context";
 
 export interface RouteDecision {
   agent: AgentId;

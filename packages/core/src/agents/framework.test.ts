@@ -34,7 +34,7 @@ describe("rule router", () => {
     ["how am I improving? show my reply scores", "optimizer", "progress"],
     ["Write a cover letter for Siemens", "writer", "cover_letter"],
     ["Draft a reply to the recruiter", "writer", "recruiter_reply"],
-    ["Why do I keep getting rejected?", "interviewCoach", "patterns"],
+    ["Why do I keep getting rejected?", "manager", "general"],
     ["Prep me for my Siemens interview", "interviewCoach", "legacy"],
     ["What should I learn next?", "learningCoach", "recommend"],
     ["thanks!", "manager", "general"],
@@ -43,6 +43,9 @@ describe("rule router", () => {
     expect(d.agent).toBe(agent);
     expect(d.intent).toBe(intent);
     expect(d.source).toBe("rules");
+    if (text === "Why do I keep getting rejected?") {
+      expect(d.args.graphKind).toBe("whatWentWrong");
+    }
   });
 
   it("extracts a known company", () => {

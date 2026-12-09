@@ -1,12 +1,23 @@
 import {
   AGENT_META,
+  buildClarification,
+  bumpFocusTurn,
+  focusAfterClarifyAsk,
+  focusAfterClarifyResolved,
+  inferIndustry,
   isSpecialist,
+  matchesClarifyChip,
+  maybeRejectionReview,
+  planFollowUps,
   randomId,
   rejectionReport,
+  resolveFollowUp,
+  updateFocusFromTurn,
   type AgentId,
   type AgentResult,
   type AgentRun,
   type AgentRunDoc,
+  type ConversationFocus,
   type RouteDecision,
   type SpecialistId,
   type TraceStep,
@@ -17,7 +28,7 @@ import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
 import { detectGraphRead, readGraphForChat } from "./graphReads.ts";
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
-import { hasPendingTrackerFlow, routeRequest } from "./route.ts";
+import { companyHints, hasPendingTrackerFlow, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
 import { appendRun } from "./traceLog.ts";
 
@@ -47,33 +58,228 @@ function reviewPeriod(text: string) {
 }
 
 /** Historical fit is stored with the tracker card, not the current CV or an aggregate graph insight. */
-function rejectionReview(req: ManagerRequest, ctx: AgentContext): ManagerOutcome | null {
+async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: RouteDecision | null): Promise<ManagerOutcome | null> {
   if (req.route || hasPendingTrackerFlow(ctx.legacy?.runtime)) return null;
-  const period = reviewPeriod(req.text);
+  const focus = ctx.legacy?.runtime?.conversationFocus;
+  const followGraph = follow?.args?.graphKind === "whatWentWrong" || follow?.args?.expandEvidence;
+  const period =
+    reviewPeriod(req.text) ||
+    (typeof follow?.args?.period === "string" ? follow.args.period : null) ||
+    (followGraph && focus?.lastPeriod ? focus.lastPeriod : null);
   const previous = ctx.legacy?.recentMessages.filter(m => m.role === "assistant" && m.status !== "pending").at(-1);
   const answeringPrompt = previous?.rich?.kind === "choices" &&
     previous.rich.choices.some(choice => choice.id === "review-period-0") &&
     /^(?:please[ ,]+)?(?:the )?(?:all history|all time|entire history|(?:last|past) (?:30|7) days|last week)(?:[ ,]+please)?[.!]?$/i.test(req.text.trim());
-  if (!answeringPrompt && detectGraphRead(req.text) !== "whatWentWrong") return null;
+  const companies = companyHints(ctx);
+  if (!answeringPrompt && detectGraphRead(req.text, companies) !== "whatWentWrong" && !followGraph) return null;
   const started = performance.now();
   const runId = randomId("run");
+  const industry = typeof follow?.args?.industry === "string" ? follow.args.industry : null;
+  let apps = ctx.applications;
+  if (industry) {
+    apps = apps.filter((a) => inferIndustry(`${a.company_name} ${a.job_description} ${a.vacancy_title}`)?.name === industry);
+  }
+  let text: string;
+  let rich: AssistantMessage["rich"];
+  const steps: TraceStep[] = [
+    ...(follow?.source === "context"
+      ? [{ agent: "manager" as const, action: "route", ok: true, ms: 0, engine: "rules" as const, where: "LOCAL" as const, note: follow.reason }]
+      : []),
+  ];
+  if (!period && !followGraph) {
+    text = reviewPrompt;
+    rich = { kind: "choices", choices: reviewPeriods.map((label, i) => ({ id: `review-period-${i}`, label, value: label })) };
+  } else if (industry && !apps.some((a) => a.status === "rejected")) {
+    text = `No rejections matched **${industry}** in this review. Try another industry, or review everything.`;
+    rich = { kind: "choices", choices: [{ id: "all-industries", label: "All industries", value: period || "All history" }] };
+  } else if (follow?.args?.expandEvidence) {
+    const rejected = apps.filter((a) => a.status === "rejected").slice(0, 8);
+    text = rejected.length
+      ? `Here are the applications behind that finding:\n\n${rejected.map((a) => `- **${a.vacancy_title}** at ${a.company_name}${a.applied_on ? ` · applied ${a.applied_on}` : ""}`).join("\n")}`
+      : "I don’t have individual applications to list for that finding yet.";
+  } else {
+    text = rejectionReport(apps, (period as "all history" | "last 30 days" | "last week") || "all history", ctx.now.getTime());
+    if (industry) text = `Filtered to **${industry}**.\n\n${text}`;
+    // Optional Relate insights (never invent; only surface graph rows).
+    if (ctx.graph) {
+      const tGraph = performance.now();
+      try {
+        const read = await readGraphForChat(ctx, req.text, "whatWentWrong");
+        if (read?.text) {
+          text = `${text}\n\n### Graph insights\n\n${read.text}`;
+          steps.push({
+            agent: "manager",
+            action: "read from graph",
+            ok: true,
+            ms: Math.round(performance.now() - tGraph),
+            engine: "rules",
+            where: "LOCAL",
+            note: read.queryName || "query.whatWentWrong",
+          });
+        }
+      } catch {
+        /* keep tracker-only report */
+      }
+    }
+    const rejected = apps.filter((a) => a.status === "rejected");
+    const openChips: AssistantChoiceOption[] = rejected.slice(0, 2).map((a, i) => ({
+      id: `open-app-${i}`,
+      label: `Open ${a.company_name}`,
+      value: `Show me everything connected to ${a.company_name}`,
+    }));
+    rich = {
+      kind: "choices",
+      choices: [
+        { id: "learn-next", label: "What should I learn next?", value: "What should I learn next?" },
+        ...openChips,
+      ],
+    };
+    if (/\blearn from my rejection/i.test(req.text)) {
+      // Spec: review answer already includes the Learn next chip.
+    }
+  }
   const reply: AssistantMessage = {
-    id: randomId("msg"), role: "assistant", at: Date.now(), status: "done", agents: ["manager"], runId,
-    text: period ? rejectionReport(ctx.applications, period, ctx.now.getTime()) : reviewPrompt,
-    ...(!period && { rich: { kind: "choices" as const, choices: reviewPeriods.map((label, i) => ({ id: `review-period-${i}`, label, value: label })) } }),
+    id: randomId("msg"), role: "assistant", at: Date.now(), status: "done", agents: ["manager"], runId, text, rich,
   };
   const ms = Math.round(performance.now() - started);
+  const focusNext = updateFocusFromTurn({
+    prev: focus,
+    primary: { agent: "manager", intent: "general", args: { graphKind: "whatWentWrong", ...(period ? { period } : {}), ...(industry ? { industry } : {}) }, ok: true, handoffs: [], choices: [] },
+    graphKind: "whatWentWrong",
+    replyChoices: rich?.kind === "choices" ? rich.choices : undefined,
+    period: period || focus?.lastPeriod,
+    now: Date.now(),
+  });
+  steps.push({ agent: "manager", action: period || followGraph ? "compare saved applications" : "ask review period", engine: "rules", where: "LOCAL", ok: true, ms });
   const run: AgentRun = {
     id: runId, at: reply.at, request: requestSummary(req), agents: ["manager"], totalMs: ms, ok: true,
-    route: { agent: "manager", intent: "general", args: {}, confidence: 1, source: "rules", reason: "review application outcomes" },
-    steps: [{ agent: "manager", action: period ? "compare saved applications" : "ask review period", engine: "rules", where: "LOCAL", ok: true, ms }],
+    route: {
+      agent: "manager",
+      intent: "general",
+      args: { graphKind: "whatWentWrong" },
+      confidence: 1,
+      source: follow?.source === "context" ? "context" : "rules",
+      reason: follow?.source === "context" ? follow.reason : "review application outcomes",
+    },
+    steps,
   };
   record(ctx, run);
-  return { reply, results: [], run };
+  return { reply, results: [], run, runtime: withFocus(ctx.legacy?.runtime, focusNext) };
 }
 
 function isAbort(e: unknown): boolean {
   return e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError");
+}
+
+const HELP_TEXT = [
+  "I’m Soarli — I stay on your device for routing and private notes.",
+  "",
+  "- **Job Scout** — best matches and CV tips for a role",
+  "- **Tracker** — applications, status, interviews, archive",
+  "- **Follow-up** — who has gone quiet and when to nudge",
+  "- **Interview Coach** — prep and learn from rejections",
+  "- **Writer** — cover letters, replies, follow-up drafts (I only draft; nothing is sent)",
+  "- **Learning Coach** — courses for skill gaps",
+  "- **Optimizer** — rate or polish a draft",
+  "",
+  "Ask in your own words, or pick a chip when I offer one.",
+].join("\n");
+
+function managerDirectOutcome(
+  req: ManagerRequest,
+  ctx: AgentContext,
+  opts: {
+    text: string;
+    intent: string;
+    reason: string;
+    rich?: AssistantMessage["rich"];
+    focus: ConversationFocus;
+    source?: RouteDecision["source"];
+    args?: Record<string, unknown>;
+  },
+): ManagerOutcome {
+  const runId = randomId("run");
+  const reply: AssistantMessage = {
+    id: randomId("msg"),
+    role: "assistant",
+    at: Date.now(),
+    status: "done",
+    agents: ["manager"],
+    runId,
+    text: opts.text,
+    rich: opts.rich,
+  };
+  const primary: AgentResult = {
+    agent: "manager",
+    intent: opts.intent,
+    ok: true,
+    text: opts.text,
+    data: null,
+    engine: "rules",
+    where: "LOCAL",
+    stored: [],
+    choices: opts.rich?.kind === "choices" ? opts.rich.choices.map((c) => ({ label: c.label, value: c.value })) : undefined,
+  };
+  const run: AgentRun = {
+    id: runId,
+    at: reply.at,
+    request: requestSummary(req),
+    agents: ["manager"],
+    totalMs: 0,
+    ok: true,
+    route: {
+      agent: "manager",
+      intent: opts.intent,
+      args: opts.args ?? {},
+      confidence: 1,
+      source: opts.source ?? "rules",
+      reason: opts.reason,
+    },
+    steps: [{ agent: "manager", action: opts.intent, ok: true, ms: 0, engine: "rules", where: "LOCAL", note: opts.reason }],
+  };
+  record(ctx, run);
+  return { reply, results: [primary], run, runtime: withFocus(ctx.legacy?.runtime, opts.focus) };
+}
+
+function dailyPlanText(ctx: AgentContext): string {
+  const apps = ctx.applications.filter((a) => !a.archived);
+  const due = planFollowUps(apps, ctx.now).filter((p) => p.action !== "wait").slice(0, 3);
+  const today = ctx.now.toISOString().slice(0, 10);
+  const interviews = apps
+    .flatMap((a) =>
+      (a.interview_steps ?? [])
+        .filter((s) => s.scheduled_at && s.scheduled_at.slice(0, 10) >= today)
+        .map((s) => ({ company: a.company_name, title: a.vacancy_title, when: s.scheduled_at!.slice(0, 10) })),
+    )
+    .sort((a, b) => a.when.localeCompare(b.when))
+    .slice(0, 3);
+  const matches = ctx.jobs.slice(0, 3);
+
+  const lines = [
+    "Here’s a short plan for today (I assumed you wanted priorities across your search — tell me if you meant something else):",
+    "",
+  ];
+  if (due.length) {
+    lines.push("**Chase**");
+    for (const p of due) lines.push(`- ${p.company}: ${p.reason}`);
+    lines.push("");
+  } else {
+    lines.push("**Chase** — nothing urgent looks due right now.", "");
+  }
+  if (interviews.length) {
+    lines.push("**Interviews**");
+    for (const i of interviews) lines.push(`- ${i.when}: ${i.title} at ${i.company}`);
+    lines.push("");
+  } else {
+    lines.push("**Interviews** — none upcoming on the tracker.", "");
+  }
+  if (matches.length) {
+    lines.push("**Worth a look**");
+    for (const j of matches) lines.push(`- ${j.title} at ${j.company}`);
+  } else {
+    lines.push("**Worth a look** — open Job Scout when you want fresh matches.");
+  }
+  return lines.join("\n");
 }
 
 function legacyData(r: AgentResult): LegacyData | null {
@@ -83,8 +289,30 @@ function legacyData(r: AgentResult): LegacyData | null {
 
 function routeNote(decision: RouteDecision, rules: RouteDecision): string {
   const pick = `${decision.agent}/${decision.intent}`;
+  if (decision.source === "context") return decision.reason;
   if (decision.source === "llm") return `Gemini Nano → ${pick} (${Math.round(decision.confidence * 100)}%) · rules → ${rules.agent}/${rules.intent}`;
   return `${decision.source} → ${pick} · ${decision.reason}`;
+}
+
+function withFocus(runtime: AssistantRuntimeState | undefined, focus: ConversationFocus): AssistantRuntimeState {
+  const base = runtime ?? {
+    pendingConfirmation: null,
+    actionAudit: [],
+    pendingTemporaryClarification: null,
+    pendingIncompleteCreate: null,
+    pendingRejection: null,
+    pendingApplyConfirm: null,
+    pendingInterview: null,
+    lastFocusedCompany: null,
+    lastInterviewList: null,
+    lastInterviewFocusIndex: null,
+    activeInterview: null,
+  };
+  return {
+    ...base,
+    conversationFocus: focus,
+    lastFocusedCompany: focus.lastCompany ?? base.lastFocusedCompany,
+  };
 }
 
 async function runOne(
@@ -130,8 +358,47 @@ async function runOne(
  * follow-ups it planned itself (specialists never call each other) and composes the final answer.
  */
 export async function runManager(req: ManagerRequest, ctx: AgentContext, registry: AgentRegistry = AGENT_REGISTRY): Promise<ManagerOutcome> {
-  const review = rejectionReview(req, ctx);
+  // Bump focus age for this user turn (follow-ups only resolve while ≤ 3).
+  if (ctx.legacy?.runtime) {
+    ctx.legacy.runtime = {
+      ...ctx.legacy.runtime,
+      conversationFocus: bumpFocusTurn(ctx.legacy.runtime.conversationFocus),
+    };
+  }
+
+  const companies = companyHints(ctx);
+  let text = req.text;
+  let assumptionPrefix = "";
+  const focusIn = ctx.legacy?.runtime?.conversationFocus;
+
+  // Phase 5: chip answer to a pending clarification → treat label as the user message.
+  const chipHit = !req.route ? matchesClarifyChip(text, focusIn) : null;
+  if (chipHit) {
+    text = chipHit;
+    if (ctx.legacy?.runtime) {
+      ctx.legacy.runtime = {
+        ...ctx.legacy.runtime,
+        conversationFocus: focusAfterClarifyResolved(focusIn) ?? focusIn ?? null,
+      };
+    }
+    // Phase 7: store correction/chip choice as a local Lesson (Relate only; wiped with the graph).
+    if (ctx.graph && focusIn?.pendingClarification) {
+      const { saveLesson } = await import("@soarli/core");
+      void saveLesson(ctx.graph, {
+        userId: ctx.uid,
+        utterance: req.text,
+        resolvedIntent: chipHit,
+      }).catch(() => undefined);
+    }
+  }
+
+  const earlyFollow =
+    !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
+      ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies })
+      : null;
+  const review = await rejectionReview({ ...req, text }, ctx, earlyFollow?.decision ?? null);
   if (review) return review;
+
   const started = performance.now();
   const steps: TraceStep[] = [];
 
@@ -141,27 +408,129 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   if (req.route) {
     decision = { agent: req.route.agent, intent: req.route.intent, args: req.route.args ?? {}, confidence: 1, source: "ui", reason: "opened from a screen" };
   } else {
-    const routed = await routeRequest(req.text, ctx);
+    const routed = await routeRequest(text, ctx);
     decision = routed.decision;
     rules = routed.rules;
+  }
+
+  // Phase 5: clarify or assume when the route is still fuzzy.
+  if (!req.route && !earlyFollow && decision.source !== "sticky" && decision.source !== "context") {
+    const topJob = ctx.jobs[0] ? { company: ctx.jobs[0].company, title: ctx.jobs[0].title } : null;
+    const rejectedCount = ctx.applications.filter((a) => !a.archived && a.status === "rejected").length;
+    const clar = buildClarification(
+      text,
+      ctx.legacy?.runtime?.conversationFocus,
+      {
+        companies,
+        applications: ctx.applications.filter((a) => !a.archived).map((a) => ({
+          company_name: a.company_name,
+          vacancy_title: a.vacancy_title,
+          status: a.status,
+        })),
+        topJob,
+        hasDraft: true,
+        rejectedCount,
+        maybeRejection: maybeRejectionReview(text, { companies }),
+      },
+      decision,
+    );
+    if (clar?.kind === "ask") {
+      const focus = focusAfterClarifyAsk(ctx.legacy?.runtime?.conversationFocus, clar);
+      return managerDirectOutcome(
+        { ...req, text },
+        ctx,
+        {
+          text: clar.question,
+          intent: "clarify",
+          reason: "clarifying question · 2–3 chips from real data",
+          rich: {
+            kind: "choices",
+            choices: clar.chips.map((c) => ({ id: c.id, label: c.label, value: c.value })),
+          },
+          focus,
+          source: "rules",
+        },
+      );
+    }
+    if (clar?.kind === "assume") {
+      assumptionPrefix = clar.assumption;
+      text = clar.viaText;
+      if (ctx.legacy?.runtime) {
+        ctx.legacy.runtime = {
+          ...ctx.legacy.runtime,
+          conversationFocus: focusAfterClarifyResolved(ctx.legacy.runtime.conversationFocus) ?? null,
+        };
+      }
+      const reviewAfter = await rejectionReview({ ...req, text }, ctx, null);
+      if (reviewAfter) {
+        if (assumptionPrefix) {
+          reviewAfter.reply = { ...reviewAfter.reply, text: `${assumptionPrefix}\n\n${reviewAfter.reply.text}` };
+        }
+        return reviewAfter;
+      }
+      const rerouted = await routeRequest(text, ctx);
+      decision = rerouted.decision;
+      rules = rerouted.rules;
+      steps.push({
+        agent: "manager",
+        action: "assume",
+        ok: true,
+        ms: 0,
+        engine: "rules",
+        where: "LOCAL",
+        note: clar.assumption,
+      });
+    }
+  }
+
+  // Capability overview when she asks for help.
+  if (!req.route && decision.agent === "manager" && decision.reason === "help") {
+    const focus = updateFocusFromTurn({
+      prev: ctx.legacy?.runtime?.conversationFocus,
+      primary: { agent: "manager", intent: "general", ok: true, args: {}, handoffs: [], choices: [] },
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: HELP_TEXT,
+      intent: "general",
+      reason: "help",
+      focus,
+    });
+  }
+
+  // Daily plan: read-only compose from tracker + feed (Phase 5).
+  if (!req.route && decision.agent === "manager" && decision.intent === "daily_plan") {
+    const plan = dailyPlanText(ctx);
+    const focus = updateFocusFromTurn({
+      prev: ctx.legacy?.runtime?.conversationFocus,
+      primary: { agent: "manager", intent: "daily_plan", ok: true, args: {}, handoffs: [], choices: [] },
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: assumptionPrefix ? `${assumptionPrefix}\n\n${plan}` : plan,
+      intent: "daily_plan",
+      reason: decision.reason || "daily plan",
+      focus,
+      source: decision.source,
+    });
   }
   steps.push({
     agent: "manager",
     action: "route",
     ok: true,
     ms: Math.round(performance.now() - tRoute),
-    engine: decision.source === "llm" ? "nano" : "rules",
+    engine: decision.source === "llm" ? "nano" : decision.source === "context" ? "rules" : "rules",
     where: "LOCAL",
     note: rules ? routeNote(decision, rules) : `${decision.source} → ${decision.agent}/${decision.intent}`,
   });
 
   // Part E/F: evidence-grounded graph answers (Manager reads Relate before specialists invent).
   let graphText: string | null = null;
-  const graphKind = detectGraphRead(req.text);
+  const graphKind = detectGraphRead(text, companies);
   if (ctx.graph && graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong") {
     const tGraph = performance.now();
     try {
-      const read = await readGraphForChat(ctx, req.text, graphKind);
+      const read = await readGraphForChat(ctx, text, graphKind);
       if (read) {
         graphText = read.text;
         steps.push({
@@ -190,12 +559,12 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const results: AgentResult[] = [];
   let primary: AgentResult;
   try {
-    primary = await runOne(decision.agent, decision.intent, decision.args, req.text, ctx, registry, steps, { rethrow: true });
+    primary = await runOne(decision.agent, decision.intent, decision.args, text, ctx, registry, steps, { rethrow: true });
   } catch (e) {
     record(ctx, {
       id: randomId("run"),
       at: Date.now(),
-      request: requestSummary(req),
+      request: requestSummary({ ...req, text }),
       route: decision,
       steps,
       agents: ["manager", decision.agent].filter((a, i, all) => all.indexOf(a) === i) as AgentId[],
@@ -218,7 +587,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     if (seen.has(key) || !primary.ok) continue;
     seen.add(key);
     const args = { ...decision.args, ...next.args, ...((primary.data as { handoffArgs?: Record<string, unknown> } | null)?.handoffArgs ?? {}) };
-    results.push(await runOne(next.to, next.intent, args, req.text, ctx, registry, steps, { action: `handoff → ${next.intent}` }));
+    results.push(await runOne(next.to, next.intent, args, text, ctx, registry, steps, { action: `handoff → ${next.intent}` }));
   }
 
   const offered: AssistantChoiceOption[] = (primary.handoffs ?? [])
@@ -280,6 +649,9 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     const prev = reply.rich?.kind === "choices" ? reply.rich.choices : [];
     reply = { ...reply, rich: { kind: "choices", choices: [...prev, ...resultChoices, ...offered] } };
   }
+  if (assumptionPrefix) {
+    reply = { ...reply, text: `${assumptionPrefix}\n\n${reply.text}` };
+  }
   steps.push({ agent: "manager", action: "compose", ok: true, ms: Math.round(performance.now() - tCompose), engine: "none", note: results.length > 1 ? `combined ${results.length} specialists` : undefined });
 
   // Idempotent Relate mirror (Part D). No-op until ctx.graph is opened (WASM OPFS / Node).
@@ -317,7 +689,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const run: AgentRun = {
     id: runId,
     at: Date.now(),
-    request: requestSummary(req),
+    request: requestSummary({ ...req, text }),
     route: decision,
     rulesRoute: rules && decision.source === "llm" ? { agent: rules.agent, intent: rules.intent, confidence: rules.confidence } : undefined,
     steps,
@@ -327,7 +699,19 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   };
   record(ctx, run);
 
-  const runtime = results.map(legacyData).find(Boolean)?.runtime;
+  const legacyRuntime = results.map(legacyData).find(Boolean)?.runtime;
+  const graphKindArg =
+    (typeof decision.args.graphKind === "string" ? decision.args.graphKind : null) ||
+    detectGraphRead(text, companies);
+  const focus = updateFocusFromTurn({
+    prev: focusAfterClarifyResolved(ctx.legacy?.runtime?.conversationFocus) ?? ctx.legacy?.runtime?.conversationFocus,
+    primary,
+    graphKind: graphKindArg === "whatWentWrong" || graphKindArg === "whereToFocus" || graphKindArg === "whatToLearnNext" || graphKindArg === "everythingForCompany" || graphKindArg === "alreadyApplied" || graphKindArg === "rejectionsByIndustry" ? graphKindArg : null,
+    replyChoices: reply.rich?.kind === "choices" ? reply.rich.choices : undefined,
+    period: typeof decision.args.period === "string" ? decision.args.period : reviewPeriod(text),
+    now: Date.now(),
+  });
+  const runtime = withFocus(legacyRuntime ?? ctx.legacy?.runtime, focus);
   return { reply, results, run, runtime };
 }
 

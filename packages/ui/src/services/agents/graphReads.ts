@@ -4,11 +4,13 @@
  */
 import {
   MIRA_USER_ID,
+  detectGraphRead as detectGraphReadFromNl,
   everythingForCompany,
   rejectionsByIndustry,
   whatToLearnNext,
   whatWentWrong,
   whereToFocus,
+  type GraphReadKind as CoreGraphReadKind,
   type GraphSession,
   type GraphStatement,
 } from "@soarli/core";
@@ -22,42 +24,11 @@ export function levelLabel(level: string | null | undefined): InsightLevelLabel 
   return "Observation";
 }
 
-export type GraphReadKind =
-  | "whatWentWrong"
-  | "whereToFocus"
-  | "whatToLearnNext"
-  | "everythingForCompany"
-  | "alreadyApplied"
-  | "rejectionsByIndustry";
+export type GraphReadKind = CoreGraphReadKind;
 
-export function detectGraphRead(text: string): GraphReadKind | null {
-  const t = text.trim();
-  if (/\b(?:analy[sz]e|review|compare|explain)\s+(?:my\s+)?(?:rejections|rejected applications)\b|\brejection (?:review|analysis|report)\b|\bwhy (?:am i (?:getting|being)|do i keep getting|was i repeatedly) rejected\b/i.test(t)) {
-    return "whatWentWrong";
-  }
-  if (/\b(from which|which) industr\w*.*\breject|\breject\w*.*\bindustr|\bindustr\w*.*\breject/i.test(t)) {
-    return "rejectionsByIndustry";
-  }
-  if (
-    /\bwhat went wrong\b|\bwhy (do|did|am) i (keep )?(get(ting)?|being) rejected\b|\brejection patterns?\b|\bpatterns? in my (interviews|rejections)\b|\bwhat should i improve\b.*\breject|\bimprove\b.*\b(based on|from) (my )?reject|\bbased on my rejection|\bwhat to improve\b.*\breject/i.test(
-      t,
-    )
-  ) {
-    return "whatWentWrong";
-  }
-  if (/\bwhere should i focus\b|\bwhere to focus\b|\bwhich (industry|role|sector)s?\b.*\b(focus|priorit|better)\b|\bdepriorit/i.test(t)) {
-    return "whereToFocus";
-  }
-  if (/\bwhat should i learn next\b|\blearn next\b|\bwhat to learn\b/i.test(t)) {
-    return "whatToLearnNext";
-  }
-  if (/\b(show |everything |what do you know ).*connected to\b|\beverything (about|for|on) \b/i.test(t)) {
-    return "everythingForCompany";
-  }
-  if (/\balready applied\b|\bhave i (already )?applied\b|\bis this a repost\b/i.test(t)) {
-    return "alreadyApplied";
-  }
-  return null;
+/** Thin wrapper — registry/classifier in @soarli/core (Phase 6). */
+export function detectGraphRead(text: string, companies: string[] = []): GraphReadKind | null {
+  return detectGraphReadFromNl(text, { companies });
 }
 
 async function runRows(session: GraphSession, statement: GraphStatement): Promise<{ rows: Record<string, unknown>[]; name: string }> {

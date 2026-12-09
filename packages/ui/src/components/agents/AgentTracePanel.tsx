@@ -14,6 +14,7 @@ const SOURCE_LABEL: Record<AgentRun["route"]["source"], string> = {
   rules: "rule router",
   ui: "screen",
   sticky: "ongoing flow",
+  context: "conversation focus",
 };
 
 function RunRow({ run }: { run: AgentRun }) {

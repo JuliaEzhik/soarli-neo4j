@@ -189,6 +189,7 @@ export function SoarliAssistantView({
     lastInterviewList: null,
     lastInterviewFocusIndex: null,
     activeInterview: null,
+    conversationFocus: null,
   });
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
@@ -218,9 +219,10 @@ export function SoarliAssistantView({
       if (!seedingConvoIdRef.current && !peekSeededAsk()) {
         setActiveId(rows[0].id);
         const first = rows[0];
-        if (first?.activeInterview || first?.lastFocusedCompany) {
+        if (first?.activeInterview || first?.lastFocusedCompany || first?.conversationFocus) {
           setRuntime((r) => ({
             ...r,
+            conversationFocus: first.conversationFocus ?? null,
             activeInterview: first.activeInterview ?? null,
             lastFocusedCompany: first.lastFocusedCompany ?? null,
           }));
@@ -291,6 +293,7 @@ export function SoarliAssistantView({
       // Keep per-chat focus so follow-ups like “change the date …” still work after chat switch/reload.
       lastFocusedCompany: preserveFrom?.lastFocusedCompany ?? null,
       activeInterview: preserveFrom?.activeInterview ?? null,
+      conversationFocus: preserveFrom?.conversationFocus ?? null,
     }));
   }
 
@@ -439,6 +442,7 @@ export function SoarliAssistantView({
         ...runtimeRef.current,
         activeInterview: runtimeRef.current.activeInterview ?? focusConvo?.activeInterview ?? null,
         lastFocusedCompany: runtimeRef.current.lastFocusedCompany ?? focusConvo?.lastFocusedCompany ?? null,
+        conversationFocus: runtimeRef.current.conversationFocus ?? focusConvo?.conversationFocus ?? null,
       };
       runtimeRef.current = runtimeForTurn;
       const historyForTurn = opts?.userMessageAlreadyPresent
@@ -457,6 +461,7 @@ export function SoarliAssistantView({
         updatedAt: Date.now(),
         activeInterview: out.runtime.activeInterview,
         lastFocusedCompany: out.runtime.lastFocusedCompany,
+        conversationFocus: out.runtime.conversationFocus ?? null,
         messages: [...prev.messages.filter((x) => x.id !== "pending"), out.reply],
       }));
     } catch (e) {

@@ -64,7 +64,12 @@ Each application also keeps the job card and the date you applied. Tracker data 
 
 ## Architecture
 
-Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It classifies the intent (Gemini Nano on-device, with a rule-based fallback), routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context through Firestore (emulator) **and** a local **Relate** graph (browser OPFS / Node markdown store).
+Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context through Firestore (emulator) **and** a local **Relate** graph (browser OPFS / Node markdown store).
+
+**Natural-language understanding is on-device:** scored rules from an intent registry → Gemini Nano (`ONLY_ON_DEVICE`) → one clarifying question with chips when still unclear.
+Follow-ups like “and the second one?” or “yes do it” resolve against conversation focus before routing.
+No cloud classifier; notes, CV, and rejection text never leave the device for routing.
+See [`.agents/skills/soarli-natural-language/SKILL.md`](.agents/skills/soarli-natural-language/SKILL.md).
 
 ```mermaid
 flowchart TB

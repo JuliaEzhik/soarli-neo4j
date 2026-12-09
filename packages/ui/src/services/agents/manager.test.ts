@@ -19,6 +19,7 @@ const RUNTIME: AssistantRuntimeState = {
   lastInterviewList: null,
   lastInterviewFocusIndex: null,
   activeInterview: null,
+  conversationFocus: null,
 };
 
 function app(opts: { device?: "available" | "unavailable"; nano?: unknown } = {}): SoarliContext {
@@ -187,5 +188,33 @@ describe("Manager", () => {
     expect(doc?.route.args).toEqual({});
     expect(doc?.route.followUps?.[0].args).toEqual({});
     expect(getRuns()[0].id).toBe(out.run.id);
+  });
+
+  it("answers help alone with a capability overview (not a bare menu question)", async () => {
+    const out = await runManager({ text: "help" }, ctx({ legacy: { runtime: RUNTIME, recentMessages: [] } }), ALL);
+    expect(out.reply.text).toMatch(/Job Scout/i);
+    expect(out.reply.text.toLowerCase()).not.toBe("what would you like to do?");
+    expect(out.run.route.reason).toBe("help");
+  });
+
+  it("asks one clarifying question with 2–3 chips for a bare company", async () => {
+    const out = await runManager({ text: "Siemens" }, ctx({
+      applications: [{ id: "a1", company_name: "Siemens", vacancy_title: "Analyst" } as never],
+      legacy: { runtime: RUNTIME, recentMessages: [] },
+    }), ALL);
+    expect(out.run.route.intent).toBe("clarify");
+    expect(out.reply.rich?.kind).toBe("choices");
+    if (out.reply.rich?.kind === "choices") {
+      expect(out.reply.rich.choices.length).toBeGreaterThanOrEqual(2);
+      expect(out.reply.rich.choices.length).toBeLessThanOrEqual(3);
+      expect(out.reply.rich.choices[0].value).toMatch(/Siemens/);
+    }
+    expect(out.runtime?.conversationFocus?.pendingClarification?.question).toBeTruthy();
+  });
+
+  it("runs a daily plan when asked what to do today", async () => {
+    const out = await runManager({ text: "what should I do today" }, ctx({ legacy: { runtime: RUNTIME, recentMessages: [] } }), ALL);
+    expect(out.run.route.intent).toBe("daily_plan");
+    expect(out.reply.text).toMatch(/plan for today|Chase|Interviews|Worth a look/i);
   });
 });

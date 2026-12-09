@@ -16,6 +16,7 @@
     "@fontsource/permanent-marker": "^5.3.0",
     "@relate/relate-wasm": "^1.6.0",
     "@soarli/core": "0.1.0",
+    "chrono-node": "^2.10.3",
     "firebase": "^13.4.0",
     "idb-keyval": "^6.2.2",
     "pdfjs-dist": "^5.4.0",

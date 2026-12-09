@@ -1,3 +1,4 @@
+import type { ConversationFocus } from "@soarli/core";
 import type { LocalStore } from "../localStore.ts";
 import type { ActiveInterviewEntity, AssistantMessage } from "./types.ts";
 
@@ -10,6 +11,8 @@ export interface AssistantConversation {
   /** Persisted per-chat so follow-ups survive remounts / reloads. */
   activeInterview?: ActiveInterviewEntity | null;
   lastFocusedCompany?: string | null;
+  /** Phase 3 NL follow-up focus (on-device only). */
+  conversationFocus?: ConversationFocus | null;
 }
 
 const KEY = "assistant:conversations:v1";

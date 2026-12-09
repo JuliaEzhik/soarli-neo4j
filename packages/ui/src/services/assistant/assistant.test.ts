@@ -171,6 +171,23 @@ describe("assistant parser", () => {
       expect(act.role).toMatch(/Product Manager/i);
     }
   });
+
+  it("splits company/role on 'as' (Siemens as data analyst)", () => {
+    const act = planActionFromText("I applied at Siemens as data analyst");
+    expect(act?.type).toBe("CREATE_APPLICATION");
+    if (act?.type === "CREATE_APPLICATION") {
+      expect(act.company).toBe("Siemens");
+      expect(act.role).toMatch(/data analyst/i);
+    }
+  });
+
+  it("uses chrono-node for casual interview times when regexes miss", () => {
+    const fri = extractInterviewSchedule("interview friday 3pm", new Date("2026-12-09T12:00:00Z"));
+    expect(fri?.time).toBe("15:00");
+    expect(fri?.date).toMatch(/^2026-12-/);
+    const de = extractInterviewSchedule("übermorgen um 14 Uhr", new Date("2026-12-09T12:00:00Z"));
+    expect(de?.time).toBe("14:00");
+  });
   it("treats bare job title as role when both company and role are pending", async () => {
     const { handleAssistantTurn } = await import("./orchestrator.ts");
     const pending = {

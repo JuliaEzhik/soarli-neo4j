@@ -20,6 +20,7 @@
     "build:functions": "npm --prefix functions run build",
     "icons": "node scripts/make-icons.mjs",
     "test": "vitest run",
+    "nl:eval": "node --experimental-strip-types --no-warnings scripts/nl-eval.ts && vitest run packages/core/src/nl/eval/paraphraseEval.test.ts",
     "typecheck": "tsc -p packages/core && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/extension && tsc -p functions",
     "seed": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/seed.ts",
     "ingest:local": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/ingest-local.ts",

@@ -1,0 +1,136 @@
+import type { AgentId, AgentResult, SpecialistId } from "../agents/types.ts";
+import type { GraphReadKind } from "./types.ts";
+
+export interface FocusListItem {
+  label: string;
+  ref: string;
+  company?: string;
+}
+
+export interface FocusOffer {
+  label: string;
+  value: string;
+  to?: SpecialistId;
+  intent?: string;
+  args?: Record<string, unknown>;
+}
+
+/** On-device chat focus for follow-ups (Phase 3). Never sent off-device. */
+export interface ConversationFocus {
+  lastAgent: AgentId | null;
+  lastIntent: string | null;
+  lastGraphKind: GraphReadKind | null;
+  lastCompany: string | null;
+  lastListItems: FocusListItem[];
+  lastDraftRef: string | null;
+  lastPeriod: string | null;
+  lastFilter: { industry?: string; roleFamily?: string; period?: string; format?: string } | null;
+  pendingClarification: { question: string; options: string[] } | null;
+  clarifyCount: number;
+  lastClarifyQuestion: string | null;
+  lastTurnAt: number | null;
+  /** User turns since focus was last set; resolve follow-ups only while ≤ 3. */
+  turnsSinceFocus: number;
+  lastOffer: FocusOffer | null;
+  /** Last ≤4 agent/intent labels for Nano (never message text). */
+  recentIntentLabels: string[];
+}
+
+export function emptyFocus(): ConversationFocus {
+  return {
+    lastAgent: null,
+    lastIntent: null,
+    lastGraphKind: null,
+    lastCompany: null,
+    lastListItems: [],
+    lastDraftRef: null,
+    lastPeriod: null,
+    lastFilter: null,
+    pendingClarification: null,
+    clarifyCount: 0,
+    lastClarifyQuestion: null,
+    lastTurnAt: null,
+    turnsSinceFocus: 99,
+    lastOffer: null,
+    recentIntentLabels: [],
+  };
+}
+
+export function bumpFocusTurn(focus: ConversationFocus | null | undefined): ConversationFocus {
+  const f = focus ?? emptyFocus();
+  return { ...f, turnsSinceFocus: (f.turnsSinceFocus ?? 0) + 1 };
+}
+
+/** Build/update focus after a Manager turn from the primary result + reply choices. */
+export function updateFocusFromTurn(input: {
+  prev?: ConversationFocus | null;
+  primary: Pick<AgentResult, "agent" | "intent" | "handoffs" | "choices" | "ok"> & {
+    args?: Record<string, unknown>;
+  };
+  graphKind?: GraphReadKind | null;
+  replyChoices?: Array<{ label: string; value: string; id?: string }>;
+  listItems?: FocusListItem[];
+  draftRef?: string | null;
+  period?: string | null;
+  now?: number;
+}): ConversationFocus {
+  const prev = input.prev ?? emptyFocus();
+  if (!input.primary.ok) return { ...prev, turnsSinceFocus: prev.turnsSinceFocus + 1 };
+
+  const args: Record<string, unknown> = input.primary.args ?? {};
+  const company =
+    (typeof args.company === "string" && args.company) ||
+    prev.lastCompany;
+
+  const offerFromHandoff = (input.primary.handoffs ?? [])
+    .filter((h) => !h.auto && h.label)
+    .map((h) => ({
+      label: h.label!,
+      value: h.label!,
+      to: h.to,
+      intent: h.intent,
+      args: h.args,
+    }))[0];
+
+  const offerFromChoices = (input.replyChoices ?? input.primary.choices ?? [])[0];
+  const lastOffer: FocusOffer | null = offerFromHandoff
+    ? offerFromHandoff
+    : offerFromChoices
+      ? { label: offerFromChoices.label, value: offerFromChoices.value }
+      : prev.lastOffer;
+
+  const listItems =
+    input.listItems?.length
+      ? input.listItems
+      : (input.replyChoices ?? input.primary.choices ?? []).map((c, i) => ({
+          label: c.label,
+          ref: ("id" in c && typeof c.id === "string" && c.id) || `item-${i}`,
+          company: typeof args.company === "string" ? args.company : undefined,
+        }));
+
+  const graphKind =
+    input.graphKind ??
+    (typeof args.graphKind === "string" ? (args.graphKind as GraphReadKind) : null);
+
+  const label = `${input.primary.agent}/${input.primary.intent}`;
+  const recentIntentLabels = [...(prev.recentIntentLabels ?? []), label].slice(-4);
+
+  return {
+    ...prev,
+    lastAgent: input.primary.agent,
+    lastIntent: input.primary.intent,
+    lastGraphKind: graphKind,
+    lastCompany: company,
+    lastListItems: listItems.length ? listItems : prev.lastListItems,
+    lastDraftRef: input.draftRef ?? (input.primary.agent === "writer" || input.primary.agent === "optimizer" ? "last_draft" : prev.lastDraftRef),
+    lastPeriod: input.period ?? prev.lastPeriod,
+    lastOffer,
+    lastTurnAt: input.now ?? Date.now(),
+    turnsSinceFocus: 0,
+    recentIntentLabels,
+  };
+}
+
+export function clearFocus(): ConversationFocus {
+  return emptyFocus();
+}
