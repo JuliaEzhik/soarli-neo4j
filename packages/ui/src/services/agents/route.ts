@@ -1,4 +1,4 @@
-import { coerceRoute, routeByRules, routerPrompt, ROUTER_SCHEMA, type RouteDecision } from "@soarli/core";
+import { coerceRoute, reportsRejection, routeByRules, routerPrompt, ROUTER_SCHEMA, type RouteDecision } from "@soarli/core";
 import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import { looksLikePastedRecruitingEmail } from "../assistant/emailIntel.ts";
 import type { AgentContext } from "./context.ts";
@@ -27,8 +27,9 @@ async function classifyOnDevice(text: string, companies: string[], ctx: AgentCon
 }
 
 /**
- * Manager routing: (1) sticky overrides for multi-step tracker flows and pasted recruiting emails,
- * (2) Gemini Nano intent classification, (3) deterministic rules as fallback.
+ * Manager routing: (1) sticky overrides for multi-step tracker flows, rejection reports, and pasted
+ * recruiting emails, (2) Gemini Nano intent classification, (3) deterministic rules as fallback.
+ * High-confidence rules win when Nano disagrees (Nano often mislabels “I’ve been rejected” as follow-up).
  */
 export async function routeRequest(text: string, ctx: AgentContext): Promise<{ decision: RouteDecision; rules: RouteDecision }> {
   const companies = companyHints(ctx);
@@ -36,6 +37,9 @@ export async function routeRequest(text: string, ctx: AgentContext): Promise<{ d
 
   if (hasPendingTrackerFlow(ctx.legacy?.runtime)) {
     return { decision: { agent: "tracker", intent: "legacy", args: {}, confidence: 1, source: "sticky", reason: "continuing a multi-step tracker flow" }, rules };
+  }
+  if (reportsRejection(text) && rules.agent === "tracker") {
+    return { decision: { ...rules, source: "sticky", reason: rules.reason || "user reports a rejection" }, rules };
   }
   if (looksLikePastedRecruitingEmail(text) && rules.agent !== "writer" && rules.agent !== "optimizer") {
     const decision: RouteDecision =
@@ -45,6 +49,9 @@ export async function routeRequest(text: string, ctx: AgentContext): Promise<{ d
 
   const llm = await classifyOnDevice(text, companies, ctx);
   if (llm) {
+    if (rules.confidence >= 0.85 && llm.agent !== rules.agent) {
+      return { decision: rules, rules };
+    }
     const sameAgent = llm.agent === rules.agent;
     return {
       decision: {

@@ -115,6 +115,10 @@ export function looksLikeMutationRequest(text: string): boolean {
   if (/\b(dear|best regards|kind regards|talent acquisition)\b/i.test(t) && t.length > 280) return false;
   if (MUTATION_VERBS.test(t)) return true;
   if (SOFT_MUTATION.test(t) && (FIELD_CUES.test(t) || /\b\d{1,2}[:.]\d{2}\b/.test(t))) return true;
+  // "I've been rejected from Siemens" / "Siemens rejected me" — status update without mark/set verbs.
+  if (/\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b/i.test(t)) {
+    return true;
+  }
   // Position-prefixed field edits: "In <long title> … 10:30"
   if (/^\s*(?:in|for)\s+.+\s+\d{1,2}[:.]\d{2}\b/i.test(t)) return true;
   if (/^\s*(?:in|for)\s+.+\b(time|date|duration|format|stage|note)\b/i.test(t)) return true;

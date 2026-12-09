@@ -31,13 +31,13 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
   tracker: {
     id: "tracker",
     label: "Tracker",
-    description: "Works in My applications: statuses, dates, interviews, CV version, documents, archive (never hard delete), pasted recruiting emails, duplicate/repost checks.",
+    description: "Works in My applications: statuses (including “I’ve been rejected from X”), dates, interviews, CV version, documents, archive (never hard delete), pasted recruiting emails, duplicate/repost checks.",
     intents: ["archive", "unarchive", "list_archived", "set_cv_version", "add_document", "check_duplicate", "legacy"],
   },
   followUp: {
     id: "followUp",
     label: "Follow-up",
-    description: "Finds stale applications and proposes when and how to follow up. Drafting goes back to the Writer via the Manager.",
+    description: "Finds stale applications waiting for a reply and proposes when/how to nudge. Not for reporting rejections (that is Tracker).",
     intents: ["stale", "plan_for_company"],
   },
   interviewCoach: {

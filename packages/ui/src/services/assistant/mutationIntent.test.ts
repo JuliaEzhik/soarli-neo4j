@@ -124,6 +124,10 @@ describe("extractMutationDraft", () => {
     expect(extractMutationDraft("Change my second interview to Google Meet", apps)?.fields.format).toBe("Google Meet");
     expect(extractMutationDraft("Mark my Product Analyst application as rejected", apps)?.operation).toBe("set_status");
     expect(extractMutationDraft("Mark my Product Analyst application as rejected", apps)?.fields.status).toBe("rejected");
+    const reported = extractMutationDraft("I've been rejected from Siemens", apps);
+    expect(reported?.operation).toBe("set_status");
+    expect(reported?.fields.status).toBe("rejected");
+    expect(reported?.hints.company?.toLowerCase()).toMatch(/siemens/);
   });
 });
 

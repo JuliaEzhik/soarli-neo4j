@@ -685,10 +685,11 @@ export function planActionFromText(input: string): AssistantAction | null {
 
   const status = parseStatus(text);
   // Require clear update intent — bare "status" / "interview" questions are lookups, not updates.
+  // "I've been rejected from X" / "X rejected me" count as status reports (not Follow-up timing).
   const wantsStatusChange =
     !!status &&
     (/\b(move|update|set|change|received|passed|withdrew|withdraw)\b/.test(t) ||
-      (/\b(reject|rejection|offer)\b/.test(t) && !/\bwhen\b|\bwhat\b|\bstatus (for|of|there)\b/.test(t)));
+      (/\b(reject(?:ed|ion)?|offer)\b/.test(t) && !/\bwhen\b|\bwhat\b|\bstatus (for|of|there)\b/.test(t)));
   if (status && wantsStatusChange) {
     return {
       id: id(),

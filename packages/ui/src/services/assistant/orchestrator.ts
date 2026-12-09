@@ -1014,12 +1014,22 @@ async function handleResolvedMutation(
       confirmationObtained: true,
     });
     const auditRows = await appendAudit(input.ctx.services.local, exec.audit);
+    const company = resolved.application.company_name;
+    const rejectedOk = exec.result.ok && action.status === "rejected";
     return {
-      reply: msg(exec.result.summary, exec.result.ok ? "done" : "error"),
+      reply: msg(
+        rejectedOk
+          ? `${exec.result.summary}\n\nWant coaching on what to improve from this rejection?`
+          : exec.result.summary,
+        exec.result.ok ? "done" : "error",
+        rejectedOk
+          ? choices([{ id: "coach", label: "Learn from this rejection", value: `Learn from this rejection at ${company}` }])
+          : undefined,
+      ),
       runtime: {
         ...input.runtime,
         actionAudit: auditRows,
-        lastFocusedCompany: resolved.application.company_name,
+        lastFocusedCompany: company,
         activeInterview: input.runtime.activeInterview,
       },
     };
@@ -2279,8 +2289,23 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
       lastInterviewFocusIndex = 0;
     }
 
+    const markedRejected =
+      exec.result.ok &&
+      (action.type === "PROCESS_REJECTION_MESSAGE" || (action.type === "UPDATE_APPLICATION_STATUS" && action.status === "rejected"));
+    const coachCompany =
+      ("company" in action && action.company?.trim()) ||
+      focused ||
+      "";
     return {
-      reply: msg(exec.result.summary, exec.result.ok ? "done" : "error", richFromExecData(exec.result.data)),
+      reply: msg(
+        markedRejected
+          ? `${exec.result.summary}\n\nWant coaching on what to improve from this rejection?`
+          : exec.result.summary,
+        exec.result.ok ? "done" : "error",
+        markedRejected && coachCompany
+          ? choices([{ id: "coach", label: "Learn from this rejection", value: `Learn from this rejection at ${coachCompany}` }])
+          : richFromExecData(exec.result.data),
+      ),
       runtime: {
         ...input.runtime,
         pendingConfirmation: null,

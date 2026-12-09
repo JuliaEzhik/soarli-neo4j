@@ -22,6 +22,9 @@ const RE = {
   greeting: /^(hi|hey|hello|hallo|servus|moin|good (morning|afternoon|evening)|thanks?|thank you|danke|cool|great|ok(ay)?)\b[\s!.?]*$/i,
   help: /\b(what can you do|help me|how do you work|who are you|was kannst du)\b/i,
   followUp: /\bfollow[\s-]?ups?\b|\bnachfass|\bstale\b|haven'?t heard|no (response|reply|answer) (from|yet)|\bghost(ed|ing)\b|\bchase\b|\bnudge\b|\bcheck in with\b/i,
+  /** User telling us they were rejected — status update, never Follow-up timing. */
+  reportsRejection:
+    /\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b|\brejection\s+from\b/i,
   draftVerb: /\b(write|draft|compose|prepare|create|formulate|schreib|verfasse)\b/i,
   evalVerb: /\b(rate|score|evaluate|grade|review|critique|feedback on|improve|polish|optimi[sz]e|how good is|is this (a )?good|check my)\b/i,
   replyNoun: /\b(reply|answer|cover letter|motivation letter|anschreiben|e-?mail|message|response|letter)\b/i,
@@ -60,6 +63,11 @@ export function looksLikePastedLetter(text: string): boolean {
   return t.length > 160 && (RE.pastedLetter.test(t) || /\n\s*(best|kind) regards|mit freundlichen grüßen|viele grüße/i.test(t));
 }
 
+/** Short status report: the user was rejected (not a pasted HR letter, not pattern analysis). */
+export function reportsRejection(text: string): boolean {
+  return RE.reportsRejection.test(text.trim());
+}
+
 /**
  * Deterministic intent classifier. Used when Gemini Nano is unavailable, fails, or is unsure.
  * Order matters: more specific intents first.
@@ -95,6 +103,11 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
 
   if (RE.progress.test(t)) return decide("optimizer", "progress", 0.85, "asks for score progress");
   if (RE.evalVerb.test(t) && RE.replyNoun.test(t) && !/\b(cv|resume)\b/i.test(t)) return decide("optimizer", "evaluate", 0.85, "evaluate a reply", withCompany);
+
+  // Before Follow-up: "I've been rejected from Siemens" is a status report, not "when to chase".
+  if (RE.reportsRejection.test(t) && !RE.interviewNotes.test(t)) {
+    return decide("tracker", "legacy", 0.92, "user reports a rejection → update My applications", withCompany);
+  }
 
   if (RE.followUp.test(t)) {
     const draft = RE.draftVerb.test(t);
@@ -159,6 +172,8 @@ export function routerPrompt(text: string, companies: string[] = []): string {
     ...lines,
     companies.length ? `Companies in the user's applications: ${companies.slice(0, 30).join(", ")}.` : "",
     "Rules: Pasted recruiting emails and anything about statuses, interviews dates or the tracker go to tracker (intent legacy unless archive/cv version/document/duplicate).",
+    'Status reports like "I\'ve been rejected from X", "X rejected me", "I got rejected by X" go to tracker (legacy) — never followUp.',
+    "followUp is only for chasing stale applications (haven't heard back / when to nudge), not for reporting a rejection.",
     'Use intent "legacy" for jobScout open positions/fit comparison/filters/company research and interviewCoach interview prep.',
     "company = a company named in the message, or empty string. confidence between 0 and 1.",
     "Return JSON only.",

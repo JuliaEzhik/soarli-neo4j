@@ -828,6 +828,12 @@ Data & AI Experts`;
       expect(a.status).toBe("rejected");
       expect(a.company).toMatch(/Kranich Delivery/i);
     }
+    const reported = planActionFromText("I've been rejected from Siemens");
+    expect(reported?.type).toBe("UPDATE_APPLICATION_STATUS");
+    if (reported?.type === "UPDATE_APPLICATION_STATUS") {
+      expect(reported.status).toBe("rejected");
+      expect(reported.company).toMatch(/Siemens/i);
+    }
   });
   it("does not plan ADD_INTERVIEW for reschedule wording", () => {
     const a = planActionFromText(

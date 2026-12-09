@@ -63,6 +63,20 @@ describe("rule router", () => {
     expect(d.agent).toBe("tracker");
     expect(d.followUps?.[0]).toMatchObject({ to: "interviewCoach", intent: "analyze_notes" });
   });
+
+  it.each([
+    "I've been rejected from Siemens",
+    "Ive been rejected from Siemens",
+    "Siemens rejected me",
+    "I got rejected by Siemens",
+    "I was rejected by Siemens",
+  ])("routes rejection report %j to tracker (not follow-up)", (text) => {
+    const d = r(text);
+    expect(d.agent).toBe("tracker");
+    expect(d.intent).toBe("legacy");
+    expect(d.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(d.args.company).toBe("Siemens AG");
+  });
 });
 
 describe("LLM route validation", () => {
