@@ -26,6 +26,7 @@ import { ApplicationAiTools } from "./ApplicationAiTools.tsx";
 import { JobCardBody } from "../JobCard.tsx";
 import { T } from "./labels.ts";
 import { Roadmap, roadmapSummary } from "./Roadmap.tsx";
+import { RejectionCoachPanel } from "./RejectionCoachPanel.tsx";
 import { BinIcon, StepModal } from "./StepModal.tsx";
 
 type Filter = "all" | AppStatus;
@@ -336,6 +337,8 @@ export function TrackerView({
                   <span>{T.process_title}</span>
                 </button>
               ) : null}
+
+              {active.status === "rejected" ? <RejectionCoachPanel app={active} onAskSoarli={onAskSoarli} /> : null}
 
               <div className="jobs-roadmap-block jw-tracker-process">
                 <div className="jobs-roadmap-head jobs-roadmap-head-actions">

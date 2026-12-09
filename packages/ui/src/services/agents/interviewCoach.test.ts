@@ -1,4 +1,13 @@
-import { createApplication, MemoryAgentStore, type InterviewInsightDoc, type RejectionReasonDoc, type WeaknessDoc } from "@soarli/core";
+import {
+  changeStatus,
+  createApplication,
+  MemoryAgentStore,
+  upsertStep,
+  type InterviewInsightDoc,
+  type InterviewStep,
+  type RejectionReasonDoc,
+  type WeaknessDoc,
+} from "@soarli/core";
 import { describe, expect, it } from "vitest";
 import type { SoarliContext } from "../../state/SoarliProvider.tsx";
 import type { AgentContext } from "./context.ts";
@@ -6,6 +15,28 @@ import { runManager } from "./manager.ts";
 import { interviewCoachAgent, type CoachData } from "./specialists/interviewCoach.ts";
 
 const NOTES = "Second round at Kranich. The intro went really well. I struggled with the SQL window functions question and rambled on the stakeholder story.";
+
+function step(over: Partial<InterviewStep>): InterviewStep {
+  return {
+    id: "s1",
+    title: "",
+    short_name: "",
+    description: "",
+    with_people: "",
+    scheduled_at: null,
+    duration_minutes: null,
+    meeting_url: "",
+    status: "complete",
+    notes: "",
+    interview_notes: "",
+    answer_wait_days: null,
+    answer_expected_on: null,
+    sort_order: 1,
+    created_at: new Date().toISOString(),
+    tasks: [],
+    ...over,
+  };
+}
 
 function setup() {
   const store = new MemoryAgentStore();
@@ -58,5 +89,32 @@ describe("Interview Coach specialist", () => {
     const p = (out.results[0].data as CoachData).patterns!;
     expect(p.notes).toBe(2);
     expect(p.weak[0]).toMatchObject({ key: "sk_sql", count: 2 });
+  });
+
+  it("from_application: technical rejection uses step interview notes", async () => {
+    const { ctx, registry } = setup();
+    let app = ctx.applications[0];
+    app = changeStatus(app, "interviewing");
+    app = upsertStep(
+      app,
+      step({
+        short_name: "Technical",
+        title: "SQL live coding",
+        interview_notes: "I struggled with SQL window functions and had no concrete metric in my pipeline story.",
+        status: "failed",
+      }),
+    );
+    app = changeStatus(app, "rejected");
+    ctx.applications = [app];
+    const out = await runManager(
+      { text: "Learn from this rejection", route: { agent: "interviewCoach", intent: "from_application", args: { applicationId: "a1" } } },
+      ctx,
+      registry,
+    );
+    const data = out.results[0].data as CoachData;
+    expect(data.stage).toBe("technical");
+    expect(data.advice?.headline).toMatch(/technical/i);
+    expect(data.noteChunks?.some((c) => c.source === "step_interview")).toBe(true);
+    expect(out.reply.text).toMatch(/window functions|technical|SQL/i);
   });
 });

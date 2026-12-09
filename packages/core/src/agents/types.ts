@@ -43,8 +43,8 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
   interviewCoach: {
     id: "interviewCoach",
     label: "Interview Coach",
-    description: "Analyses interview notes and rejection emails for patterns (went well, weak answers, rejection reasons) and saves structured insights. Also interview prep.",
-    intents: ["analyze_notes", "patterns", "legacy"],
+    description: "Learns from rejected applications in My applications: uses roadmap stage + stored interview/personal notes. Also patterns and interview prep.",
+    intents: ["from_application", "analyze_notes", "patterns", "legacy"],
   },
   writer: {
     id: "writer",

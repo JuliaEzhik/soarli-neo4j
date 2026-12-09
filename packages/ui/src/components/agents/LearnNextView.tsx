@@ -1,6 +1,8 @@
+import type { Application, Job } from "@soarli/core";
 import { useCallback, useEffect, useState } from "react";
 import type { LearningCoachData } from "../../services/agents/specialists/learningCoach.ts";
 import { useAgents } from "../../state/AgentsProvider.tsx";
+import { ImproveReplyCard } from "./ImproveReplyCard.tsx";
 
 const FORMAT_LABEL: Record<string, string> = {
   course: "Course",
@@ -11,8 +13,16 @@ const FORMAT_LABEL: Record<string, string> = {
   programme: "Programme",
 };
 
-/** Learning Coach: verified resources grouped by the weaknesses already stored for this user. */
-export function LearnNextView({ onAskSoarli }: { onAskSoarli: (text: string) => void }) {
+/** Learning Coach resources + Optimizer “Improve my reply” (no separate Coach tab). */
+export function LearnNextView({
+  applications,
+  jobs,
+  onAskSoarli,
+}: {
+  applications: Application[];
+  jobs: Job[];
+  onAskSoarli: (text: string) => void;
+}) {
   const { dispatch } = useAgents();
   const [data, setData] = useState<LearningCoachData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,10 +49,10 @@ export function LearnNextView({ onAskSoarli }: { onAskSoarli: (text: string) => 
     <section className="jw-agent-screen" aria-label="Learn next">
       <header className="jw-agent-screen-head">
         <div>
-          <p className="jw-tracker-kicker">Learning Coach</p>
+          <p className="jw-tracker-kicker">Learning Coach · Optimizer</p>
           <h2>Learn next</h2>
           <p className="field-hint">
-            Real courses, docs and articles for the gaps Job Scout, Interview Coach and Optimizer already found. Every link was checked; prefer free providers.
+            Resources for gaps from Top matches, rejected applications (My applications), and reply scores. Every link was checked. Rejection coaching lives on each rejected application.
           </p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void refresh()} disabled={busy}>
@@ -50,11 +60,13 @@ export function LearnNextView({ onAskSoarli }: { onAskSoarli: (text: string) => 
         </button>
       </header>
 
+      <ImproveReplyCard applications={applications} jobs={jobs} />
+
       {error ? <p className="jw-agent-error">{error}</p> : null}
 
       {data && !data.groups.length ? (
         <div className="panel empty-state">
-          <p>No weaknesses stored yet. Score jobs in Top matches, paste interview notes in Coach, or improve a reply — then come back.</p>
+          <p>No weaknesses stored yet. Score jobs in Top matches, open a rejected application and learn from it, or improve a reply below.</p>
           <div className="jw-match-actions">
             <button type="button" className="btn btn-sm" onClick={() => onAskSoarli("Show my top matches")}>
               Ask Soarli for top matches

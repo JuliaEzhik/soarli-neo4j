@@ -85,7 +85,7 @@ flowchart TB
 | **Job Scout** | Ranks jobs for your CV; CV tips that only reword what’s already there (never invents experience). |
 | **Tracker** | My applications: statuses, dates, CV version, documents; **archive** instead of delete; duplicate/repost warnings. |
 | **Follow-up** | Finds stale applications and proposes when/how to follow up; drafting goes back via the Manager to the Writer. |
-| **Interview Coach** | Analyses interview notes / rejection emails into quoted insights and patterns. |
+| **Interview Coach** | On **rejected** applications: reads roadmap stage + step notes (CV screen / HR / technical / behavioural) and coaches from that — no separate Coach tab. |
 | **Writer** | Cover letters, recruiter replies, follow-up emails, form answers in your style. |
 | **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses (prefer free providers). |
 | **Optimizer** | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps. |

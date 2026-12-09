@@ -4506,3 +4506,17 @@ body.jw-assistant-focus-open {
   margin: 0.75rem 0 0;
   text-align: center;
 }
+
+.jw-rejection-coach h4 {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.9rem;
+}
+.jw-rejection-stage {
+  margin: 0.5rem 0;
+}
+.jw-rejection-md {
+  margin: 0.75rem 0 0;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 0.9rem;
+}
