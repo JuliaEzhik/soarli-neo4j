@@ -114,9 +114,7 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
         {tab === "tracker" && (
           <TrackerView applications={data.applications} jobsById={data.jobsById} onAskSoarli={askSoarli} />
         )}
-        {tab === "learn" && (
-          <LearnNextView applications={data.applications} jobs={data.jobs} onAskSoarli={askSoarli} />
-        )}
+        {tab === "learn" && <LearnNextView onAskSoarli={askSoarli} />}
         {/* Keep Soarli mounted after first visit so composer draft + chat survive tab switches. */}
         {keepSoarli ? (
           <div hidden={tab !== "soarli"}>
