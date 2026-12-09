@@ -137,7 +137,8 @@ export const ROUTES: Record<Task, Route> = {
     where: "On-device only",
     mode: "ONLY_ON_DEVICE",
     cloudInput: "none",
-    notes: "Interview notes and rejection emails can contain names. Evidence must be a verbatim quote; local rules otherwise.",
+    notes:
+      "Interview notes, rejection texts, and Relate insights never leave the device. Gemini Nano only; if Nano is unavailable we use local rules and say so — never silent cloud.",
   },
   replyOptimizer: {
     task: "replyOptimizer",

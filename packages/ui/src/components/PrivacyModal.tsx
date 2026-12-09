@@ -60,7 +60,9 @@ export function PrivacyModal({ preview, onDecision }: { preview: CloudPreview; o
         </div>
 
         <footer className="jw-privacy-foot">
-          <p className="jw-privacy-stay">CV, salary floor and visa status stay on this device.</p>
+          <p className="jw-privacy-stay">
+            CV, salary floor, visa status, interview notes, rejection texts, and local graph insights stay on this device — they are never in this payload.
+          </p>
           <div className="jw-privacy-actions">
             <button type="button" className="btn btn-ghost" onClick={() => onDecision(false)}>
               Cancel

@@ -1,7 +1,7 @@
 /**
  * Owns the browser Relate session (WASM worker + OPFS). Optional: if open fails, agents run without a graph.
  */
-import { loadMiraDemo, type GraphSession } from "@soarli/core";
+import { deleteMyGraph, loadMiraDemo, type GraphSession } from "@soarli/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { openBrowserGraph, type BrowserGraph } from "../services/agents/relateBrowser.ts";
 
@@ -77,10 +77,7 @@ export function GraphProvider({ children }: { children: ReactNode }) {
     if (!browser || mode === "unavailable") throw new Error("Local graph is unavailable in this browser.");
     setBusy(true);
     try {
-      await browser.run({
-        name: "graph.wipe",
-        cypher: "MATCH (n) DETACH DELETE n RETURN count(*) AS deleted",
-      });
+      await deleteMyGraph(browser);
     } finally {
       setBusy(false);
     }

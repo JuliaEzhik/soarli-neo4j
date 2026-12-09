@@ -157,9 +157,15 @@ async function analyze(req: AgentRequest, ctx: AgentContext): Promise<Result> {
     const rows = insightDocs.filter((d) => d.kind === k);
     if (rows.length) parts.push(`**${KIND_HEAD[k]}**\n\n${rows.map((r) => `- ${r.label} — ${quote(r.evidence)}`).join("\n")}`);
   }
+  const nanoNote =
+    engine === "rules" && ctx.app.device !== "available"
+      ? "\n\n_Analysed with local rules (Gemini Nano isn’t available on this device) — notes and rejection text never go to the cloud._"
+      : engine === "rules"
+        ? "\n\n_Analysed with local rules on this device — notes and rejection text never go to the cloud._"
+        : "\n\n_Analysed on-device with Gemini Nano — notes and rejection text never leave this browser._";
   const text_ = parts.length
-    ? `${local.isRejection ? "Logged this rejection" : "Notes analysed"}${where}. Every point quotes your own words.\n\n${parts.join("\n\n")}`
-    : "I couldn’t find clear signals in that text. Try a sentence each on what went well and where you struggled.";
+    ? `${local.isRejection ? "Logged this rejection" : "Notes analysed"}${where}. Every point quotes your own words.${nanoNote}\n\n${parts.join("\n\n")}`
+    : `I couldn’t find clear signals in that text. Try a sentence each on what went well and where you struggled.${nanoNote}`;
 
   return {
     agent: "interviewCoach",

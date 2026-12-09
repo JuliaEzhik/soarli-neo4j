@@ -620,7 +620,7 @@ function LocalGraphSection() {
         <p className="jw-prefs-kicker">Private</p>
         <h2 className="panel-title">Local graph</h2>
         <p className="panel-desc">
-          Relate shared memory stays in this browser only — never synced to Firestore. Agents mirror applications here so rejection patterns stay grounded in your data.
+          Relate shared memory stays in this browser (OPFS) only — never synced to Firestore, never telemetried. Interview notes, rejection texts, and insights are analysed on-device (Gemini Nano or local rules) and never sent to cloud Gemini.
         </p>
       </header>
 
