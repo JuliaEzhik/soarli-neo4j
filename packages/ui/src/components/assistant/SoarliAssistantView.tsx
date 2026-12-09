@@ -1,3 +1,4 @@
+/// <reference path="./exode-mascot.d.ts" />
 import type { Application, Job } from "@soarli/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FeedDoc } from "../../services/data.ts";

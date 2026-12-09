@@ -42,6 +42,7 @@ function mockCtx(user: { uid: string } | null): SoarliContext {
         permanentOnly: false,
         needsVisaSponsorship: false,
         germanLevel: "none",
+        languages: [],
         countries: ["DE"],
         cities: [],
         companiesInclude: [],
