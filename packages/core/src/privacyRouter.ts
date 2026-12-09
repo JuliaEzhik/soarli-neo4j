@@ -18,7 +18,8 @@ export type Task =
   | "assistantRecruitingParse"
   | "agentRouter"
   | "interviewInsights"
-  | "replyOptimizer";
+  | "replyOptimizer"
+  | "writerDraft";
 
 /** What a cloud call is allowed to carry. Anything else is refused by `assertCloudSafe`. */
 export type CloudInput = "none" | "public-job" | "anonymized-profile" | "company-role" | "employer-jd";
@@ -145,6 +146,14 @@ export const ROUTES: Record<Task, Route> = {
     mode: "ONLY_ON_DEVICE",
     cloudInput: "none",
     notes: "Scores always come from the local rubric (comparable over time). Nano only rewrites; invented numbers become placeholders.",
+  },
+  writerDraft: {
+    task: "writerDraft",
+    label: "Writer: cover letters, recruiter replies, follow-ups",
+    where: "On-device first, cloud only on request",
+    mode: "ONLY_ON_DEVICE",
+    cloudInput: "anonymized-profile",
+    notes: "Nano sees the CV on the device. Without Nano you get a template; cloud rewrite only when you ask, with the anonymized profile and job title/company, after approval.",
   },
 };
 

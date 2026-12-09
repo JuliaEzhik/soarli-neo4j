@@ -16,6 +16,7 @@ export const AGENT_COLLECTIONS = {
   weaknesses: "weaknesses",
   learningResources: "learningResources",
   followUps: "followUps",
+  drafts: "drafts",
   agentRuns: "agentRuns",
 } as const;
 
@@ -134,6 +135,22 @@ export interface FollowUpDoc extends BaseDoc {
   dueOn: string;
   channel: "email" | "linkedin";
   reason: string;
+  /** Date the plan is anchored on (applied / interview day). */
+  anchor: string;
+  stepTitle?: string;
+  answerExpectedOn?: string;
+}
+
+/** Writer: metadata of a generated draft. The text itself stays in the chat (it may quote the CV). */
+export interface DraftDoc extends BaseDoc {
+  kind: "cover_letter" | "recruiter_reply" | "follow_up_email" | "application_answer";
+  jobId: string | null;
+  applicationId: string | null;
+  companyId: string;
+  followUpId: string | null;
+  wordCount: number;
+  /** Numbers the model added that weren't in the CV/posting, replaced with placeholders. */
+  replacedNumbers: number;
 }
 
 export type AgentRunDoc = AgentRun & { uid: string };

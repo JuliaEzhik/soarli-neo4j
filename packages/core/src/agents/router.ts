@@ -38,6 +38,8 @@ const RE = {
   tracker: /\b(applied|application|applications|status|statuses|interview|interviews|offer|offers|rejected|rejection|withdr[ae]w|tracker|bewerbung)\b/i,
   rejectionEmail: /\b(unfortunately|regret to inform|not (to )?(move|proceed) forward|other candidates|leider|absage|nicht weiter berücksichtigen|decided not to)\b/i,
   pastedLetter: /^(dear|hi|hello|hallo|sehr geehrte|liebe[rs]?)\b[^\n]{0,80}[,\n]/i,
+  /** "Reply to this recruiter:", "Help me answer this question:" followed by pasted text. */
+  replyRequest: /^(please\s+|can you\s+|help me\s+)*(write|draft|compose|reply|respond|answer)\b[^\n]{0,80}\b(this|these|recruiter|hr|question|message|e-?mail|mail)\b[^\n]{0,40}:/i,
 };
 
 function decide(agent: AgentId, intent: string, confidence: number, reason: string, args: Record<string, unknown> = {}, followUps?: RouteDecision["followUps"]): RouteDecision {
@@ -68,6 +70,11 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
 
   if (!t) return decide("manager", "general", 0.2, "empty");
   if (RE.greeting.test(t)) return decide("manager", "general", 0.9, "greeting/thanks");
+
+  const firstLine = t.split("\n")[0];
+  if (RE.replyRequest.test(firstLine) && !RE.evalVerb.test(firstLine)) {
+    return decide("writer", RE.followUp.test(firstLine) ? "follow_up_email" : /\bquestion\b/i.test(firstLine) ? "application_answer" : "recruiter_reply", 0.85, "draft a reply to pasted text", withCompany);
+  }
 
   if (looksLikePastedLetter(t)) {
     const rejection = RE.rejectionEmail.test(t);

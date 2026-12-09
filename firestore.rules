@@ -105,10 +105,10 @@ service cloud.firestore {
       // Multi-agent outputs (graph-friendly: ids for company, job, application, skill/weakness, resource).
       match /{coll}/{docId} {
         allow read: if isUser(uid) && coll in ['companies', 'skills', 'cvWeaknesses', 'interviewInsights', 'rejectionReasons',
-          'replyEvaluations', 'weaknesses', 'learningResources', 'followUps', 'agentRuns'];
+          'replyEvaluations', 'weaknesses', 'learningResources', 'followUps', 'drafts', 'agentRuns'];
         allow create, update: if isUser(uid)
           && coll in ['companies', 'skills', 'cvWeaknesses', 'interviewInsights', 'rejectionReasons',
-            'replyEvaluations', 'weaknesses', 'learningResources', 'followUps', 'agentRuns']
+            'replyEvaluations', 'weaknesses', 'learningResources', 'followUps', 'drafts', 'agentRuns']
           && request.resource.data.id == docId
           && request.resource.data.uid == uid
           && !('cvText' in request.resource.data)

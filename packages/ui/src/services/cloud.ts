@@ -80,6 +80,26 @@ export async function cloudLinkedInMessage(ctx: SoarliContext, job: Pick<Job, "t
   return (await ctx.runner.text("ONLY_IN_CLOUD", prompt)).text.trim();
 }
 
+/** Writer cloud rewrite: the prompt carries only the anonymized profile and public job facts. */
+export async function cloudWriterDraft(ctx: SoarliContext, prompt: string, job: { title: string; company: string }, kindLabel: string): Promise<string> {
+  await gate(
+    ctx,
+    buildCloudPreview({
+      task: "writerDraft",
+      title: `Draft a ${kindLabel} in the cloud`,
+      fields: [
+        { label: "Anonymized profile", value: anonymizedProfile(ctx) || "(none)" },
+        { label: "Job", value: `${job.title} at ${job.company}` },
+      ],
+      prompt,
+      model: ctx.cfg.cloudModel,
+      notes: ["Your CV text and anything you pasted stay on this device."],
+      ctx: leakCtx(ctx),
+    }),
+  );
+  return (await ctx.runner.text("ONLY_IN_CLOUD", prompt)).text.trim();
+}
+
 export async function compareJobs(ctx: SoarliContext, jobs: Array<Pick<Job, "title" | "company" | "location"> & { skills: string[]; score: number }>): Promise<string> {
   const anon = anonymizedProfile(ctx);
   const prompt = compareJobsPrompt(anon, jobs);

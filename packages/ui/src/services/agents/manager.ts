@@ -149,7 +149,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   }
 
   const offered: AssistantChoiceOption[] = (primary.handoffs ?? [])
-    .filter((h) => !h.auto && h.label)
+    .filter((h) => !h.auto && h.label && !results.some((r) => r.agent === h.to && r.intent === h.intent))
     .map((h, i) => ({ id: `h${i}`, label: h.label!, value: h.label! }));
   const resultChoices: AssistantChoiceOption[] = results.flatMap((r) => (r.choices ?? []).map((c, i) => ({ id: `${r.agent}-${i}`, label: c.label, value: c.value })));
 
