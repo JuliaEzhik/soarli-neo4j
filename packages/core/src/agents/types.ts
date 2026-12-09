@@ -56,7 +56,7 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
     id: "learningCoach",
     label: "Learning Coach",
     description: "Reads stored weaknesses and recommends real, verified learning resources (courses, articles, videos) grouped by weakness.",
-    intents: ["recommend"],
+    intents: ["recommend", "feedback"],
   },
   optimizer: {
     id: "optimizer",

@@ -1,6 +1,7 @@
 import {
   AGENT_META,
   CRITERION_LABEL,
+  deriveTipPreferences,
   guardInventedNumbers,
   improveLocally,
   optimizerPrompt,
@@ -11,15 +12,18 @@ import {
   reportWeaknesses,
   scoreReply,
   stableId,
+  tipPreferencesProgressLine,
   wordsOf,
   type Agent,
   type AgentEngine,
   type AgentRequest,
   type AgentResult,
+  type LearningFeedbackDoc,
   type ReplyEvaluationDoc,
   type ReplyKind,
   type ReplyProgress,
   type StoredRef,
+  type TipPreferences,
   type WeaknessReport,
 } from "@soarli/core";
 import type { AgentContext } from "../context.ts";
@@ -29,6 +33,7 @@ import { resolveJobTarget, stripDemo } from "../target.ts";
 export interface OptimizerData {
   evaluation?: ReplyEvaluationDoc & { missingSkills: string[] };
   progress?: ReplyProgress;
+  tipPreferences?: TipPreferences;
 }
 
 type Result = AgentResult<OptimizerData>;
@@ -140,9 +145,25 @@ async function evaluate(req: AgentRequest, ctx: AgentContext): Promise<Result> {
 
 async function progress(req: AgentRequest, ctx: AgentContext): Promise<Result> {
   const evals = await ctx.store.list<ReplyEvaluationDoc>("replyEvaluations", { limit: 200 });
+  const tipFeedback = await ctx.store.list<LearningFeedbackDoc>("learningFeedback", { limit: 100 }).catch(() => [] as LearningFeedbackDoc[]);
+  const tipPrefs = deriveTipPreferences(tipFeedback);
+  const tipLine = tipPreferencesProgressLine(tipFeedback, tipPrefs);
   const p = replyProgress(evals.map((e) => ({ createdAt: e.createdAt, overall: e.overall, kind: e.kind, scores: e.scores, gapLabels: e.gapLabels ?? [] })));
   if (!p.points.length) {
-    return { agent: "optimizer", intent: req.intent, ok: true, text: "No replies scored yet. Paste one in **Coach → Improve my reply** (or “Rate my answer: …” here).", data: { progress: p }, engine: "rules", where: "LOCAL", stored: [] };
+    const emptyBits = [
+      "No replies scored yet. Paste one in **Coach → Improve my reply** (or “Rate my answer: …” here).",
+      tipLine,
+    ].filter(Boolean);
+    return {
+      agent: "optimizer",
+      intent: req.intent,
+      ok: true,
+      text: emptyBits.join("\n\n"),
+      data: { progress: p, tipPreferences: tipPrefs },
+      engine: "rules",
+      where: "LOCAL",
+      stored: [],
+    };
   }
   const first = p.points[0];
   const last = p.points.at(-1)!;
@@ -163,10 +184,11 @@ async function progress(req: AgentRequest, ctx: AgentContext): Promise<Result> {
       `${p.points.length} repl${p.points.length === 1 ? "y" : "ies"} scored. Latest **${last.overall}/5**${p.points.length > 1 ? ` (${delta >= 0 ? "+" : ""}${delta} since the first)` : ""}.`,
       trend ? `**Per criterion (earlier → recent)**\n\n${trend}` : "",
       `**Recurring weaknesses (gap list)**\n\n${gaps}`,
+      tipLine,
     ]
       .filter(Boolean)
       .join("\n\n"),
-    data: { progress: p },
+    data: { progress: p, tipPreferences: tipPrefs },
     engine: "rules",
     where: "LOCAL",
     stored: [],

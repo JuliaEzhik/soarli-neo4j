@@ -3,9 +3,11 @@
  * Specialists keep writing Firestore; this layer MERGEs into the local graph.
  */
 import { companyId, skillId, stableId } from "../agents/ids.ts";
+import { resourceSkillIds, verifiedCatalog } from "../agents/learningCoach.ts";
 import { classifyRejectionStage } from "../agents/rejectionStage.ts";
 import type { Application, InterviewStep } from "../tracker.ts";
 import { recomputeInsights, type ComputedInsight } from "./insights.ts";
+import type { LearningFeedbackDoc } from "../agents/model.ts";
 import {
   linkApplicationEndedWith,
   linkApplicationForJob,
@@ -13,6 +15,7 @@ import {
   linkApplicationReached,
   linkApplicationRevealedGap,
   linkCompanyIndustry,
+  linkFeedbackAboutGap,
   linkJobPostedBy,
   linkJobRequires,
   linkJobRoleFamily,
@@ -20,12 +23,16 @@ import {
   linkStepAtStage,
   linkStepHasNote,
   linkUserAppliedTo,
+  linkUserGaveFeedback,
   linkUserHasSkill,
+  linkUserRatedCourse,
   mergeApplication,
   mergeCompany,
+  mergeCourse,
   mergeIndustry,
   mergeInterviewStep,
   mergeJob,
+  mergeLearningFeedback,
   mergeNote,
   mergeRejection,
   mergeRoleFamily,
@@ -56,9 +63,72 @@ export interface SyncUserOptions {
   applications: Application[];
   /** User skills already known (CV / HAS_SKILL). */
   skills?: Array<{ id?: string; name: string; category?: string; level?: number }>;
+  /**
+   * Gap skill/weakness ids already known for this user (Firestore weaknesses / REVEALED_GAP).
+   * Public catalogue courses that teach these gaps are MERGEd (no personal data).
+   */
+  gapIds?: string[];
   now?: Date;
   /** Recompute Part C Insights after mirroring (default true). */
   recompute?: boolean;
+  /** Seed verified Learning Coach courses for `gapIds` (default true). */
+  seedCourses?: boolean;
+}
+
+function teachesGapIds(r: Parameters<typeof resourceSkillIds>[0]): string[] {
+  return resourceSkillIds(r);
+}
+
+/**
+ * Idempotent MERGE of verified catalogue courses + TEACHES edges for the user's gap ids.
+ * Public URLs only — never CV/notes. Skips silently when a gap id is unknown to the catalog.
+ */
+export async function seedVerifiedCatalogueCourses(
+  session: GraphSession,
+  gapIds: string[],
+): Promise<number> {
+  const want = new Set(gapIds.filter(Boolean));
+  if (!want.size) return 0;
+  const catalog = verifiedCatalog();
+  let wrote = 0;
+  for (const r of catalog) {
+    const teaches = teachesGapIds(r).filter((id) => want.has(id));
+    if (!teaches.length) continue;
+    const courseId = `course_${r.id}`;
+    await runOrThrow(
+      session,
+      mergeCourse({
+        id: courseId,
+        title: r.title,
+        provider: r.provider,
+        url: r.url,
+        free: r.free,
+        hours: null,
+        level: null,
+      }),
+    );
+    wrote += 1;
+    for (const gid of teaches) {
+      const isWeakness = gid.startsWith("gap_");
+      if (isWeakness) {
+        await runOrThrow(session, mergeWeaknessNode({ id: gid, text: gid.replace(/^gap_/, "").replace(/-/g, " "), kind: "communication" }));
+      } else {
+        await runOrThrow(session, mergeSkill({ id: gid, name: gid.replace(/^sk_/, "").replace(/-/g, " ") }));
+      }
+      await runOrThrow(session, {
+        name: "link.teaches",
+        cypher: `
+MATCH (c:Course {id: $courseId})
+MATCH (g${isWeakness ? ":Weakness" : ":Skill"} {id: $gapId})
+MERGE (c)-[:TEACHES]->(g)
+RETURN c.id AS courseId, g.id AS gapId
+`,
+        params: { courseId, gapId: gid },
+      });
+      wrote += 1;
+    }
+  }
+  return wrote;
 }
 
 function graphStatus(app: Application, now: Date): GraphAppStatus {
@@ -239,6 +309,11 @@ export async function syncUserApplications(session: GraphSession, opts: SyncUser
     if (app.status === "rejected") rejections += 1;
   }
 
+  if (opts.seedCourses !== false && opts.gapIds?.length) {
+    const n = await seedVerifiedCatalogueCourses(session, opts.gapIds);
+    if (n) wrote.push("merge.course");
+  }
+
   let insights: ComputedInsight[] = [];
   if (opts.recompute !== false) {
     const out = await recomputeInsights(session, opts.userId);
@@ -274,5 +349,50 @@ export async function syncRevealedGap(
   } else {
     await runOrThrow(session, mergeWeaknessNode({ id: gap.id, text: gap.text, kind: gap.kind }));
     await runOrThrow(session, linkApplicationRevealedGap(applicationId, gap.id, "Weakness", source));
+  }
+}
+
+/**
+ * Mirror one tip-rating doc into Relate: User-[:RATED]->Course and LearningFeedback-[:ABOUT_GAP]->Skill/Weakness.
+ * Ids and rating enums only — never free text.
+ */
+export async function syncLearningFeedback(
+  session: GraphSession,
+  userId: string,
+  doc: LearningFeedbackDoc,
+): Promise<void> {
+  await runOrThrow(session, mergeUser({ id: userId }));
+  await runOrThrow(
+    session,
+    mergeLearningFeedback({
+      id: doc.id,
+      planId: doc.planId,
+      rating: doc.rating,
+      reason: doc.reason ?? null,
+      preferredFormat: doc.preferredFormat ?? null,
+      at: doc.createdAt,
+    }),
+  );
+  await runOrThrow(session, linkUserGaveFeedback(userId, doc.id));
+
+  for (const resourceId of doc.resourceIds) {
+    const courseId = resourceId.startsWith("course_") ? resourceId : `course_${resourceId}`;
+    await runOrThrow(
+      session,
+      linkUserRatedCourse(userId, courseId, doc.rating, doc.reason ?? null, doc.createdAt),
+    );
+  }
+
+  for (let i = 0; i < doc.gapIds.length; i++) {
+    const gapId = doc.gapIds[i]!;
+    const label = doc.gapLabels[i] ?? gapId.replace(/^(sk_|gap_)/, "").replace(/-/g, " ");
+    const isWeakness = gapId.startsWith("gap_");
+    if (isWeakness) {
+      await runOrThrow(session, mergeWeaknessNode({ id: gapId, text: label, kind: "communication" }));
+      await runOrThrow(session, linkFeedbackAboutGap(doc.id, gapId, "Weakness"));
+    } else {
+      await runOrThrow(session, mergeSkill({ id: gapId, name: label }));
+      await runOrThrow(session, linkFeedbackAboutGap(doc.id, gapId, "Skill"));
+    }
   }
 }

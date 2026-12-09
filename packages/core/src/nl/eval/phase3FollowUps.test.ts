@@ -143,4 +143,19 @@ describe("Phase 3 follow-up resolver", () => {
     const fresh = focus({ lastAgent: "followUp", lastIntent: "stale", lastCompany: "SAP" });
     expect(resolveFollowUp("Write a cover letter for Siemens", fresh, { companies })).toBeNull();
   });
+
+  it("keeps last week when filtering a period review follow-up", () => {
+    const f = focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastGraphKind: "whatWentWrong",
+      lastPeriod: "last week",
+    });
+    const r = resolveFollowUp("and what about fintech?", f, { companies });
+    expect(r?.decision.args).toMatchObject({
+      graphKind: "whatWentWrong",
+      industry: "FinTech",
+      period: "last week",
+    });
+  });
 });

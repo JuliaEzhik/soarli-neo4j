@@ -56,10 +56,30 @@ describe("Learning Coach catalog", () => {
     const matches = matchResources(rows, { perWeakness: 2 });
     expect(matches.length).toBeGreaterThanOrEqual(2);
     expect(matches.every((m) => m.resource.url.startsWith("https://"))).toBe(true);
+    expect(matches.every((m) => m.whyByGap && Object.keys(m.whyByGap).length > 0)).toBe(true);
     const groups = groupByWeakness(rows, matches);
     expect(groups.map((g) => g.weakness.label)).toEqual(["SQL", "Concrete examples (STAR)"]);
     expect(groups[0].resources.length).toBeGreaterThan(0);
     expect(formatRecommendationMarkdown(groups)).toMatch(/SQLBolt|sqlbolt|SQL/i);
+  });
+
+  it("keeps a correct per-gap why when MIT CAPD matches two CV gaps (never swaps labels)", () => {
+    const rows = [weakness("Quantifying impact", "communication", 1), weakness("Tailoring to the job", "communication", 1)];
+    const matches = matchResources(rows, { perWeakness: 3 });
+    const mit = matches.find((m) => m.resource.id === "mit-resumes");
+    expect(mit).toBeTruthy();
+    expect(mit!.weaknessIds.length).toBe(2);
+    const qId = skillId("Quantifying impact", "communication");
+    const tId = skillId("Tailoring to the job", "communication");
+    expect(mit!.whyByGap[qId]).toMatch(/Quantifying impact/);
+    expect(mit!.whyByGap[qId]).not.toMatch(/Tailoring to the job/);
+    expect(mit!.whyByGap[tId]).toMatch(/Tailoring to the job/);
+    expect(mit!.whyByGap[tId]).not.toMatch(/Addresses “Quantifying impact”/);
+    const groups = groupByWeakness(rows, matches);
+    const quant = groups.find((g) => g.weakness.label === "Quantifying impact");
+    const mitUnderQuant = quant?.resources.find((r) => r.resource.id === "mit-resumes");
+    expect(mitUnderQuant?.why).toMatch(/Quantifying impact/);
+    expect(mitUnderQuant?.why).not.toMatch(/Addresses “Tailoring to the job”/);
   });
 
   it("ranks by occurrences", () => {
@@ -67,8 +87,10 @@ describe("Learning Coach catalog", () => {
     expect(ranked[0].label).toBe("SQL");
   });
 
-  it("explains when there are no weaknesses yet", () => {
-    expect(formatRecommendationMarkdown([])).toMatch(/Top matches|Coach/);
+  it("explains when there are no weaknesses yet in plain English", () => {
+    const empty = formatRecommendationMarkdown([]);
+    expect(empty).toMatch(/Nothing to base this on yet|Top matches/i);
+    expect(empty).not.toMatch(/Mira|local graph|sync|interviewCoach|freemium|agents/i);
   });
 });
 

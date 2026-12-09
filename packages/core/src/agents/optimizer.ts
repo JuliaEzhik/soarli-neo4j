@@ -1,5 +1,5 @@
 import { extractSkills, normalizeSkill } from "../skills.ts";
-import { REPLY_CRITERIA, type ReplyCriterion, type ReplyKind } from "./model.ts";
+import { REPLY_CRITERIA, type LearningFeedbackDoc, type ReplyCriterion, type ReplyKind } from "./model.ts";
 
 export const REPLY_KIND_LABEL: Record<ReplyKind, string> = {
   cover_letter: "cover letter",
@@ -255,4 +255,137 @@ export function replyProgress(evals: Array<{ createdAt: number; overall: number;
   for (const e of evals) for (const g of new Set(e.gapLabels)) counts.set(g, (counts.get(g) ?? 0) + 1);
   const recurring = [...counts.entries()].filter(([, n]) => n >= 2 || evals.length === 1).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
   return { points, trend, recurring };
+}
+
+/** Catalogue length hint from format only — never guess content. */
+export type FormatLengthHint = "short" | "medium" | "long";
+
+export function formatLengthHint(format: string): FormatLengthHint {
+  if (format === "docs" || format === "article") return "short";
+  if (format === "course" || format === "programme" || format === "book") return "long";
+  return "medium";
+}
+
+export interface TipPreferences {
+  /** Rated not_helpful or different — don't show again (later helpful clears). */
+  excludedResourceIds: string[];
+  /** Rated helpful — can reference as "you found this helpful". */
+  shownHelpfulIds: string[];
+  /** +1 helpful, −1 not_helpful, per format. */
+  formatScore: Record<string, number>;
+  /** too_basic → +1 (harder), too_advanced → −1 (easier). */
+  levelBias: Record<string, -1 | 0 | 1>;
+  /** too_long → −1 (shorter first). */
+  lengthBias: Record<string, -1 | 0 | 1>;
+  preferredFormat?: Record<string, string>;
+  /** User said the gap itself is wrong. */
+  wrongTopicGaps: string[];
+}
+
+/**
+ * Turn stored tip ratings into ranking preferences for Learning Coach.
+ * Pure / deterministic. Recent ratings win (processed oldest → newest).
+ */
+export function deriveTipPreferences(feedback: LearningFeedbackDoc[]): TipPreferences {
+  const sorted = [...feedback].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const excluded = new Set<string>();
+  const helpful = new Set<string>();
+  const formatScore: Record<string, number> = {};
+  const levelBias: Record<string, -1 | 0 | 1> = {};
+  const lengthBias: Record<string, -1 | 0 | 1> = {};
+  const preferredFormat: Record<string, string> = {};
+  const wrongTopic = new Set<string>();
+
+  for (const doc of sorted) {
+    if (doc.rating === "helpful") {
+      for (const id of doc.resourceIds) {
+        excluded.delete(id);
+        helpful.add(id);
+      }
+      for (const f of doc.formats) {
+        formatScore[f] = (formatScore[f] ?? 0) + 1;
+      }
+    } else if (doc.rating === "not_helpful" || doc.rating === "different") {
+      for (const id of doc.resourceIds) {
+        helpful.delete(id);
+        excluded.add(id);
+      }
+      if (doc.rating === "not_helpful") {
+        for (const f of doc.formats) {
+          formatScore[f] = (formatScore[f] ?? 0) - 1;
+        }
+      }
+    }
+
+    if (doc.reason === "too_basic") {
+      for (const g of doc.gapIds) levelBias[g] = 1;
+    } else if (doc.reason === "too_advanced") {
+      for (const g of doc.gapIds) levelBias[g] = -1;
+    }
+    if (doc.reason === "too_long") {
+      for (const g of doc.gapIds) lengthBias[g] = -1;
+    }
+    if (doc.reason === "wrong_topic") {
+      for (const g of doc.gapIds) wrongTopic.add(g);
+    }
+    if (doc.preferredFormat) {
+      for (const g of doc.gapIds) preferredFormat[g] = doc.preferredFormat;
+    }
+  }
+
+  return {
+    excludedResourceIds: [...excluded].sort(),
+    shownHelpfulIds: [...helpful].sort(),
+    formatScore,
+    levelBias,
+    lengthBias,
+    ...(Object.keys(preferredFormat).length ? { preferredFormat } : {}),
+    wrongTopicGaps: [...wrongTopic].sort(),
+  };
+}
+
+function formatPhrase(format: string, plural: boolean): string {
+  const map: Record<string, [string, string]> = {
+    article: ["article", "articles"],
+    course: ["course", "courses"],
+    video: ["video", "videos"],
+    book: ["book", "books"],
+    docs: ["docs page", "docs pages"],
+    programme: ["programme", "programmes"],
+  };
+  const pair = map[format] ?? [format, `${format}s`];
+  return plural ? pair[1] : pair[0];
+}
+
+/**
+ * One plain line for Optimizer progress from tip ratings only.
+ * Example: "You rated 3 sets of tips: 2 helpful. Next time I'll show more courses and fewer long articles."
+ */
+export function tipPreferencesProgressLine(
+  feedback: LearningFeedbackDoc[],
+  prefs: TipPreferences = deriveTipPreferences(feedback),
+): string | null {
+  if (!feedback.length) return null;
+  const sets = feedback.length;
+  const helpfulCount = feedback.filter((f) => f.rating === "helpful").length;
+  const head = `You rated ${sets} set${sets === 1 ? "" : "s"} of tips: ${helpfulCount} helpful.`;
+
+  const liked = Object.entries(prefs.formatScore)
+    .filter(([, s]) => s > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const disliked = Object.entries(prefs.formatScore)
+    .filter(([, s]) => s < 0)
+    .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+
+  const bits: string[] = [];
+  if (liked[0]) bits.push(`more ${formatPhrase(liked[0][0], true)}`);
+  const longDisliked = disliked.filter(([f]) => formatLengthHint(f) === "long" || f === "article");
+  if (longDisliked[0]) {
+    bits.push(`fewer long ${formatPhrase(longDisliked[0][0] === "article" ? "article" : longDisliked[0][0], true)}`);
+  } else if (disliked[0] && (!liked[0] || disliked[0][0] !== liked[0][0])) {
+    bits.push(`fewer ${formatPhrase(disliked[0][0], true)}`);
+  }
+
+  if (!bits.length) return head;
+  return `${head} Next time I'll show ${bits.join(" and ")}.`;
 }

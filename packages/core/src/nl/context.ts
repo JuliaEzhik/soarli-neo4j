@@ -15,6 +15,8 @@ export interface FocusOffer {
   args?: Record<string, unknown>;
 }
 
+export type LearningFeedbackPending = "rate" | "reason" | "format";
+
 /** On-device chat focus for follow-ups (Phase 3). Never sent off-device. */
 export interface ConversationFocus {
   lastAgent: AgentId | null;
@@ -34,6 +36,16 @@ export interface ConversationFocus {
   lastOffer: FocusOffer | null;
   /** Last ≤4 agent/intent labels for Nano (never message text). */
   recentIntentLabels: string[];
+  /** Last learning plan offered for tip rating (ids only — never tip text in Nano). */
+  lastLearningPlanId: string | null;
+  lastLearningResourceIds: string[];
+  lastLearningFormats: string[];
+  lastLearningGapIds: string[];
+  lastLearningGapLabels: string[];
+  /** Waiting for helpful / reason / format reply. */
+  pendingLearningFeedback: LearningFeedbackPending | null;
+  /** Plan ids already rated this session (don’t ask again). */
+  ratedLearningPlanIds: string[];
 }
 
 export function emptyFocus(): ConversationFocus {
@@ -53,6 +65,13 @@ export function emptyFocus(): ConversationFocus {
     turnsSinceFocus: 99,
     lastOffer: null,
     recentIntentLabels: [],
+    lastLearningPlanId: null,
+    lastLearningResourceIds: [],
+    lastLearningFormats: [],
+    lastLearningGapIds: [],
+    lastLearningGapLabels: [],
+    pendingLearningFeedback: null,
+    ratedLearningPlanIds: [],
   };
 }
 

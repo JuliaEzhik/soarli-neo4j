@@ -1,10 +1,21 @@
-import { AGENT_META, buildMiraApplications, MemoryAgentStore, type Agent, type AgentResult, type AgentRunDoc, type SpecialistId } from "@soarli/core";
+import {
+  AGENT_META,
+  buildMiraApplications,
+  MemoryAgentStore,
+  reportWeaknesses,
+  skillId,
+  type Agent,
+  type AgentResult,
+  type AgentRunDoc,
+  type SpecialistId,
+} from "@soarli/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SoarliContext } from "../../state/SoarliProvider.tsx";
 import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import type { AgentContext } from "./context.ts";
 import { runManager } from "./manager.ts";
 import type { AgentRegistry } from "./registry.ts";
+import { learningCoachAgent } from "./specialists/learningCoach.ts";
 import { clearRuns, getRuns } from "./traceLog.ts";
 
 const RUNTIME: AssistantRuntimeState = {
@@ -75,13 +86,40 @@ describe("Manager", () => {
       const direct = await runManager({ text: `Review my rejections for ${choice.label}` }, c, ALL);
       expect(out.reply.text).toBe(direct.reply.text);
       expect(out.run.steps[0].action).toBe("compare saved applications");
+      expect(out.reply.rich?.kind === "choices" && out.reply.rich.choices.some(c => c.label === "Last week")).toBe(true);
+      expect(out.reply.text).not.toMatch(/Graph insights|many of your rejections|\bMira\b|local graph/i);
       if (choice.label === "All history") {
-        expect(out.reply.text).toContain("## Snapshot");
-        expect(out.reply.text).toMatch(/set aside \*\*3\*\* below 40% fit: the average was \*\*20%\*\*/);
-        expect(out.reply.text).toContain("Snowflake");
-        expect(out.reply.text).toContain("Mobility");
+        expect(out.reply.text).toContain("**All history**");
+        expect(out.reply.text).toMatch(/What the rejections show|rejections/);
+      }
+      if (choice.label === "Last week") {
+        expect(out.runtime?.conversationFocus?.lastPeriod).toBe("last week");
+        expect(out.reply.text).toContain("**Last week**");
       }
     }
+  });
+
+  it("keeps last week on a follow-up after a period review", async () => {
+    const c = ctx({ applications: buildMiraApplications() });
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, ALL);
+    expect(week.runtime?.conversationFocus?.lastPeriod).toBe("last week");
+    expect(week.reply.text).toContain("**Last week**");
+    expect(week.reply.text).not.toMatch(/Graph insights|\bMira\b|local graph/i);
+
+    const follow = await runManager(
+      { text: "and what about fintech?" },
+      {
+        ...c,
+        legacy: {
+          runtime: { ...RUNTIME, conversationFocus: week.runtime?.conversationFocus ?? null },
+          recentMessages: [week.reply],
+        },
+      },
+      ALL,
+    );
+    expect(follow.runtime?.conversationFocus?.lastPeriod).toBe("last week");
+    expect(follow.reply.text).toContain("**Last week**");
+    expect(follow.reply.text).not.toMatch(/Graph insights|many of your rejections|\bMira\b|local graph/i);
   });
 
   it("uses the rule router when Gemini Nano is unavailable", async () => {
@@ -216,5 +254,49 @@ describe("Manager", () => {
     const out = await runManager({ text: "what should I do today" }, ctx({ legacy: { runtime: RUNTIME, recentMessages: [] } }), ALL);
     expect(out.run.route.intent).toBe("daily_plan");
     expect(out.reply.text).toMatch(/plan for today|Chase|Interviews|Worth a look/i);
+  });
+
+  it("composes one learn-next section with empty graph and one rejection (no --- / No courses linked)", async () => {
+    const store = new MemoryAgentStore();
+    const c = ctx({
+      store,
+      applications: [
+        {
+          id: "a1",
+          company_name: "Siemens (demo)",
+          vacancy_title: "Analyst",
+          status: "rejected",
+          updated_at: "2026-12-01",
+        } as never,
+      ],
+    });
+    await reportWeaknesses(store, c.uid, [
+      {
+        skillId: skillId("Tailoring to the job", "communication"),
+        label: "Tailoring to the job",
+        kind: "communication",
+        agent: "interviewCoach",
+        engine: "rules",
+        ref: "a1",
+        evidence: {
+          applicationId: "a1",
+          company: "Siemens (demo)",
+          stage: "CV screening",
+          origin: "stage_template",
+          at: 1,
+        },
+      },
+    ]);
+    const out = await runManager({ text: "What should I learn next?" }, c, {
+      ...ALL,
+      learningCoach: learningCoachAgent,
+    });
+    expect(out.reply.agents).toEqual(["manager", "learningCoach"]);
+    expect(out.reply.text).toMatch(/What to learn next/);
+    expect(out.reply.text).toMatch(/Observation · 1 application/);
+    expect(out.reply.text).not.toMatch(/No courses linked|\n---\n|Mira|local graph/);
+    expect((out.reply.text.match(/^## /gm) || []).length).toBeLessThanOrEqual(1);
+    // AgentChip renders "via Learning Coach" from reply.agents
+    expect(out.reply.agents).toContain("learningCoach");
   });
 });

@@ -15,6 +15,7 @@ export const AGENT_COLLECTIONS = {
   replyEvaluations: "replyEvaluations",
   weaknesses: "weaknesses",
   learningResources: "learningResources",
+  learningFeedback: "learningFeedback",
   followUps: "followUps",
   drafts: "drafts",
   agentRuns: "agentRuns",
@@ -104,6 +105,18 @@ export interface ReplyEvaluationDoc extends BaseDoc {
   text: string;
 }
 
+/** Where a learning gap came from (Phase 1 learning-plan evidence). */
+export type WeaknessEvidenceOrigin = "your_notes" | "cv_analysis" | "stage_template";
+
+/** One application (or CV-job compare) that revealed this gap. */
+export interface WeaknessEvidence {
+  applicationId: string;
+  company: string;
+  stage?: string;
+  origin: WeaknessEvidenceOrigin;
+  at: number;
+}
+
 /** Recurring weakness node. Doc id = skillId so every agent upserts the same node. */
 export interface WeaknessDoc extends BaseDoc {
   skillId: string;
@@ -115,6 +128,11 @@ export interface WeaknessDoc extends BaseDoc {
   lastSeenAt: number;
   /** Example refs (doc ids in other collections) for graph edges. */
   refs: string[];
+  /**
+   * Distinct applications that revealed this gap (deduped by applicationId on merge).
+   * Old docs without `evidence` are treated as stage_template / unknown — level capped at observation.
+   */
+  evidence?: WeaknessEvidence[];
 }
 
 export interface LearningResourceDoc extends BaseDoc {
@@ -127,6 +145,22 @@ export interface LearningResourceDoc extends BaseDoc {
   weaknessIds: string[];
   why: string;
   verifiedAt: string;
+}
+
+/** On-device tip rating (ids + enums only — never free text / CV / notes). */
+export interface LearningFeedbackDoc {
+  id: string;
+  uid: string;
+  createdAt: number;
+  planId: string;
+  gapIds: string[];
+  gapLabels: string[];
+  resourceIds: string[];
+  formats: string[];
+  rating: "helpful" | "not_helpful" | "different";
+  reason?: "too_basic" | "too_advanced" | "too_long" | "wrong_topic" | "format";
+  preferredFormat?: string;
+  source: "chip" | "text";
 }
 
 export interface FollowUpDoc extends BaseDoc {

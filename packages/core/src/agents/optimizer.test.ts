@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { detectReplyKind, improveLocally, replyProgress, scoreReply } from "./optimizer.ts";
+import type { LearningFeedbackDoc } from "./model.ts";
+import {
+  deriveTipPreferences,
+  detectReplyKind,
+  formatLengthHint,
+  improveLocally,
+  replyProgress,
+  scoreReply,
+  tipPreferencesProgressLine,
+} from "./optimizer.ts";
 import { routeByRules } from "./router.ts";
+
+function fb(partial: Partial<LearningFeedbackDoc> & Pick<LearningFeedbackDoc, "id" | "rating" | "createdAt">): LearningFeedbackDoc {
+  return {
+    uid: "u1",
+    planId: "plan_1",
+    gapIds: ["gap_quantifying-impact"],
+    gapLabels: ["Quantifying impact"],
+    resourceIds: ["mit-resumes"],
+    formats: ["article"],
+    source: "chip",
+    ...partial,
+  };
+}
 
 const WEAK = `Dear Hiring Team,
 I think I am a very hard-working team player and I am really passionate about data. I believe that I would basically be a great fit for this role because I have always been interested in analytics and I like working with numbers and people and I think I can learn things quickly if needed.
@@ -68,5 +90,71 @@ describe("Optimizer rubric", () => {
   it("routes pasted text with 'rate/improve' to the Optimizer, not the Tracker", () => {
     expect(routeByRules(`Rate my cover letter:\n${STRONG}`)).toMatchObject({ agent: "optimizer", intent: "evaluate" });
     expect(routeByRules("How am I improving? Show my reply scores over time")).toMatchObject({ agent: "optimizer", intent: "progress" });
+  });
+});
+
+describe("deriveTipPreferences", () => {
+  it("excludes not_helpful / different resources; later helpful clears exclusion", () => {
+    const prefs = deriveTipPreferences([
+      fb({ id: "1", createdAt: 1, rating: "not_helpful", reason: "too_basic", resourceIds: ["mit-resumes", "sqlbolt"], formats: ["article", "course"] }),
+      fb({ id: "2", createdAt: 2, rating: "helpful", resourceIds: ["mit-resumes"], formats: ["article"] }),
+    ]);
+    expect(prefs.excludedResourceIds).toEqual(["sqlbolt"]);
+    expect(prefs.shownHelpfulIds).toEqual(["mit-resumes"]);
+    expect(prefs.formatScore.article).toBe(0); // −1 then +1
+    expect(prefs.formatScore.course).toBe(-1);
+    expect(prefs.levelBias["gap_quantifying-impact"]).toBe(1);
+  });
+
+  it("sets too_long → shorter bias, format preference, and wrong_topic gaps", () => {
+    const prefs = deriveTipPreferences([
+      fb({
+        id: "1",
+        createdAt: 1,
+        rating: "not_helpful",
+        reason: "too_long",
+        resourceIds: ["r4ds"],
+        formats: ["book"],
+        gapIds: ["sk_r"],
+      }),
+      fb({
+        id: "2",
+        createdAt: 2,
+        rating: "not_helpful",
+        reason: "format",
+        preferredFormat: "video",
+        resourceIds: ["py-tutorial"],
+        formats: ["docs"],
+        gapIds: ["sk_python"],
+      }),
+      fb({
+        id: "3",
+        createdAt: 3,
+        rating: "not_helpful",
+        reason: "wrong_topic",
+        resourceIds: ["x"],
+        formats: ["article"],
+        gapIds: ["gap_wrong"],
+      }),
+    ]);
+    expect(prefs.lengthBias.sk_r).toBe(-1);
+    expect(prefs.preferredFormat?.sk_python).toBe("video");
+    expect(prefs.wrongTopicGaps).toEqual(["gap_wrong"]);
+    expect(formatLengthHint("article")).toBe("short");
+    expect(formatLengthHint("course")).toBe("long");
+  });
+
+  it("builds a plain progress line from ratings only", () => {
+    const rows = [
+      fb({ id: "1", createdAt: 1, rating: "helpful", resourceIds: ["sqlbolt"], formats: ["course"] }),
+      fb({ id: "2", createdAt: 2, rating: "helpful", resourceIds: ["mode-sql"], formats: ["course"] }),
+      fb({ id: "3", createdAt: 3, rating: "not_helpful", resourceIds: ["mit-resumes"], formats: ["article"] }),
+    ];
+    const line = tipPreferencesProgressLine(rows);
+    expect(line).toMatch(/You rated 3 sets of tips: 2 helpful/);
+    expect(line).toMatch(/more courses/i);
+    expect(line).toMatch(/fewer long articles/i);
+    expect(line).not.toMatch(/Mira|local graph|sync|interviewCoach/i);
+    expect(tipPreferencesProgressLine([])).toBeNull();
   });
 });

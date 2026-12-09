@@ -1,9 +1,10 @@
-import { findCompanyMention } from "./guards.ts";
+import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
+import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
+import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
 import type { ConversationFocus } from "./context.ts";
+import { findCompanyMention } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
 import { hardRoute, scoreIntents } from "./score.ts";
-import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
-import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 
 export interface FollowUpResolution {
   decision: RouteDecision;
@@ -79,6 +80,28 @@ export function resolveFollowUp(
 
   const t = normalizeText(raw);
   const company = findCompanyMention(raw, companies);
+
+  // Tip feedback after a learning answer (chips or typed). Only when a plan is in focus.
+  if (focus.lastLearningPlanId && focus.pendingLearningFeedback) {
+    const fb = parseLearningFeedbackText(raw, focus.pendingLearningFeedback);
+    if (fb) {
+      return {
+        decision: decide("learningCoach", "feedback", "resolved from context: learning tip feedback", {
+          planId: focus.lastLearningPlanId,
+          resourceIds: focus.lastLearningResourceIds,
+          formats: focus.lastLearningFormats,
+          gapIds: focus.lastLearningGapIds,
+          gapLabels: focus.lastLearningGapLabels,
+          rating: fb.rating,
+          reason: fb.reason,
+          preferredFormat: fb.preferredFormat,
+          skipReason: fb.skipReason,
+          source: feedbackSourceFromText(raw),
+        }),
+        note: `resolved from context: learning feedback ${fb.rating ?? "reason"}`,
+      };
+    }
+  }
 
   // Affirm last offered chip / handoff (draft only — never send).
   if (/^(yes|yep|yeah|sure|ok|okay|go ahead|do it|yes do it|please do|ja|ja bitte)([.!\s]|$)/i.test(raw)) {

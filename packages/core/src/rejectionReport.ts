@@ -1,22 +1,22 @@
-import { inferIndustry } from "./graph/taxonomy.ts";
-import { normalizeSkill } from "./skills.ts";
+/**
+ * Period-scoped rejection review: one answer from applications sent in the chosen window.
+ * Themes and evidence levels are recomputed inside the period (never all-history Insight nodes).
+ */
+import { classifyRejectionStage, collectApplicationNotes, REJECTION_STAGE_LABEL } from "./agents/rejectionStage.ts";
+import type { ComputedInsight } from "./graph/insights.ts";
+import {
+  applicationAppliedDay,
+  periodWindow,
+  utcDay,
+  type ReviewPeriod,
+} from "./period.ts";
+import { computePeriodInsightsFromApplications } from "./periodEvidence.ts";
 import type { Application } from "./tracker.ts";
 
-type Period = "all history" | "last 30 days" | "last week";
-const DAY = 86_400_000;
+type Period = ReviewPeriod;
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
-const utcDay = (ms: number) => Math.floor(ms / DAY);
-
-function applicationDay(app: Application): number | null {
-  if (finite(app.appliedAt)) return utcDay(app.appliedAt);
-  // applied_on has day precision. Do not use last edit or import time as a proxy.
-  for (const iso of [app.applied_on, app.status_history?.find(e => e.to_status === "applied")?.changed_at]) {
-    if (!iso) continue;
-    const ms = Date.parse(iso);
-    if (finite(ms)) return utcDay(ms);
-  }
-  return null;
-}
+const applicationDay = applicationAppliedDay;
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 function fit(app: Application): number | null {
   const c = app.card;
@@ -24,47 +24,6 @@ function fit(app: Application): number | null {
   return c.hasFit || c.matchScore > 0 ? c.matchScore : null;
 }
 
-function skills(app: Application, kind: "matched" | "missing"): string[] {
-  const c = app.card;
-  if (!c || c.hasFit === false) return [];
-  const structured = kind === "matched" ? c.matchedSkills : c.missingSkills;
-  if (structured) return structured.map(normalizeSkill);
-  // Recognize older card templates only; a requirement or a CV tip is not a match/gap.
-  if (kind === "matched") {
-    const text = c.summary?.match(/\b(?:[\w-]+ track|Profile) fits: (.+?)\.(?:\s|$)/i)?.[1];
-    return text ? text.split(",").map(normalizeSkill) : [];
-  }
-  const text = c.missing?.trim() ?? "";
-  const list = text.match(/^(.+) not shown on CV\.?$/i)?.[1];
-  if (list) return list.split(",").map(normalizeSkill);
-  return text.split(";").flatMap(s => {
-    const marked = s.trim().match(/^(.+?)\s*\((?:required|nice to have)\)\.?$/i);
-    return marked ? [normalizeSkill(marked[1])] : [];
-  });
-}
-
-/** Count distinct applications, not repetitions within one snapshot. */
-function top(apps: Application[], labels: (app: Application) => string[], minimum = 1) {
-  const counts = new Map<string, { name: string; n: number }>();
-  for (const app of apps) {
-    const seen = new Set<string>();
-    for (const raw of labels(app)) {
-      const name = raw.trim().replace(/\s+/g, " ");
-      const key = name.toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const row = counts.get(key) ?? { name, n: 0 };
-      row.n++;
-      counts.set(key, row);
-    }
-  }
-  return [...counts.values()].filter(x => x.n >= minimum)
-    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
-    .slice(0, 3);
-}
-
-const join = (items: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(items);
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const completedSteps = (app: Application) =>
   (app.interview_steps ?? []).filter(s => s.status === "complete" || s.status === "passed" || s.status === "failed");
 const progressStatus = (s: string | null) => s === "interviewing" || s === "offer";
@@ -73,19 +32,10 @@ function progressed(app: Application): boolean {
     (app.status_history ?? []).some(e => progressStatus(e.to_status) || progressStatus(e.from_status));
 }
 
-function stage(app: Application): string[] {
-  const steps = completedSteps(app).sort((a, b) => a.sort_order - b.sort_order);
-  const last = steps.filter(s => s.status === "failed").at(-1) ?? steps.at(-1);
-  return [last?.short_name?.trim() || last?.title?.trim() ||
-    (progressed(app) ? "interview/offer recorded" : "no interview recorded")];
+function isOpen(app: Application): boolean {
+  return app.status === "applied" || app.status === "interviewing" || app.status === "pre_applied";
 }
 
-function industry(app: Application): string[] {
-  const hint = inferIndustry(`${app.company_name} ${app.job_description}`);
-  return hint ? [hint.name] : [];
-}
-
-/** Prefer verified publication time; otherwise the posted time frozen on the application card. */
 function jobPostedAt(app: Application): number | null {
   const c = app.card;
   if (!c) return null;
@@ -104,110 +54,244 @@ function lags(apps: Application[]) {
 
 function median(values: number[]): number {
   values.sort((a, b) => a - b);
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
-function timingContrast(loss: Application[], progress: Application[], highLoss: boolean, highProgress: boolean): string {
+function timingLine(loss: Application[], progress: Application[]): string | null {
   const a = lags(loss), b = lags(progress);
-  if (!a.length && !b.length) return "There aren’t enough saved dates to tell how soon you applied after posting.";
+  if (!a.length && !b.length) return null;
   const exact = [...a, ...b].every(x => x.hours !== null);
   const typical = (group: typeof a) => Math.round(median(group.map(x => exact ? x.hours! : x.days)) * 10) / 10;
   const label = (group: typeof a) => count(typical(group), exact ? "hour" : "day");
-  const lossGroup = count(a.length, `${highLoss ? "high-fit " : ""}rejection`);
-  const progressGroup = `${count(b.length, `${highProgress ? "high-fit " : ""}application`)} that reached an interview or offer`;
   const subject = (n: number) => n === 1 ? "you applied" : "the median was";
-  if (!a.length) return `For ${progressGroup}, ${subject(b.length)} ${label(b)} after posting.`;
-  if (b.length && label(a) === label(b))
-    return `Where dates were saved, the timing was similar: a median of ${label(a)} after posting for both the ${lossGroup} and the ${progressGroup}.`;
-  const first = `For ${lossGroup} with saved dates, ${subject(a.length)} ${label(a)} after posting`;
-  if (!b.length) return `${first}. There’s no comparable interview or offer timing yet.`;
-  const experiment = highLoss && highProgress && typical(a) > typical(b)
-    ? " Try acting on strong matches sooner and see whether that pattern holds; the dates alone don’t tell us why you were rejected."
-    : "";
-  return `${first}; for ${progressGroup}, it was ${label(b)}.${experiment}`;
+  if (!a.length) return `For ${count(b.length, "application")} that reached an interview or offer, ${subject(b.length)} ${label(b)} after posting.`;
+  if (!b.length) return `For ${count(a.length, "rejection")} with saved dates, ${subject(a.length)} ${label(a)} after posting.`;
+  if (label(a) === label(b)) {
+    return `Where dates were saved, timing was similar: a median of ${label(a)} after posting for both rejections and applications that reached an interview or offer.`;
+  }
+  return `For ${count(a.length, "rejection")} with saved dates, ${subject(a.length)} ${label(a)} after posting; for ${count(b.length, "application")} that reached an interview or offer, it was ${label(b)}.`;
 }
 
-function section(title: string, bullets: string[]): string[] {
-  if (!bullets.length) return [];
-  return [`## ${title}`, ...bullets.map(b => `- ${b}`)];
+function dimKind(dimension: ComputedInsight["dimension"]): string {
+  if (dimension === "roleFamily") return "type of role";
+  if (dimension === "industry") return "industry";
+  if (dimension === "stage") return "hiring stage";
+  if (dimension === "topic") return "topic";
+  if (dimension === "gap") return "skill gap";
+  return dimension;
 }
 
-/** Periods select application dates, not rejection dates, for both outcome groups. */
+function levelLabel(level: string): string {
+  if (level === "pattern") return "Pattern";
+  if (level === "possible_pattern") return "Possible pattern";
+  return "Observation";
+}
+
+function stageLabel(raw: string): string {
+  const map: Record<string, string> = {
+    ats_screening: "CV screening",
+    recruiter: "recruiter / HR screen",
+    hiring_manager: "hiring-manager round",
+    technical: "a technical round",
+    case_study: "a case study / take-home",
+    final: "a final round",
+    offer: "offer stage",
+  };
+  return map[raw] ?? raw.replace(/_/g, " ");
+}
+
+function formatTheme(insight: ComputedInsight, rejectionTotal: number): string {
+  const name = insight.dimension === "stage" ? stageLabel(insight.label) : insight.label;
+  return `**${name}** (${dimKind(insight.dimension)}) · ${levelLabel(insight.level)} · ${insight.evidenceCount} of ${rejectionTotal} rejections`;
+}
+
+function periodSpoken(period: Period): string {
+  if (period === "last week") return "last week";
+  if (period === "last 30 days") return "the last 30 days";
+  return "across all your applications";
+}
+
+function shortPeriod(period: Period): string {
+  if (period === "last week") return "this week";
+  if (period === "last 30 days") return "this month";
+  return "overall";
+}
+
+function quoteNotes(app: Application): string | null {
+  const notes = collectApplicationNotes(app).map(n => n.text.trim()).filter(Boolean);
+  if (!notes.length) return null;
+  const raw = notes[0];
+  const clipped = raw.length > 150 ? `${raw.slice(0, 150)}…` : raw;
+  return `Notes say: “${clipped}”`;
+}
+
+function observationDetail(app: Application): string {
+  const company = app.company_name?.trim() || "Unknown company";
+  const role = app.vacancy_title?.trim() || "role";
+  const stage = classifyRejectionStage(app);
+  const stageBit = stage === "cv_screen"
+    ? "stopped before any interview was recorded (CV screening)"
+    : REJECTION_STAGE_LABEL[stage].replace(/^Rejected\s+/i, "stopped after ").toLowerCase();
+  const score = fit(app);
+  const scoreBit = score === null ? "No fit score saved" : `Fit score ${Math.round(score)}%`;
+  const notes = quoteNotes(app);
+  const evidence = notes ? `${scoreBit}. ${notes}` : `${scoreBit}. No notes saved`;
+  return `**${company}** — ${role}: ${stageBit}. ${evidence}. Observation · 1 rejection.`;
+}
+
+function sortInsights(insights: ComputedInsight[]): ComputedInsight[] {
+  const rank = (l: string) => (l === "pattern" ? 0 : l === "possible_pattern" ? 1 : 2);
+  return [...insights].sort((a, b) => rank(a.level) - rank(b.level) || b.evidenceCount - a.evidenceCount);
+}
+
+function nextStepFromEvidence(insights: ComputedInsight[], rejected: Application[], progress: Application[]): string {
+  const patterns = insights.filter(i => i.level === "pattern");
+  const possible = insights.filter(i => i.level === "possible_pattern");
+  if (patterns.length) {
+    const top = patterns[0];
+    const name = top.dimension === "stage" ? stageLabel(top.label) : top.label;
+    return `I’d practice **${name}** first (${dimKind(top.dimension)}). Ask “what should I learn next?” for concrete resources.`;
+  }
+  if (possible.length) {
+    const top = possible[0];
+    const name = top.dimension === "stage" ? stageLabel(top.label) : top.label;
+    return `Keep an eye on **${name}** (${dimKind(top.dimension)}) — it showed up twice. Add interview notes so a clearer pattern can form.`;
+  }
+  if (progress.length) {
+    return `You already have progress on other applications — keep tracking rejections and notes so shared themes can show up.`;
+  }
+  if (rejected.length <= 1) {
+    return `To get a clearer picture, add a note if you heard anything back, and keep tracking. With 2–3 rejections in the same stage or area I can start to see what repeats.`;
+  }
+  return `Keep logging stages and short interview notes. When the same theme shows up 2–3 times, I can name it with a count.`;
+}
+
+function allHistoryContextLine(apps: Application[], now: number): string | null {
+  const all = computePeriodInsightsFromApplications("local", apps, "all history", now);
+  if (all.rejectedInPeriod.length < 2) return null;
+  const patterns = sortInsights(all.insights).filter(i => i.level === "pattern");
+  if (!patterns.length) return null;
+  // Prefer industry / role / gap themes over stage for the optional context line.
+  const top = patterns.find(i => i.dimension !== "stage") ?? patterns[0];
+  const n = all.rejectedInPeriod.length;
+  return `For context, across all your applications (${n} rejections): ${formatTheme(top, n)}. This is not a result for the period above.`;
+}
+
+/** One period answer: applications sent in the window only; levels recomputed inside that subset. */
 export function rejectionReport(apps: Application[], period: Period, now = Date.now()): string {
-  const today = utcDay(now);
-  const length = period === "last week" ? 7 : 30;
-  const selected = apps.filter(app => {
-    if (app.status === "pre_applied") return false;
-    const day = applicationDay(app);
-    return day === null ? period === "all history" : day <= today && (period === "all history" || day > today - length);
-  });
-  const rejected = selected.filter(a => a.status === "rejected");
-  const dateLabel = (day: number) => new Date(day * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const window = period === "all history" ? "in your tracker" :
-    `among applications sent ${dateLabel(today - length + 1)}–${dateLabel(today)}`;
-  if (!rejected.length) return `There are no rejections to review ${window}.`;
+  const win = periodWindow(period, now);
+  const { insights, inPeriodApps, undatedExcluded, rejectedInPeriod } =
+    computePeriodInsightsFromApplications("local", apps, period, now);
+  const rejected = rejectedInPeriod;
+  const progress = inPeriodApps.filter(a => a.status !== "rejected" && progressed(a));
+  const open = inPeriodApps.filter(isOpen);
+  const offers = inPeriodApps.filter(a => a.status === "offer");
+  const sorted = sortInsights(insights);
+  const patterns = sorted.filter(i => i.level === "pattern");
+  const possible = sorted.filter(i => i.level === "possible_pattern");
+  const observations = sorted.filter(i => i.level === "observation");
 
-  const low = rejected.filter(a => (fit(a) ?? 100) < 40);
-  const eligible = rejected.filter(a => (fit(a) ?? 100) >= 40);
-  const high = eligible.filter(a => (fit(a) ?? 0) >= 80);
-  const otherScores = eligible.map(fit).filter(finite);
-  const avg = (scores: number[]) => `${Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)}%`;
-  const unknown = eligible.length - otherScores.length;
-  const focus = high.length ? high : eligible;
-  const comparison = selected.filter(a => a.status !== "rejected" && progressed(a));
-  const highComparison = comparison.filter(a => (fit(a) ?? 0) >= 80);
+  const header = period === "all history"
+    ? `**${win.title}**`
+    : `**${win.title}** · ${win.sentLabel}`;
 
-  const snapshot: string[] = [`You’ve logged **${count(rejected.length, "rejection")}** ${window}.`];
-  if (low.length) {
-    snapshot.push(`I’ve set aside **${low.length}** below 40% fit: the average was **${avg(low.map(fit).filter(finite))}**` +
-      `${otherScores.length ? `, compared with **${avg(otherScores)}** for the other scored rejections` : ""}.`);
+  const parts: string[] = [header, ""];
+
+  const sentBits: string[] = [];
+  sentBits.push(`${count(rejected.length, "rejection")}`);
+  if (progress.length || offers.length) {
+    const reached = inPeriodApps.filter(a => progressed(a) && a.status !== "rejected").length;
+    if (reached) sentBits.push(`${reached} reached interview/offer`);
   }
-  if (high.length) snapshot.push(`**${high.length}** scored 80% or higher.`);
-  if (unknown) snapshot.push(`${count(unknown, "rejection")} ${unknown === 1 ? "has" : "have"} no saved fit score.`);
+  if (open.length) sentBits.push(`${open.length} still open`);
+  const sentIntro = period === "all history"
+    ? `Across your tracker: ${sentBits.join(", ")}.`
+    : `You sent **${inPeriodApps.length}** ${inPeriodApps.length === 1 ? "application" : "applications"} in this period: ${sentBits.join(", ")}.`;
+  parts.push(sentIntro);
 
-  const findings: string[] = [];
-  const stages = top(focus, stage).map(s => s.name === "no interview recorded" ? `${s.n} with no interview recorded` :
-    s.name === "interview/offer recorded" ? `${s.n} with an interview or offer recorded` : `${s.n} with “${s.name}” as the last recorded step`);
-  if (stages.length) findings.push(`${high.length ? "For the 80%+ matches" : "Looking at the recorded stages"}: ${join(stages)}.`);
-  const highGaps = top(high, a => skills(a, "missing"), 2);
-  const gaps = highGaps.length ? highGaps : top(eligible, a => skills(a, "missing"), 2);
-  const gap = gaps[0];
-  if (gap) {
-    const descriptions = gaps.map(g => `**${g.name}** in ${count(g.n, "posting")}`);
-    findings.push(`The ${highGaps.length ? "high-fit " : ""}rejected applications had recurring CV gaps: ${join(descriptions)}. If you’ve used ${gap.name}, show how in one bullet.`);
+  if (undatedExcluded > 0 && period !== "all history") {
+    parts.push(`${undatedExcluded} undated ${undatedExcluded === 1 ? "application was" : "applications were"} left out of this period (they only count in All history).`);
   }
-  const feedback = top(eligible, a => completedSteps(a).filter(s => s.status === "failed").map(s => s.interview_notes || s.notes || ""), 2)[0];
-  if (feedback) findings.push(`Your notes on ${feedback.n} unsuccessful rounds say: “${feedback.name.slice(0, 150)}${feedback.name.length > 150 ? "…" : ""}”`);
-  const lossIndustry = top(eligible, industry)[0];
-  if (lossIndustry) findings.push(`**${lossIndustry.name}** appeared in ${count(lossIndustry.n, "rejected posting")}.`);
 
-  const timedHigh = lags(highComparison).length > 0;
-  const timedHighLoss = lags(high).length > 0;
-  const timing = timingContrast(timedHighLoss ? high : eligible, timedHigh ? highComparison : comparison, timedHighLoss, timedHigh);
+  parts.push("");
 
-  const next: string[] = [];
-  const strengths = top(comparison, a => skills(a, "matched"), 2);
-  const progressIndustries = top(comparison, industry);
-  if (strengths.length) next.push(`Your CV showed **${join(strengths.map(s => s.name))}** repeatedly in applications that reached an interview or offer.`);
-  else {
-    const example = comparison.find(a => skills(a, "matched").some(s => s.trim()));
-    if (example) next.push(`One example: your application to **${example.company_name || "one employer"}** reached an interview or offer with **${join(top([example], a => skills(a, "matched")).map(s => s.name))}** marked as a match.`);
-    else if (comparison.length) next.push(`${count(comparison.length, "other application")} reached an interview or offer.`);
-    const other = top(focus, a => skills(a, "matched"), 2)[0];
-    if (!example && other) next.push(`Keep your **${other.name}** example visible: it matched ${count(other.n, "posting")} even among the rejections.`);
+  if (!rejected.length) {
+    const openLine = open.length
+      ? ` ${count(open.length, "application")} ${open.length === 1 ? "is" : "are"} still open.`
+      : "";
+    parts.push(`No rejections among the applications you sent ${periodSpoken(period)}${period !== "all history" ? ` (${win.sentLabel.replace(/^applications sent /, "")})` : ""}.${openLine}`);
+    if (period !== "all history") {
+      const ctx = allHistoryContextLine(apps, now);
+      if (ctx) {
+        parts.push("");
+        parts.push(ctx);
+      }
+    }
+    return parts.join("\n").trim();
   }
-  if (progressIndustries.length) {
-    const names = join(progressIndustries.map(i => i.name));
-    next.push(`Look for more roles in **${names}**, where you’ve already made progress${strengths.length ? `, and lead with a **${strengths[0].name}** example` : ""}.`);
-  } else if (strengths.length) next.push(`Lead with a concrete **${strengths[0].name}** example in your next application.`);
-  next.push("Use **90%** as a Soarli target when choosing roles, not an employer cutoff.");
 
-  return [
-    "Based on your rejections, here’s what stands out.",
-    ...section("Snapshot", snapshot),
-    ...section("What stood out", findings),
-    ...section("Timing", [timing]),
-    ...section("What to do next", next),
-  ].join("\n\n");
+  if (rejected.length === 1) {
+    parts.push(`**Only 1 rejection ${shortPeriod(period)}, so I can't tell yet what the problem was.** Here's what I know about it:`);
+    parts.push(`- ${observationDetail(rejected[0])}`);
+    parts.push("");
+    parts.push(nextStepFromEvidence(sorted, rejected, progress));
+    if (period !== "all history") {
+      const ctx = allHistoryContextLine(apps, now);
+      if (ctx) {
+        parts.push("");
+        parts.push(ctx);
+      }
+    }
+    return parts.join("\n").trim();
+  }
+
+  // 2+ rejections
+  const shared = [...patterns, ...possible];
+  if (!shared.length && !observations.length) {
+    parts.push(`Your ${rejected.length} rejections ${periodSpoken(period)} stopped at different stages / were in different areas, so no common problem shows up yet.`);
+    parts.push("");
+    for (const app of rejected.slice(0, 5)) {
+      parts.push(`- ${observationDetail(app)}`);
+    }
+    parts.push("");
+    parts.push(nextStepFromEvidence(sorted, rejected, progress));
+  } else if (!shared.length) {
+    parts.push(`**What the rejections show** (${rejected.length} in this period):`);
+    for (const i of observations.slice(0, 6)) {
+      parts.push(`- ${formatTheme(i, rejected.length)}`);
+    }
+    for (const app of rejected.slice(0, 3)) {
+      parts.push(`- ${observationDetail(app)}`);
+    }
+    parts.push("");
+    parts.push(`Your ${rejected.length} rejections don't share a repeated theme yet beyond single observations.`);
+    parts.push("");
+    parts.push(nextStepFromEvidence(sorted, rejected, progress));
+  } else {
+    parts.push(`**What the rejections show** (${rejected.length} in this period):`);
+    if (patterns.length) {
+      parts.push("Clearest themes:");
+      for (const i of patterns.slice(0, 5)) parts.push(`- ${formatTheme(i, rejected.length)}`);
+    }
+    if (possible.length) {
+      parts.push("Early signals:");
+      for (const i of possible.slice(0, 4)) parts.push(`- ${formatTheme(i, rejected.length)}`);
+    }
+    if (observations.length && rejected.length <= 4) {
+      for (const i of observations.slice(0, 3)) parts.push(`- ${formatTheme(i, rejected.length)}`);
+    }
+    const noted = rejected.map(quoteNotes).find(Boolean);
+    if (noted) parts.push(`- ${noted}`);
+    parts.push("");
+    parts.push(nextStepFromEvidence(sorted, rejected, progress));
+  }
+
+  const timing = timingLine(rejected, progress);
+  if (timing) {
+    parts.push("");
+    parts.push(timing);
+  }
+
+  return parts.join("\n").trim();
 }

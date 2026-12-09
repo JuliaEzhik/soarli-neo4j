@@ -98,45 +98,21 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
       ? `Here are the applications behind that finding:\n\n${rejected.map((a) => `- **${a.vacancy_title}** at ${a.company_name}${a.applied_on ? ` · applied ${a.applied_on}` : ""}`).join("\n")}`
       : "I don’t have individual applications to list for that finding yet.";
   } else {
-    text = rejectionReport(apps, (period as "all history" | "last 30 days" | "last week") || "all history", ctx.now.getTime());
+    const resolvedPeriod = (period as "all history" | "last 30 days" | "last week") || "all history";
+    text = rejectionReport(apps, resolvedPeriod, ctx.now.getTime());
     if (industry) text = `Filtered to **${industry}**.\n\n${text}`;
-    // Optional Relate insights (never invent; only surface graph rows).
-    if (ctx.graph) {
-      const tGraph = performance.now();
-      try {
-        const read = await readGraphForChat(ctx, req.text, "whatWentWrong");
-        if (read?.text) {
-          text = `${text}\n\n### Graph insights\n\n${read.text}`;
-          steps.push({
-            agent: "manager",
-            action: "read from graph",
-            ok: true,
-            ms: Math.round(performance.now() - tGraph),
-            engine: "rules",
-            where: "LOCAL",
-            note: read.queryName || "query.whatWentWrong",
-          });
-        }
-      } catch {
-        /* keep tracker-only report */
-      }
-    }
-    const rejected = apps.filter((a) => a.status === "rejected");
-    const openChips: AssistantChoiceOption[] = rejected.slice(0, 2).map((a, i) => ({
-      id: `open-app-${i}`,
-      label: `Open ${a.company_name}`,
-      value: `Show me everything connected to ${a.company_name}`,
+    const periodChips: AssistantChoiceOption[] = reviewPeriods.map((label, i) => ({
+      id: `review-period-${i}`,
+      label,
+      value: label,
     }));
     rich = {
       kind: "choices",
       choices: [
+        ...periodChips,
         { id: "learn-next", label: "What should I learn next?", value: "What should I learn next?" },
-        ...openChips,
       ],
     };
-    if (/\blearn from my rejection/i.test(req.text)) {
-      // Spec: review answer already includes the Learn next chip.
-    }
   }
   const reply: AssistantMessage = {
     id: randomId("msg"), role: "assistant", at: Date.now(), status: "done", agents: ["manager"], runId, text, rich,
@@ -527,7 +503,9 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   // Part E/F: evidence-grounded graph answers (Manager reads Relate before specialists invent).
   let graphText: string | null = null;
   const graphKind = detectGraphRead(text, companies);
-  if (ctx.graph && graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong") {
+  // whatToLearnNext: Learning Coach builds one plan (weaknesses + optional graph enrichment).
+  // Never prepend the empty-state graph string or join with "---".
+  if (ctx.graph && graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext") {
     const tGraph = performance.now();
     try {
       const read = await readGraphForChat(ctx, text, graphKind);
@@ -594,6 +572,15 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     .filter((h) => !h.auto && h.label && !results.some((r) => r.agent === h.to && r.intent === h.intent))
     .map((h, i) => ({ id: `h${i}`, label: h.label!, value: h.label! }));
   const resultChoices: AssistantChoiceOption[] = results.flatMap((r) => (r.choices ?? []).map((c, i) => ({ id: `${r.agent}-${i}`, label: c.label, value: c.value })));
+  const uniqueChoices = (list: AssistantChoiceOption[]): AssistantChoiceOption[] => {
+    const seen = new Set<string>();
+    return list.filter((c) => {
+      const key = `${c.label}\0${c.value}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
 
   const tCompose = performance.now();
   const legacy = legacyData(primary);
@@ -612,19 +599,31 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       text: graphText,
       at: Date.now(),
       status: "done",
-      rich: resultChoices.length || offered.length ? { kind: "choices", choices: [...resultChoices, ...offered] } : undefined,
+      rich: resultChoices.length || offered.length ? { kind: "choices", choices: uniqueChoices([...resultChoices, ...offered]) } : undefined,
       agents,
       runId,
     };
-  } else if (graphText && graphKind === "whatToLearnNext") {
-    const parts = [graphText, ...results.map((r) => (r.agent === "learningCoach" ? r.text : `**${AGENT_META[r.agent].label}**\n\n${r.text}`)).filter((t) => t.trim())];
+  } else if (
+    graphKind === "whatToLearnNext" ||
+    results.some((r) => r.agent === "learningCoach" && (r.intent === "recommend" || r.intent === "feedback"))
+  ) {
+    // Single learning-plan / feedback message from Learning Coach (no graph empty-state, no ---).
+    const lc = results.find((r) => r.agent === "learningCoach");
+    const others = results.filter((r) => r.agent !== "learningCoach");
+    const parts = [
+      lc?.text?.trim() || "",
+      ...others.map((r) => `**${AGENT_META[r.agent].label}**\n\n${r.text}`),
+    ].filter((t) => t.trim());
+    // Prefer Learning Coach chips (feedback first); still merge unique handoff offers.
+    const lcChoices = (lc?.choices ?? []).map((c, i) => ({ id: `learningCoach-${i}`, label: c.label, value: c.value }));
+    const learnChoices = uniqueChoices([...lcChoices, ...resultChoices, ...offered]);
     reply = {
       id: Math.random().toString(36).slice(2, 10),
       role: "assistant",
-      text: parts.join("\n\n---\n\n"),
+      text: parts.join("\n\n"),
       at: Date.now(),
       status: "done",
-      rich: resultChoices.length || offered.length ? { kind: "choices", choices: [...resultChoices, ...offered] } : undefined,
+      rich: learnChoices.length ? { kind: "choices", choices: learnChoices } : undefined,
       agents,
       runId,
     };
@@ -633,7 +632,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   } else {
     const parts = results.map((r, i) => (i === 0 ? r.text : `**${AGENT_META[r.agent].label}**\n\n${r.text}`)).filter((t) => t.trim());
     const legacyChoices = legacy?.reply.rich?.kind === "choices" ? legacy.reply.rich.choices : [];
-    const allChoices = [...legacyChoices, ...resultChoices, ...offered];
+    const allChoices = uniqueChoices([...legacyChoices, ...resultChoices, ...offered]);
     reply = {
       id: Math.random().toString(36).slice(2, 10),
       role: "assistant",
@@ -647,7 +646,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   }
   if (legacy && results.length === 1 && (resultChoices.length || offered.length) && reply.rich?.kind !== "fitCompare") {
     const prev = reply.rich?.kind === "choices" ? reply.rich.choices : [];
-    reply = { ...reply, rich: { kind: "choices", choices: [...prev, ...resultChoices, ...offered] } };
+    reply = { ...reply, rich: { kind: "choices", choices: uniqueChoices([...prev, ...resultChoices, ...offered]) } };
   }
   if (assumptionPrefix) {
     reply = { ...reply, text: `${assumptionPrefix}\n\n${reply.text}` };
@@ -703,7 +702,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const graphKindArg =
     (typeof decision.args.graphKind === "string" ? decision.args.graphKind : null) ||
     detectGraphRead(text, companies);
-  const focus = updateFocusFromTurn({
+  let focus = updateFocusFromTurn({
     prev: focusAfterClarifyResolved(ctx.legacy?.runtime?.conversationFocus) ?? ctx.legacy?.runtime?.conversationFocus,
     primary,
     graphKind: graphKindArg === "whatWentWrong" || graphKindArg === "whereToFocus" || graphKindArg === "whatToLearnNext" || graphKindArg === "everythingForCompany" || graphKindArg === "alreadyApplied" || graphKindArg === "rejectionsByIndustry" ? graphKindArg : null,
@@ -711,6 +710,33 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     period: typeof decision.args.period === "string" ? decision.args.period : reviewPeriod(text),
     now: Date.now(),
   });
+  const lcData = results.find((r) => r.agent === "learningCoach")?.data as
+    | { feedback?: {
+        planId: string;
+        resourceIds: string[];
+        formats: string[];
+        gapIds: string[];
+        gapLabels: string[];
+        pending: ConversationFocus["pendingLearningFeedback"];
+        ratedPlanId?: string;
+      } }
+    | undefined;
+  if (lcData?.feedback) {
+    const fb = lcData.feedback;
+    const rated = fb.ratedPlanId
+      ? [...new Set([...(focus.ratedLearningPlanIds ?? []), fb.ratedPlanId])]
+      : focus.ratedLearningPlanIds ?? [];
+    focus = {
+      ...focus,
+      lastLearningPlanId: fb.planId || focus.lastLearningPlanId,
+      lastLearningResourceIds: fb.resourceIds?.length ? fb.resourceIds : focus.lastLearningResourceIds,
+      lastLearningFormats: fb.formats?.length ? fb.formats : focus.lastLearningFormats,
+      lastLearningGapIds: fb.gapIds?.length ? fb.gapIds : focus.lastLearningGapIds,
+      lastLearningGapLabels: fb.gapLabels?.length ? fb.gapLabels : focus.lastLearningGapLabels,
+      pendingLearningFeedback: fb.pending,
+      ratedLearningPlanIds: rated,
+    };
+  }
   const runtime = withFocus(legacyRuntime ?? ctx.legacy?.runtime, focus);
   return { reply, results, run, runtime };
 }

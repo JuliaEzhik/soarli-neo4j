@@ -24,6 +24,7 @@ export const SCHEMA_STATEMENTS: GraphStatement[] = [
   { name: "constraint.Insight.id", cypher: "CREATE CONSTRAINT insight_id IF NOT EXISTS FOR (n:Insight) REQUIRE n.id IS UNIQUE" },
   { name: "constraint.Course.id", cypher: "CREATE CONSTRAINT course_id IF NOT EXISTS FOR (n:Course) REQUIRE n.id IS UNIQUE" },
   { name: "constraint.Lesson.id", cypher: "CREATE CONSTRAINT lesson_id IF NOT EXISTS FOR (n:Lesson) REQUIRE n.id IS UNIQUE" },
+  { name: "constraint.LearningFeedback.id", cypher: "CREATE CONSTRAINT learning_feedback_id IF NOT EXISTS FOR (n:LearningFeedback) REQUIRE n.id IS UNIQUE" },
 
   // —— lookup indexes ——
   { name: "index.Company.name", cypher: "CREATE INDEX company_name IF NOT EXISTS FOR (n:Company) ON (n.name)" },

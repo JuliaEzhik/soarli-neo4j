@@ -1,5 +1,6 @@
-import type { AgentCollection, GapKind, WeaknessDoc } from "./model.ts";
+import type { AgentCollection, GapKind, WeaknessDoc, WeaknessEvidence } from "./model.ts";
 import type { AgentEngine, AgentId } from "./types.ts";
+import { mergeEvidenceList } from "./weaknessEvidence.ts";
 
 /** Shared data store. Specialists share context through Firestore docs; Relate is mirrored via graph/sync. */
 export interface AgentStore {
@@ -40,17 +41,21 @@ export interface WeaknessReport {
   agent: AgentId;
   engine: AgentEngine;
   ref: string;
+  /** Optional per-application evidence for learning-plan levels. */
+  evidence?: WeaknessEvidence;
 }
 
 /**
  * Upsert the shared weakness node (doc id = skillId) so every agent's report lands on the same node.
  * Re-reporting the same ref (an agent re-run on the same job/note/reply) doesn't count twice.
+ * Evidence is deduped by applicationId.
  */
 export function mergeWeakness(existing: WeaknessDoc | null, report: WeaknessReport, uid: string, now = Date.now()): WeaknessDoc {
   const seen = existing?.refs.includes(report.ref) ?? false;
   const reportedBy = { ...(existing?.reportedBy ?? {}) };
   if (!seen) reportedBy[report.agent] = (reportedBy[report.agent] ?? 0) + 1;
   const refs = [...new Set([report.ref, ...(existing?.refs ?? [])])].slice(0, 20);
+  const evidence = mergeEvidenceList(existing?.evidence, report.evidence);
   return {
     id: report.skillId,
     uid,
@@ -64,6 +69,7 @@ export function mergeWeakness(existing: WeaknessDoc | null, report: WeaknessRepo
     occurrences: (existing?.occurrences ?? 0) + (seen ? 0 : 1),
     lastSeenAt: now,
     refs,
+    ...(evidence?.length ? { evidence } : {}),
   };
 }
 

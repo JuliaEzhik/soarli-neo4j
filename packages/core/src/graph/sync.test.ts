@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { skillId } from "../agents/ids.ts";
 import { changeStatus, createApplication, emptyStep, type Application } from "../tracker.ts";
 import { openNodeGraph } from "./nodeDriver.ts";
-import { whatWentWrong } from "./queries.ts";
+import { whatToLearnNext, whatWentWrong } from "./queries.ts";
 import { applySchema, runOrThrow } from "./session.ts";
-import { isNoResponse, syncUserApplications } from "./sync.ts";
+import { buildLearningFeedbackDoc } from "../agents/learningFeedback.ts";
+import { isNoResponse, seedVerifiedCatalogueCourses, syncLearningFeedback, syncRevealedGap, syncUserApplications } from "./sync.ts";
 
 function app(partial: Partial<Application> & Pick<Application, "id" | "company_name" | "vacancy_title">): Application {
   return {
@@ -145,6 +147,107 @@ RETURN a.appliedAt AS appliedAt, a.jobPostedAt AS jobPostedAt, j.postedAt AS pos
       const ww = await runOrThrow(session, whatWentWrong({ userId: "user_mira" }));
       expect(ww.rows.length).toBeGreaterThanOrEqual(1);
       expect(ww.rows.every((r) => typeof r.text === "string")).toBe(true);
+    } finally {
+      session.close?.();
+    }
+  });
+
+  it("seeds catalogue courses for gap ids; whatToLearnNext returns rows once a possible_pattern+ exists", async () => {
+    const session = openNodeGraph({ uri: ":memory:" });
+    try {
+      await applySchema(session);
+      const now = new Date("2026-12-09T12:00:00");
+      const sql = skillId("SQL");
+      const mk = (id: string, company: string) => {
+        const a = app({
+          id,
+          company_name: company,
+          vacancy_title: "Data Analyst",
+          status: "applied",
+          applied_on: "2026-11-01",
+        });
+        return changeStatus(a, "rejected", { date: "2026-11-15", now });
+      };
+      const apps = [mk("app_a", "Acme"), mk("app_b", "Beta")];
+
+      // Observation-only: one rejection + courses seeded → whatToLearnNext empty (needs possible_pattern+).
+      const one = await syncUserApplications(session, {
+        userId: "user_real",
+        userName: "Real User",
+        applications: [apps[0]!],
+        gapIds: [sql],
+        now,
+      });
+      expect(one.wrote).toContain("merge.course");
+      await syncRevealedGap(session, "app_a", { id: sql, text: "SQL", kind: "skill" }, "test");
+      const obsOnly = await runOrThrow(session, whatToLearnNext({ userId: "user_real" }));
+      expect(obsOnly.rows).toHaveLength(0);
+
+      // Two same-stage rejections + revealed SQL → possible_pattern and courses linked.
+      const two = await syncUserApplications(session, {
+        userId: "user_real",
+        userName: "Real User",
+        applications: apps,
+        gapIds: [sql],
+        now,
+      });
+      expect(two.insights.some((i) => i.level === "possible_pattern" || i.level === "pattern")).toBe(true);
+      await syncRevealedGap(session, "app_a", { id: sql, text: "SQL", kind: "skill" }, "test");
+      await syncRevealedGap(session, "app_b", { id: sql, text: "SQL", kind: "skill" }, "test");
+      const { recomputeInsights } = await import("./insights.ts");
+      await recomputeInsights(session, "user_real");
+
+      const learn = await runOrThrow(session, whatToLearnNext({ userId: "user_real" }));
+      expect(learn.rows.length).toBeGreaterThan(0);
+      expect(learn.rows.every((r) => typeof r.title === "string" && String(r.title).length > 0)).toBe(true);
+      expect(learn.rows.every((r) => r.insightLevel === "possible_pattern" || r.insightLevel === "pattern")).toBe(true);
+      expect(learn.rows.some((r) => String(r.url ?? "").startsWith("https://"))).toBe(true);
+
+      const again = await seedVerifiedCatalogueCourses(session, [sql]);
+      expect(again).toBeGreaterThan(0);
+    } finally {
+      session.close?.();
+    }
+  });
+
+  it("mirrors learningFeedback as User-[:RATED]->Course and LearningFeedback-[:ABOUT_GAP]", async () => {
+    const session = openNodeGraph({ uri: ":memory:" });
+    try {
+      await applySchema(session);
+      const sql = skillId("SQL");
+      await seedVerifiedCatalogueCourses(session, [sql]);
+      const doc = buildLearningFeedbackDoc({
+        uid: "user_real",
+        planId: "plan_x",
+        gapIds: [sql],
+        gapLabels: ["SQL"],
+        resourceIds: ["sqlbolt"],
+        formats: ["course"],
+        rating: "not_helpful",
+        reason: "too_long",
+        source: "chip",
+        now: 42,
+      });
+      await syncLearningFeedback(session, "user_real", doc);
+
+      const rated = await runOrThrow(session, {
+        name: "test.rated",
+        cypher: `
+MATCH (u:User {id: 'user_real'})-[r:RATED]->(c:Course {id: 'course_sqlbolt'})
+RETURN r.rating AS rating, r.reason AS reason, r.at AS at, c.id AS courseId
+`,
+      });
+      expect(rated.rows[0]).toMatchObject({ rating: "not_helpful", reason: "too_long", at: 42, courseId: "course_sqlbolt" });
+
+      const about = await runOrThrow(session, {
+        name: "test.aboutGap",
+        cypher: `
+MATCH (f:LearningFeedback {id: $id})-[:ABOUT_GAP]->(g:Skill {id: $gid})
+RETURN f.rating AS rating, g.id AS gapId
+`,
+        params: { id: doc.id, gid: sql },
+      });
+      expect(about.rows[0]).toMatchObject({ rating: "not_helpful", gapId: sql });
     } finally {
       session.close?.();
     }

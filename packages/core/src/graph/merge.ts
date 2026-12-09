@@ -461,6 +461,83 @@ RETURN i.id AS insightId, a.id AS aboutId
   };
 }
 
+export function mergeLearningFeedback(p: {
+  id: string;
+  planId: string;
+  rating: string;
+  reason?: string | null;
+  preferredFormat?: string | null;
+  at: number;
+}): GraphStatement {
+  return {
+    name: "merge.learningFeedback",
+    cypher: `
+MERGE (f:LearningFeedback {id: $id})
+SET f.planId = $planId, f.rating = $rating, f.reason = $reason,
+    f.preferredFormat = $preferredFormat, f.at = $at
+RETURN f.id AS id
+`,
+    params: {
+      id: p.id,
+      planId: p.planId,
+      rating: p.rating,
+      reason: p.reason ?? null,
+      preferredFormat: p.preferredFormat ?? null,
+      at: p.at,
+    },
+  };
+}
+
+/** Ids + rating enums only — never tip text. */
+export function linkUserRatedCourse(
+  userId: string,
+  courseId: string,
+  rating: string,
+  reason: string | null,
+  at: number,
+): GraphStatement {
+  return {
+    name: "link.userRatedCourse",
+    cypher: `
+MATCH (u:User {id: $userId})
+MERGE (c:Course {id: $courseId})
+MERGE (u)-[r:RATED]->(c)
+SET r.rating = $rating, r.reason = $reason, r.at = $at
+RETURN u.id AS userId, c.id AS courseId
+`,
+    params: { userId, courseId, rating, reason, at },
+  };
+}
+
+export function linkUserGaveFeedback(userId: string, feedbackId: string): GraphStatement {
+  return {
+    name: "link.userGaveFeedback",
+    cypher: `
+MATCH (u:User {id: $userId}), (f:LearningFeedback {id: $feedbackId})
+MERGE (u)-[:GAVE]->(f)
+RETURN u.id AS userId, f.id AS feedbackId
+`,
+    params: { userId, feedbackId },
+  };
+}
+
+export function linkFeedbackAboutGap(
+  feedbackId: string,
+  gapId: string,
+  gapLabel: "Skill" | "Weakness",
+): GraphStatement {
+  return {
+    name: "link.feedbackAboutGap",
+    cypher: `
+MATCH (f:LearningFeedback {id: $feedbackId})
+MATCH (g:${gapLabel} {id: $gapId})
+MERGE (f)-[:ABOUT_GAP]->(g)
+RETURN f.id AS feedbackId, g.id AS gapId
+`,
+    params: { feedbackId, gapId },
+  };
+}
+
 /** Remove Insights that are only evidenced by this user's rejections (safe recompute). */
 export function deleteUserInsights(userId: string): GraphStatement {
   return {

@@ -3,7 +3,6 @@
  * Never invent reasons; surface level + evidence counts from the graph.
  */
 import {
-  MIRA_USER_ID,
   detectGraphRead as detectGraphReadFromNl,
   everythingForCompany,
   rejectionsByIndustry,
@@ -37,20 +36,12 @@ async function runRows(session: GraphSession, statement: GraphStatement): Promis
   return { rows: env.rows ?? [], name: statement.name };
 }
 
-/** Prefer live Firebase uid; fall back to Mira demo user when the local graph only has the seed. */
-export async function resolveGraphUserId(session: GraphSession, uid: string): Promise<string> {
-  const probe = await session.run({
-    name: "query.userExists",
-    cypher: `MATCH (u:User {id: $id}) RETURN u.id AS id LIMIT 1`,
-    params: { id: uid },
-  });
-  if ((probe.rows?.length ?? 0) > 0) return uid;
-  const mira = await session.run({
-    name: "query.miraExists",
-    cypher: `MATCH (u:User {id: $id}) RETURN u.id AS id LIMIT 1`,
-    params: { id: MIRA_USER_ID },
-  });
-  if ((mira.rows?.length ?? 0) > 0) return MIRA_USER_ID;
+/**
+ * Always use the signed-in Firebase uid.
+ * Never silently fall back to Mira demo data — a real user without a graph node
+ * gets empty graph reads / tracker-only answers, not someone else's insights.
+ */
+export async function resolveGraphUserId(_session: GraphSession, uid: string): Promise<string> {
   return uid;
 }
 
@@ -94,16 +85,25 @@ function aboutKind(row: Record<string, unknown>): string {
   return "theme";
 }
 
-/** Plain-language rejection summary for non-technical users (no jargon, no double “based on N”). */
-function formatWhatWentWrong(rows: Record<string, unknown>[]): string {
+function themeLine(name: string, kind: string, level: string, n: number, total: number): string {
+  const label = levelLabel(level);
+  const ofTotal = total > 0 ? ` · ${n} of ${total} rejections` : n > 0 ? ` · ${n} rejection${n === 1 ? "" : "s"}` : "";
+  return `**${name}** (${kind}) · ${label}${ofTotal}`;
+}
+
+/** Plain-language rejection summary: level + counts, no “many”/“couple”, no graph jargon. */
+export function formatWhatWentWrong(rows: Record<string, unknown>[]): string {
   if (!rows.length) {
-    return "I don’t have enough rejection history yet to spot a clear theme. After you track more rejected applications (or load the demo), I can say what keeps showing up — I won’t invent reasons.";
+    return "I don’t have enough rejection history yet to spot a clear theme. After you track more rejected applications, I can say what keeps showing up — I won’t invent reasons.";
   }
 
   type Item = { id: string; level: string; n: number; name: string; kind: string };
   const seen = new Set<string>();
   const items: Item[] = [];
+  const appIds = new Set<string>();
   for (const r of rows) {
+    const appId = String(r.applicationId ?? "");
+    if (appId) appIds.add(appId);
     const id = String(r.insightId ?? "");
     if (!id || seen.has(id)) continue;
     seen.add(id);
@@ -120,40 +120,55 @@ function formatWhatWentWrong(rows: Record<string, unknown>[]): string {
     return rank(a.level) - rank(b.level) || b.n - a.n;
   });
 
+  const total = Math.max(appIds.size, ...items.map((i) => i.n), 0);
   const strong = items.filter((i) => i.level === "pattern");
   const maybe = items.filter((i) => i.level === "possible_pattern");
-  const lines: string[] = [
-    "Looking at your rejections together, here’s what stands out.",
-    "The more often the same theme shows up, the more we can trust it — one rejection is just a hint.",
-    "",
-  ];
+  const observations = items.filter((i) => i.level === "observation" || (!["pattern", "possible_pattern"].includes(i.level)));
+  const lines: string[] = [];
 
   if (strong.length) {
-    lines.push("**Clearest themes** (show up often enough to act on):");
+    lines.push("Clearest themes:");
     for (const i of strong.slice(0, 5)) {
-      lines.push(`- **${i.name}** (${i.kind}) — this came up in many of your rejections.`);
+      lines.push(`- ${themeLine(i.name, i.kind, i.level, i.n, total)}`);
     }
-    lines.push("");
   }
   if (maybe.length) {
-    lines.push("**Early signals** (only a couple of times — keep an eye on them):");
+    lines.push("Early signals:");
     for (const i of maybe.slice(0, 4)) {
-      lines.push(`- **${i.name}** (${i.kind})`);
+      lines.push(`- ${themeLine(i.name, i.kind, i.level, i.n, total)}`);
     }
-    lines.push("");
   }
   if (!strong.length && !maybe.length) {
-    lines.push("Nothing repeats enough yet to call a clear pattern. Keep logging rejections and notes.");
-    lines.push("");
+    if (observations.length) {
+      lines.push("Observations so far:");
+      for (const i of observations.slice(0, 5)) {
+        lines.push(`- ${themeLine(i.name, i.kind, i.level, i.n || 1, total)}`);
+      }
+      lines.push("");
+      lines.push("Nothing repeats enough yet to call a clear pattern. Keep logging rejections and notes.");
+    } else {
+      lines.push("Nothing repeats enough yet to call a clear pattern. Keep logging rejections and notes.");
+    }
+  } else if (observations.length && items.length <= 6) {
+    for (const i of observations.slice(0, 3)) {
+      lines.push(`- ${themeLine(i.name, i.kind, i.level, i.n || 1, total)}`);
+    }
   }
 
-  lines.push("I’d practice the clearest themes first. Ask “what should I learn next?” if you want concrete resources.");
+  if (strong.length) {
+    lines.push("");
+    lines.push("I’d practice the clearest themes first. Ask “what should I learn next?” if you want concrete resources.");
+  } else if (maybe.length) {
+    lines.push("");
+    lines.push("Keep an eye on the early signals and add short interview notes when you can. Ask “what should I learn next?” if you want concrete resources.");
+  }
+
   return lines.join("\n").trim();
 }
 
 function formatWhereToFocus(rows: Record<string, unknown>[]): string {
   if (!rows.length) {
-    return "No stage-reach data in the local graph yet. Sync applications or load the demo, then ask again.";
+    return "No stage-reach data from your rejected applications yet. Add or update applications, then ask again.";
   }
   const totals = new Map<string, number>();
   for (const r of rows) {
@@ -183,7 +198,7 @@ function formatWhereToFocus(rows: Record<string, unknown>[]): string {
 
 function formatRejectionsByIndustry(rows: Record<string, unknown>[]): string {
   if (!rows.length) {
-    return "I don’t see industries linked to your rejections yet. Load the demo or sync your applications, then ask again.";
+    return "I don’t see industries linked to your rejections yet. Add applications with a company industry, then ask again.";
   }
   const lines = ["Here’s where your rejections show up by industry (more rejections in a group = clearer signal):", ""];
   for (const r of rows) {
@@ -196,8 +211,9 @@ function formatRejectionsByIndustry(rows: Record<string, unknown>[]): string {
 }
 
 function formatWhatToLearnNext(rows: Record<string, unknown>[]): string {
+  // Prefer Learning Coach's buildLearningPlan for chat; this path is unused for whatToLearnNext compose.
   if (!rows.length) {
-    return "No courses linked to Possible patterns / Patterns in the local graph yet. Load the Mira demo or sync rejections, then ask again.";
+    return "Nothing to base this on yet — add applications or interview notes, or run Top matches.";
   }
   const byInsight = new Map<string, { level: string; insight: string; courses: Array<{ title: string; provider: string; url: string }> }>();
   for (const r of rows) {
@@ -209,7 +225,7 @@ function formatWhatToLearnNext(rows: Record<string, unknown>[]): string {
     }
     byInsight.set(key, entry);
   }
-  const lines = ["Courses tied to your strongest graph insights (prefer skills that build on what you already have):", ""];
+  const lines = ["Courses tied to themes that repeat in your rejected applications (prefer skills that build on what you already have):", ""];
   for (const [, g] of [...byInsight.entries()].slice(0, 6)) {
     lines.push(`### ${levelLabel(g.level)} — ${g.insight}`);
     for (const c of g.courses.slice(0, 3)) {
@@ -250,7 +266,7 @@ export async function readGraphForChat(ctx: AgentContext, text: string, kind: Gr
   else {
     formatted = rows.length
       ? `Company graph snapshot:\n\`\`\`json\n${JSON.stringify(rows, null, 2).slice(0, 2500)}\n\`\`\``
-      : "Nothing connected to that company in the local graph.";
+      : "Nothing connected to that company in your applications yet.";
   }
   return { kind, queryName, text: formatted, rows };
 }

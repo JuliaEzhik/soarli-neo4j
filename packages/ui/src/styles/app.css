@@ -3150,6 +3150,7 @@ body.jw-assistant-focus-open {
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.65rem;
+  max-width: 100%;
 }
 
 .jw-assistant-choice {
@@ -3157,6 +3158,10 @@ body.jw-assistant-focus-open {
   box-shadow: 2px 2px 0 var(--ink);
   background: var(--paper);
   font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: left;
 }
 
 .jw-assistant-choice:hover:not(:disabled) {
@@ -4109,6 +4114,19 @@ body.jw-assistant-focus-open {
   font-size: 0.72rem;
   letter-spacing: 0.02em;
   color: color-mix(in srgb, var(--ink) 60%, transparent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.jw-md-hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  margin: 0.75rem 0;
+}
+.jw-md-cont {
+  margin-top: 0.2rem;
+  font-size: 0.92em;
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
 }
 .jw-trace {
   margin-top: 1rem;
@@ -4500,6 +4518,22 @@ body.jw-assistant-focus-open {
 .jw-learn-why {
   margin: 0.15rem 0 0;
   font-size: 0.88rem;
+}
+.jw-learn-feedback {
+  margin-top: 1rem;
+  max-width: 100%;
+}
+.jw-learn-feedback p {
+  margin: 0 0 0.5rem;
+}
+.jw-learn-feedback .jw-match-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.jw-learn-feedback .jw-match-actions .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .jw-auth-demo-hint {

@@ -92,7 +92,20 @@ async function storeTips(ctx: AgentContext, m: TopMatch, engine: AgentEngine, ha
     };
     await store.put("cvWeaknesses", doc);
     stored.push({ collection: "cvWeaknesses", id });
-    reports.push({ skillId: sid, label: t.skill, kind: "skill" as const, agent: "jobScout" as const, engine, ref: id });
+    reports.push({
+      skillId: sid,
+      label: t.skill,
+      kind: "skill" as const,
+      agent: "jobScout" as const,
+      engine,
+      ref: id,
+      evidence: {
+        applicationId: m.jobId,
+        company: strip(m.company) || m.company,
+        origin: "cv_analysis" as const,
+        at: now,
+      },
+    });
   }
   await reportWeaknesses(store, uid, reports, now);
   return stored;

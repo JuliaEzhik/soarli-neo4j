@@ -83,6 +83,16 @@ async function persistAnalysis(
   const base = { uid: ctx.uid, createdAt: now, source: "interviewCoach" as const, engine: opts.engine, noteId, applicationId: opts.app?.id ?? null, companyId };
   const stored: StoredRef[] = [];
   const reports: WeaknessReport[] = [...(opts.extraReports ?? [])];
+  const hasNotes = opts.text.trim().length >= 40;
+  const noteEvidence =
+    opts.app?.id && opts.companyName
+      ? {
+          applicationId: opts.app.id,
+          company: opts.companyName,
+          origin: hasNotes ? ("your_notes" as const) : ("stage_template" as const),
+          at: now,
+        }
+      : undefined;
 
   const insightDocs: InterviewInsightDoc[] = [];
   for (const i of opts.insights) {
@@ -91,7 +101,17 @@ async function persistAnalysis(
     await ctx.store.put("interviewInsights", doc);
     insightDocs.push(doc);
     stored.push({ collection: "interviewInsights", id: doc.id });
-    if (skillId && i.kind !== "went_well" && i.gap) reports.push({ skillId, label: i.gap.label, kind: i.gap.kind, agent: "interviewCoach", engine: opts.engine, ref: doc.id });
+    if (skillId && i.kind !== "went_well" && i.gap) {
+      reports.push({
+        skillId,
+        label: i.gap.label,
+        kind: i.gap.kind,
+        agent: "interviewCoach",
+        engine: opts.engine,
+        ref: doc.id,
+        ...(noteEvidence ? { evidence: noteEvidence } : {}),
+      });
+    }
   }
 
   const rejectionDocs: RejectionReasonDoc[] = [];
@@ -101,7 +121,17 @@ async function persistAnalysis(
     await ctx.store.put("rejectionReasons", doc);
     rejectionDocs.push(doc);
     stored.push({ collection: "rejectionReasons", id: doc.id });
-    if (skillId && r.gap) reports.push({ skillId, label: r.gap.label, kind: r.gap.kind, agent: "interviewCoach", engine: "rules", ref: doc.id });
+    if (skillId && r.gap) {
+      reports.push({
+        skillId,
+        label: r.gap.label,
+        kind: r.gap.kind,
+        agent: "interviewCoach",
+        engine: "rules",
+        ref: doc.id,
+        ...(noteEvidence ? { evidence: noteEvidence } : {}),
+      });
+    }
   }
   await reportWeaknesses(ctx.store, ctx.uid, reports, now);
   return { insightDocs, rejectionDocs, stored, reports, noteId };
@@ -241,7 +271,23 @@ async function fromApplication(req: AgentRequest, ctx: AgentContext): Promise<Re
   const extraReports: WeaknessReport[] = [];
   for (const g of advice.focusGaps) {
     const sid = await putSkill(ctx.store, ctx.uid, g.label, g.kind, "interviewCoach", "rules", now);
-    if (sid) extraReports.push({ skillId: sid, label: g.label, kind: g.kind, agent: "interviewCoach", engine: "rules", ref: stableId("stage", app.id, stage, g.label) });
+    if (sid) {
+      extraReports.push({
+        skillId: sid,
+        label: g.label,
+        kind: g.kind,
+        agent: "interviewCoach",
+        engine: "rules",
+        ref: stableId("stage", app.id, stage, g.label),
+        evidence: {
+          applicationId: app.id,
+          company: app.company_name,
+          stage: REJECTION_STAGE_LABEL[stage] ?? stage,
+          origin: "stage_template",
+          at: now,
+        },
+      });
+    }
   }
 
   const { insightDocs, rejectionDocs, stored, reports, noteId } = await persistAnalysis(ctx, {

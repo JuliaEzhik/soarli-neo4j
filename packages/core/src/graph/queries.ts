@@ -78,13 +78,16 @@ export function whatToLearnNext(p: { userId: string }): GraphStatement {
     cypher: `
 MATCH (u:User {id: $userId})-[:APPLIED_TO]->(:Application)-[:ENDED_WITH]->(:Rejection)<-[:SUPPORTED_BY]-(i:Insight)
 WHERE i.level IN ['possible_pattern', 'pattern']
-OPTIONAL MATCH (i)-[:ABOUT]->(gap)
-OPTIONAL MATCH (c:Course)-[:TEACHES]->(gap)
+OPTIONAL MATCH (i)-[:ABOUT]->(about)
+OPTIONAL MATCH (cDirect:Course)-[:TEACHES]->(about)
+OPTIONAL MATCH (u)-[:APPLIED_TO]->(:Application)-[:REVEALED_GAP]->(revealed)
+OPTIONAL MATCH (cGap:Course)-[:TEACHES]->(revealed)
+WITH u, i, coalesce(cDirect, cGap) AS c, coalesce(about, revealed) AS gap
+WHERE c IS NOT NULL
 OPTIONAL MATCH (u)-[:HAS_SKILL]->(have:Skill)
 OPTIONAL MATCH (need:Skill)<-[:TEACHES]-(c)
 OPTIONAL MATCH (need)-[:BUILDS_ON]->(have)
 WITH i, c, gap, count(DISTINCT have) AS buildsOnHave
-WHERE c IS NOT NULL
 RETURN i.level AS insightLevel,
        i.text AS insight,
        i.confidence AS confidence,

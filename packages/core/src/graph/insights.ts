@@ -3,6 +3,7 @@
  * Never invent reasons; levels come only from evidence counts (+ optional note agreement).
  */
 import { stableId } from "../agents/ids.ts";
+import { dayInPeriod, finiteNumber, type ReviewPeriod, utcDay } from "../period.ts";
 import { slug } from "../text.ts";
 import { insightConfidence, insightLevelForEvidence } from "./evidence.ts";
 import {
@@ -27,6 +28,12 @@ export interface RejectionEvidenceRow {
   topicIds: string[];
   gapIds: string[];
   noteCount: number;
+  /** UTC day the application was sent (appliedAt / applied_on). Null = undated. */
+  appliedDay?: number | null;
+  /** Epoch ms when known. */
+  appliedAt?: number | null;
+  /** Rejection date ISO day if known. */
+  rejectionDate?: string | null;
 }
 
 export interface ComputedInsight {
@@ -52,9 +59,13 @@ OPTIONAL MATCH (a)-[:FOR]->(j:Job)
 OPTIONAL MATCH (j)-[:OF_ROLE]->(rf:RoleFamily)
 OPTIONAL MATCH (j)-[:POSTED_BY]->(:Company)-[:IN_INDUSTRY]->(ind:Industry)
 OPTIONAL MATCH (a)-[:HAS_STEP]->(:InterviewStep)-[:HAS_NOTE]->(n:Note)-[:MENTIONS]->(t:Topic)
-OPTIONAL MATCH (r)-[:POINTS_TO]->(gap:Skill|Weakness|Topic)
+OPTIONAL MATCH (r)-[:POINTS_TO]->(pointed:Skill|Weakness|Topic)
+OPTIONAL MATCH (a)-[:REVEALED_GAP]->(revealed:Skill|Weakness)
 RETURN r.id AS rejectionId,
        a.id AS applicationId,
+       a.date AS applicationDate,
+       a.appliedAt AS appliedAt,
+       r.date AS rejectionDate,
        st.id AS stageId,
        st.name AS stage,
        rf.id AS roleFamilyId,
@@ -62,7 +73,8 @@ RETURN r.id AS rejectionId,
        ind.id AS industryId,
        ind.name AS industry,
        collect(DISTINCT t.id) AS topicIds,
-       collect(DISTINCT gap.id) AS gapIds,
+       collect(DISTINCT pointed.id) AS pointedIds,
+       collect(DISTINCT revealed.id) AS revealedIds,
        count(DISTINCT n) AS noteCount
 `,
 };
@@ -76,20 +88,59 @@ function asStringList(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === "string" && x.length > 0);
 }
 
+function appliedDayFromRow(row: Record<string, unknown>): number | null {
+  if (finiteNumber(row.appliedAt)) return utcDay(row.appliedAt);
+  const date = asString(row.applicationDate);
+  if (date) {
+    const ms = Date.parse(date.length <= 10 ? `${date}T12:00:00Z` : date);
+    if (finiteNumber(ms)) return utcDay(ms);
+  }
+  return null;
+}
+
 export function parseEvidenceRows(rows: Array<Record<string, unknown>>): RejectionEvidenceRow[] {
-  return rows.map((row) => ({
-    rejectionId: String(row.rejectionId),
-    applicationId: String(row.applicationId),
-    stageId: asString(row.stageId),
-    stage: asString(row.stage) as GraphStageName | null,
-    roleFamilyId: asString(row.roleFamilyId),
-    roleFamily: asString(row.roleFamily),
-    industryId: asString(row.industryId),
-    industry: asString(row.industry),
-    topicIds: asStringList(row.topicIds),
-    gapIds: asStringList(row.gapIds),
-    noteCount: typeof row.noteCount === "number" ? row.noteCount : Number(row.noteCount) || 0,
-  }));
+  return rows.map((row) => {
+    const gapIds = [...new Set([...asStringList(row.gapIds), ...asStringList(row.pointedIds), ...asStringList(row.revealedIds)])];
+    const appliedAt = finiteNumber(row.appliedAt) ? row.appliedAt : null;
+    return {
+      rejectionId: String(row.rejectionId),
+      applicationId: String(row.applicationId),
+      stageId: asString(row.stageId),
+      stage: asString(row.stage) as GraphStageName | null,
+      roleFamilyId: asString(row.roleFamilyId),
+      roleFamily: asString(row.roleFamily),
+      industryId: asString(row.industryId),
+      industry: asString(row.industry),
+      topicIds: asStringList(row.topicIds),
+      gapIds,
+      noteCount: typeof row.noteCount === "number" ? row.noteCount : Number(row.noteCount) || 0,
+      appliedDay: appliedDayFromRow(row),
+      appliedAt,
+      rejectionDate: asString(row.rejectionDate),
+    };
+  });
+}
+
+/** Undated rows count only in "all history". */
+export function filterEvidenceByPeriod(
+  rows: RejectionEvidenceRow[],
+  period: ReviewPeriod,
+  now = Date.now(),
+): RejectionEvidenceRow[] {
+  return rows.filter((r) => dayInPeriod(r.appliedDay ?? null, period, now));
+}
+
+/**
+ * Insights for one period only — levels recomputed from the period's rejections,
+ * never from stored all-history Insight nodes.
+ */
+export function computeInsightsForPeriod(
+  userId: string,
+  rows: RejectionEvidenceRow[],
+  period: ReviewPeriod,
+  now = Date.now(),
+): ComputedInsight[] {
+  return computeInsightsFromEvidence(userId, filterEvidenceByPeriod(rows, period, now));
 }
 
 export async function listRejectionEvidence(session: GraphSession, userId: string): Promise<RejectionEvidenceRow[]> {

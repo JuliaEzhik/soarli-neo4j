@@ -20,123 +20,123 @@ function app(extra: Partial<Application> = {}): Application {
 }
 const report = (apps: Application[]) => rejectionReport(apps, "all history", now);
 
-describe("rejectionReport", () => {
-  it("sets aside low scores; distinguishes real zero, legacy placeholders and invalid scores", () => {
-    const apps = [card(39), card(0, { hasFit: true }), card(40), card(79), card(80), card(100),
-      card(0), card(90, { hasFit: false }), card(101), card(NaN)].map(c => app({ card: c }));
+describe("rejectionReport (period-scoped)", () => {
+  it("headers the period and counts applications sent, without Graph insights or 90% filler", () => {
+    const apps = [
+      app({ id: "r1", company_name: "Acme", vacancy_title: "Data Analyst", job_description: "FinTech" }),
+      app({ id: "r2", company_name: "Beta", vacancy_title: "Data Analyst", job_description: "FinTech" }),
+      app({ id: "r3", company_name: "Gamma", vacancy_title: "Data Analyst", job_description: "FinTech" }),
+      app({ id: "o1", status: "applied", company_name: "OpenCo" }),
+    ];
     const text = report(apps);
-    expect(text).toContain("## Snapshot");
-    expect(text).toContain("## What stood out");
-    expect(text).toContain("## Timing");
-    expect(text).toContain("## What to do next");
-    expect(text).toContain("**10 rejections**");
-    expect(text).toContain("set aside **2** below 40% fit: the average was **20%**, compared with **75%**");
-    expect(text).toContain("**2** scored 80% or higher");
-    expect(text).toContain("4 rejections have no saved fit score");
-    expect(text).toContain("2 with no interview recorded");
-    expect(text).toContain("**90%** as a Soarli target when choosing roles, not an employer cutoff");
-    expect(text).not.toMatch(/n=\d|UTC|paths without a rejection/i);
+    expect(text).toContain("**All history**");
+    expect(text).toMatch(/3 rejections/);
+    expect(text).toMatch(/still open|1 still open/);
+    expect(text).toContain("FinTech");
+    expect(text).toMatch(/Pattern · 3 of 3 rejections/);
+    expect(text).not.toMatch(/Graph insights|90%|many of your rejections|Mira|local graph/i);
   });
 
-  it("counts distinct high-fit gap records and common strengths on non-rejected progress paths", () => {
-    const rejected = [
-      app({ card: card(80, { missingSkills: ["dbt", "DBT", "Excel"] }) }),
-      app({ card: card(91, { missing: "dbt (required); Airflow (nice to have)" }) }),
-      ...[20, 70].map(n => app({ card: card(n, { missingSkills: ["Excel"] }) })),
+  it("last week with 1 rejection excludes all-history themes from the week body", () => {
+    const apps = [
+      app({ id: "r1", company_name: "Solo", vacancy_title: "Analyst", applied_on: "2026-12-05", job_description: "FinTech" }),
+      app({ id: "o1", status: "applied", applied_on: "2026-12-06" }),
+      app({ id: "old1", applied_on: "2026-10-01", job_description: "Logistics" }),
+      app({ id: "old2", applied_on: "2026-10-02", job_description: "Logistics" }),
+      app({ id: "old3", applied_on: "2026-10-03", job_description: "Logistics" }),
     ];
-    const progress = [
-      app({ status: "interviewing", card: card(90, { matchedSkills: ["SQL", "sql"] }), job_description: "Mobility" }),
-      app({ status: "offer", card: card(80, { summary: "Posted recently. Senior track fits: SQL, Python. English role." }), job_description: "Mobility" }),
+    const week = rejectionReport(apps, "last week", now);
+    expect(week).toContain("**Last week** · applications sent Dec 3–Dec 9");
+    expect(week).toContain("Only 1 rejection this week");
+    expect(week).toContain("**Solo** — Analyst");
+    expect(week).toContain("Observation · 1 rejection");
+    const beforeContext = week.split("For context")[0];
+    expect(beforeContext).not.toContain("Logistics");
+    expect(week).toMatch(/For context, across all your applications \(4 rejections\):/);
+    expect(week).toMatch(/Pattern · \d of 4 rejections\. This is not a result for the period above/);
+    expect(week).not.toMatch(/Graph insights|many of your rejections/i);
+  });
+
+  it("last 30 days with 3 shared-industry rejections → Pattern · 3 of N", () => {
+    const apps = [1, 2, 3].map(i =>
+      app({
+        id: `r${i}`,
+        company_name: `Co${i}`,
+        vacancy_title: "Engineer",
+        applied_on: `2026-11-${10 + i}`,
+        job_description: "FinTech banking",
+      }),
+    );
+    const month = rejectionReport(apps, "last 30 days", now);
+    expect(month).toContain("**Last 30 days**");
+    expect(month).toMatch(/FinTech.*Pattern · 3 of 3 rejections/);
+    expect(month).not.toContain("90%");
+  });
+
+  it("same theme Pattern in all history but Observation in the week when it appears once", () => {
+    const apps = [
+      app({ id: "w1", applied_on: "2026-12-04", job_description: "FinTech", company_name: "WeekCo" }),
+      app({ id: "a1", applied_on: "2026-09-01", job_description: "FinTech" }),
+      app({ id: "a2", applied_on: "2026-09-02", job_description: "FinTech" }),
+      app({ id: "a3", applied_on: "2026-09-03", job_description: "FinTech" }),
     ];
-    const text = report([...rejected, ...progress]);
-    expect(text).toContain("high-fit rejected applications had recurring CV gaps: **dbt** in 2 postings");
-    expect(text).not.toMatch(/Excel|Airflow|Python/);
-    expect(text).toContain("Your CV showed **SQL** repeatedly");
-    expect(text).toContain("Look for more roles in **Mobility**");
+    const all = rejectionReport(apps, "all history", now);
+    expect(all).toMatch(/FinTech.*Pattern · 4 of 4/);
+    const week = rejectionReport(apps, "last week", now);
+    expect(week).toContain("Only 1 rejection this week");
+    expect(week).toContain("Observation · 1 rejection");
+    const beforeContext = week.split("For context")[0];
+    expect(beforeContext).not.toMatch(/Pattern · 4/);
   });
 
-  it("uses explicit legacy gap/strength templates; structured empty arrays supersede legacy prose", () => {
-    const old = card(0, { summary: "Senior track fits: SQL.", missing: "dbt, Excel not shown on CV" });
-    const text = report([app({ card: old }), app({ card: old }), app({ card: { ...old, matchedSkills: [], missingSkills: [] } })]);
-    expect(text).toContain("3 rejections have no saved fit score");
-    expect(text).toContain("recurring CV gaps: **dbt** in 2 postings and **Excel** in 2 postings");
-    expect(text).toContain("Keep your **SQL** example visible: it matched 2 postings");
+  it("0 rejections in the period → plain message with open count", () => {
+    const apps = [
+      app({ id: "o1", status: "applied", applied_on: "2026-12-05" }),
+      app({ id: "o2", status: "interviewing", applied_on: "2026-12-06" }),
+      app({ id: "old", applied_on: "2026-09-01", job_description: "Software" }),
+    ];
+    const week = rejectionReport(apps, "last week", now);
+    expect(week).toMatch(/No rejections among the applications you sent last week/);
+    expect(week).toMatch(/2 applications are still open/);
+    expect(week).not.toContain("Software");
   });
 
-  it("uses application-day cohorts for both groups, including the first UTC day but not earlier or undated applications", () => {
-    const r = (date: string | null, extra: Partial<Application> = {}) => app({
-      applied_on: date, status_history: [], updated_at: new Date(now).toISOString(), ...extra,
-    });
-    const set = [r("2026-12-03"), r("2026-12-02"), r("2026-11-10"), r("2026-11-09"), r(null), r("2026-12-10"),
-      r(null, { appliedAt: now }), r(null, { status_history: [{ id: "", from_status: null, to_status: "applied", changed_at: "2026-12-03T00:05:00Z", note: "" }] }),
-      r("2026-12-01", { status: "offer", job_description: "FinTech" })];
-    const weekly = rejectionReport(set, "last week", now);
-    expect(weekly).toContain("**3 rejections** among applications sent Dec 3–Dec 9");
-    expect(weekly).not.toContain("FinTech");
-    const monthly = rejectionReport(set, "last 30 days", now);
-    expect(monthly).toContain("**5 rejections** among applications sent Nov 10–Dec 9");
-    expect(monthly).toContain("Look for more roles in **FinTech**");
-    expect(report(set)).toContain("**7 rejections**");
+  it("undated applications count only in All history and mentions how many were left out", () => {
+    const apps = [
+      app({ id: "dated", applied_on: "2026-12-05", job_description: "FinTech" }),
+      app({ id: "undated", applied_on: null, status_history: [], updated_at: new Date(now).toISOString(), job_description: "FinTech" }),
+      app({ id: "undated2", applied_on: null, status_history: [], updated_at: new Date(now).toISOString(), job_description: "FinTech" }),
+    ];
+    const week = rejectionReport(apps, "last week", now);
+    expect(week).toContain("Only 1 rejection this week");
+    expect(week).toMatch(/2 undated applications were left out/);
+    const all = report(apps);
+    expect(all).toMatch(/3 rejections/);
   });
 
-  it("compares median calendar-day lag only for valid date pairs, never deriving dates from relative labels or edits", () => {
-    const text = report([
-      app({ card: card(85, { publishedAt: now - 9 * day }), appliedAt: now }),
-      app({ card: card(85, { publishedAt: now - 8 * day }) }), // applied Dec 8: lag 7
-      app({ card: card(85, { publishedAt: now + 1 }), appliedAt: now }),
-      app({ card: card(85) }),
-      app({ status: "offer", card: card(90, { publishedAt: now - day }), appliedAt: now }),
-    ]);
-    expect(text).toContain("For 2 high-fit rejections with saved dates, the median was 8 days after posting; for 1 high-fit application that reached an interview or offer, it was 1 day");
-    expect(report([app({ card: card(99) })])).toContain("aren’t enough saved dates");
-    // Card.postedAt (frozen from the job when applying in Soarli) is enough when publishedAt is missing.
-    expect(report([
-      app({ card: card(85, { postedAt: now - 4 * day }), appliedAt: now }),
-      app({ status: "offer", card: card(90, { postedAt: now - day }), appliedAt: now }),
-    ])).toContain("you applied 96 hours after posting; for 1 high-fit application that reached an interview or offer, it was 24 hours");
+  it("includes timing when dates exist; omits empty timing filler when they do not", () => {
+    const withDates = rejectionReport([
+      app({ card: card(85, { publishedAt: now - 2 * day }), appliedAt: now, applied_on: "2026-12-09" }),
+      app({ id: "b", card: card(85, { publishedAt: now - 4 * day }), appliedAt: now, applied_on: "2026-12-09", company_name: "Other" }),
+      app({ id: "c", status: "offer", card: card(90, { publishedAt: now - day }), appliedAt: now, applied_on: "2026-12-09" }),
+    ], "last week", now);
+    expect(withDates).toMatch(/after posting/);
+
+    const noDates = rejectionReport([
+      app({ id: "r1", applied_on: "2026-12-05" }),
+      app({ id: "r2", applied_on: "2026-12-06", company_name: "Two" }),
+    ], "last week", now);
+    expect(noDates).not.toMatch(/aren’t enough saved dates|Timing/i);
   });
 
-  it("compares exact hours when possible and retains evidence for medium-score records", () => {
-    const hour = 3_600_000;
-    const timed = (n: number, h: number) => app({ card: card(n, { publishedAt: now - h * hour, missingSkills: ["Looker"] }), appliedAt: now });
-    const text = report([timed(60, 144), timed(70, 90), timed(90, 10), { ...timed(84, 5), status: "offer" },
-      { ...timed(65, 80), status: "interviewing" }]);
-    expect(text).toContain("For the 80%+ matches: 1 with no interview recorded");
-    expect(text).toContain("recurring CV gaps: **Looker** in 3 postings");
-    expect(text).toContain("you applied 10 hours after posting; for 1 high-fit application that reached an interview or offer, it was 5 hours");
-    expect(text).not.toMatch(/90 hours|80 hours/);
-    expect(report([timed(90, 10)])).toContain("10 hours after posting. There’s no comparable interview or offer timing");
-    expect(report([app(), timed(60, 144), app({ card: card(90) })])).toContain("For 1 rejection with saved dates, you applied 144 hours");
-  });
-
-  it("uses sparse stage and industry evidence without inventing missing skills, strengths or reasons", () => {
+  it("notes interview feedback without inventing reasons", () => {
     const technical = { ...emptyStep(1), short_name: "Technical round", status: "failed" as const, interview_notes: "I ran out of time." };
-    const a = app({ interview_steps: [technical], job_description: "Logistics", required_skills: ["Kafka"] });
-    const planned = app({ interview_steps: [{ ...emptyStep(1), short_name: "Planned panel" }] });
-    const apps = [a, { ...a, id: "b" }, planned];
-    const before = structuredClone(apps);
-    const text = report(apps);
-    expect(text).toContain("2 with “Technical round” as the last recorded step and 1 with no interview recorded");
-    expect(text).toContain("notes on 2 unsuccessful rounds say: “I ran out of time.”");
-    expect(text).toContain("**Logistics** appeared in 2 rejected postings");
-    expect(text).not.toMatch(/ATS|Kafka|Planned panel|repeatedly|Recurring CV gaps/i);
-    expect(apps).toEqual(before);
-  });
-
-  it("handles all-low and no-rejection histories without drawing diagnostic conclusions", () => {
-    const low = app({ card: card(30, { missingSkills: ["Excel"] }), job_description: "Software" });
-    expect(report([low, low])).not.toMatch(/Excel|Software|recorded stage/);
-    expect(report([app({ status: "applied" })])).toContain("no rejections to review");
-  });
-
-  it("keeps one successful example and one-sided timing even when every rejection is low fit", () => {
-    const text = report([app({ card: card(15), job_description: "FinTech" }), app({
-      status: "offer", company_name: "Volt", job_description: "Energy", appliedAt: now,
-      card: card(82, { publishedAt: now - 7 * 3_600_000, matchedSkills: ["Python"] }),
-    })]);
-    expect(text).toContain("you applied 7 hours after posting");
-    expect(text).toContain("One example: your application to **Volt** reached an interview or offer with **Python** marked as a match");
-    expect(text).toContain("Look for more roles in **Energy**");
-    expect(text).not.toMatch(/FinTech|repeatedly|80%\+ matches/);
+    const text = rejectionReport([
+      app({ id: "a", interview_steps: [technical], job_description: "Logistics" }),
+      app({ id: "b", interview_steps: [technical], job_description: "Logistics", company_name: "B" }),
+    ], "all history", now);
+    expect(text).toContain("Logistics");
+    expect(text).toMatch(/I ran out of time/);
+    expect(text).not.toMatch(/ATS|Kafka|Graph insights/i);
   });
 });

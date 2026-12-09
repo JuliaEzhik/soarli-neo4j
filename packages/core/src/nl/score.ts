@@ -255,7 +255,7 @@ export function routeByScoredRules(text: string, hints: RouteHints = {}): RouteD
     });
   }
   if (rej.kind === "review" || asksRejectionInsight(t, hints)) {
-    return decide("manager", "general", Math.max(rej.confidence || 0.92, 0.92), "rejection insights from local graph", {
+    return decide("manager", "general", Math.max(rej.confidence || 0.92, 0.92), "rejection insights from your applications", {
       ...withCompany,
       graphKind: "whatWentWrong",
       ...( /\blearn from my rejection/i.test(t) ? { suggestLearnNext: true } : {}),
