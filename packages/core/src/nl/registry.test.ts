@@ -37,6 +37,7 @@ describe("INTENT_REGISTRY (Phase 1)", () => {
       "interviewCoach.from_application",
       "writer.cover_letter",
       "learningCoach.recommend",
+      "learningCoach.search_online",
       "optimizer.evaluate",
     ]) {
       expect(intentById(id), id).toBeDefined();

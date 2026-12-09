@@ -16,6 +16,15 @@ export const REJECTION_STAGE_LABEL: Record<RejectionStage, string> = {
   unknown: "Rejected — stage unclear",
 };
 
+/** Short stage name for parentheses / learning intros (never nested "right after apply (CV / screening)"). */
+export const REJECTION_STAGE_SHORT: Record<RejectionStage, string> = {
+  cv_screen: "CV screening",
+  hr_screen: "HR / first screen",
+  technical: "technical round",
+  behavioural: "behavioural round",
+  unknown: "unclear stage",
+};
+
 const HR_RE = /\b(hr|recruiter|recruiting|talent|people\s*ops|phone\s*screen|screening\s*call|first\s*call|kennlerngespräch|vorstellungsgespräch\s*hr)\b/i;
 const TECH_RE =
   /\b(tech(nical)?|coding|code\s*pair|pair\s*programm|live\s*coding|system\s*design|architecture|case\s*study|take[\s-]?home|assignment|sql|python|data\s*challenge|whiteboard|fachlich|technisches?\s*gespräch)\b/i;

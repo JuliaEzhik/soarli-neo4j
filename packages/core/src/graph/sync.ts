@@ -5,6 +5,7 @@
 import { companyId, skillId, stableId } from "../agents/ids.ts";
 import { resourceSkillIds, verifiedCatalog } from "../agents/learningCoach.ts";
 import { classifyRejectionStage } from "../agents/rejectionStage.ts";
+import { userFacingAppNotes } from "../applicationNotes.ts";
 import type { Application, InterviewStep } from "../tracker.ts";
 import { recomputeInsights, type ComputedInsight } from "./insights.ts";
 import type { LearningFeedbackDoc } from "../agents/model.ts";
@@ -252,9 +253,12 @@ export function statementsForApplication(userId: string, app: Application, now: 
     }
   }
 
-  if (app.notes?.trim()) {
-    const nid = `${app.id}_app_notes`;
-    stmts.push(mergeNote({ id: nid, text: app.notes.trim(), name: `${app.company_name} · application notes` }));
+  {
+    const facing = userFacingAppNotes(app);
+    if (facing) {
+      const nid = `${app.id}_app_notes`;
+      stmts.push(mergeNote({ id: nid, text: facing, name: `${app.company_name} · application notes` }));
+    }
   }
 
   // Rejection node only for real rejections — never for no_response

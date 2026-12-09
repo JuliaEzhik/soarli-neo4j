@@ -15,7 +15,7 @@ export function findCompanyMention(text: string, companies: string[] = []): stri
 
 const PASTED_LETTER = /^(dear|hi|hello|hallo|sehr geehrte|liebe[rs]?)\b[^\n]{0,80}[,\n]/i;
 const REPORTS_REJECTION =
-  /\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b|\brejection\s+from\b|\b(said no|turned me down|hat mir abgesagt)\b/i;
+  /\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b|\brejection\s+from\b|\b(said no|turned me down|hat mir abgesagt|went with someone else|passed on me)\b/i;
 
 /** Long pasted recruiter mail (rather than a request about one). */
 export function looksLikePastedLetter(text: string): boolean {

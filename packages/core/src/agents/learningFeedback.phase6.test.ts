@@ -9,20 +9,23 @@ import {
   parseLearningFeedbackText,
 } from "./learningFeedback.ts";
 import { buildLearningPlan, exhaustedTipsMessage } from "./learningPlan.ts";
-import type { LearningFeedbackDoc, WeaknessDoc } from "./model.ts";
+import type { LearningFeedbackDoc, WeaknessDoc, WeaknessEvidenceOrigin } from "./model.ts";
 import { deriveTipPreferences } from "./optimizer.ts";
 import { emptyFocus } from "../nl/context.ts";
 import { resolveFollowUp } from "../nl/resolveFollowUp.ts";
 
 function w(label: string, kind: WeaknessDoc["kind"], apps = 1): WeaknessDoc {
   const id = skillId(label, kind);
-  const evidence = Array.from({ length: apps }, (_, i) => ({
-    applicationId: `a${i + 1}`,
-    company: `Co${i + 1}`,
-    stage: kind === "communication" ? "CV screening" : undefined,
-    origin: (kind === "communication" ? "stage_template" : "your_notes") as const,
-    at: i + 1,
-  }));
+  const evidence = Array.from({ length: apps }, (_, i) => {
+    const origin: WeaknessEvidenceOrigin = kind === "communication" ? "stage_template" : "your_notes";
+    return {
+      applicationId: `a${i + 1}`,
+      company: `Co${i + 1}`,
+      stage: kind === "communication" ? "CV screening" : undefined,
+      origin,
+      at: i + 1,
+    };
+  });
   return {
     id,
     uid: "u1",

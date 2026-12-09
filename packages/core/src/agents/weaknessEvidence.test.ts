@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { MemoryAgentStore, mergeWeakness, reportWeaknesses } from "./store.ts";
 import type { WeaknessDoc } from "./model.ts";
 import type { WeaknessReport } from "./store.ts";
-import { distinctApplicationCount, dominantOrigin, levelForWeakness } from "./weaknessEvidence.ts";
+import {
+  distinctApplicationCount,
+  dominantOrigin,
+  levelForWeakness,
+  resolveEvidenceApplicationId,
+  scopeWeaknessesToApplications,
+} from "./weaknessEvidence.ts";
 
 const base = (over: Partial<WeaknessReport> & Pick<WeaknessReport, "skillId" | "label" | "ref">): WeaknessReport => ({
   kind: "communication",
@@ -180,5 +186,40 @@ describe("weakness evidence (Phase 1)", () => {
     );
     expect(noted.evidence).toEqual([expect.objectContaining({ applicationId: "a1", origin: "your_notes" })]);
     expect(dominantOrigin(noted)).toBe("your_notes");
+  });
+
+  it("resolves Job Scout jobId evidence onto tracker applications in a period scope", () => {
+    const apps = [
+      { id: "app_siemens", jobId: "job_siemens" },
+      { id: "app_dbt1", jobId: "job_dbt1" },
+      { id: "app_dbt2", jobId: "job_dbt2" },
+      { id: "app_old", jobId: "job_old" },
+    ];
+    const weakness: WeaknessDoc = {
+      id: "sk_dbt",
+      uid: "u",
+      createdAt: 1,
+      source: "jobScout",
+      engine: "rules",
+      skillId: "sk_dbt",
+      label: "dbt",
+      kind: "skill",
+      reportedBy: { jobScout: 3 },
+      occurrences: 3,
+      lastSeenAt: 1,
+      refs: ["cvw_old"],
+      evidence: [
+        { applicationId: "job_dbt1", jobId: "job_dbt1", company: "A", origin: "cv_analysis", at: 1 },
+        { applicationId: "job_dbt2", company: "B", origin: "cv_analysis", at: 2 },
+        { applicationId: "job_old", jobId: "job_old", company: "C", origin: "cv_analysis", at: 3 },
+      ],
+    };
+    expect(resolveEvidenceApplicationId(weakness.evidence![0]!, apps)).toBe("app_dbt1");
+    const scoped = scopeWeaknessesToApplications([weakness], new Set(["app_dbt1", "app_dbt2"]), apps);
+    expect(scoped).toHaveLength(1);
+    expect(scoped[0]!.evidence?.map((e) => e.applicationId).sort()).toEqual(["app_dbt1", "app_dbt2"]);
+    expect(distinctApplicationCount(scoped[0]!)).toBe(2);
+    // Legacy refs must not pull the gap into an unrelated scope.
+    expect(scopeWeaknessesToApplications([weakness], new Set(["app_siemens"]), apps)).toHaveLength(0);
   });
 });

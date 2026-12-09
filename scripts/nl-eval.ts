@@ -69,10 +69,21 @@ for (const c of NL_FOLLOWUPS) {
   const focus = seedFocus({
     lastAgent: c.prevAgent as ConversationFocus["lastAgent"],
     lastIntent: c.prevIntent,
-    lastCompany: "Siemens",
-    lastGraphKind: c.prevAgent === "manager" ? "whatWentWrong" : null,
+    lastCompany:
+      c.name === "their interview process"
+        ? "N26"
+        : c.name === "miro stages"
+          ? "Miro"
+          : "Siemens",
+    lastGraphKind:
+      c.name === "their interview process" || c.name === "miro stages"
+        ? "everythingForCompany"
+        : c.prevAgent === "manager"
+          ? "whatWentWrong"
+          : null,
     lastPeriod: c.prevAgent === "manager" ? "all history" : null,
     lastDraftRef: c.prevAgent === "writer" || c.prevAgent === "optimizer" ? "draft1" : null,
+    lastLearningPlanId: c.prevAgent === "learningCoach" ? "plan1" : null,
     lastListItems: [
       { label: "A at SAP", ref: "a1", company: "SAP" },
       { label: "B at Zalando", ref: "a2", company: "Zalando" },
@@ -80,7 +91,9 @@ for (const c of NL_FOLLOWUPS) {
     lastOffer:
       c.name === "yes do it"
         ? { label: "Draft a nudge", value: "Draft a nudge", to: "writer", intent: "follow_up_email", args: { company: "Siemens" } }
-        : null,
+        : c.name === "yep send version"
+          ? { label: "Use this version", value: "Use this version", to: "writer", intent: "cover_letter", args: { company: "Siemens" } }
+          : null,
   });
   const r = resolveFollowUp(c.phrase, focus, { companies });
   if (

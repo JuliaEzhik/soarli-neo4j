@@ -92,6 +92,7 @@ async function storeTips(ctx: AgentContext, m: TopMatch, engine: AgentEngine, ha
     };
     await store.put("cvWeaknesses", doc);
     stored.push({ collection: "cvWeaknesses", id });
+    const linkedApp = ctx.applications.find((a) => a.jobId && a.jobId === m.jobId);
     reports.push({
       skillId: sid,
       label: t.skill,
@@ -100,7 +101,8 @@ async function storeTips(ctx: AgentContext, m: TopMatch, engine: AgentEngine, ha
       engine,
       ref: id,
       evidence: {
-        applicationId: m.jobId,
+        applicationId: linkedApp?.id ?? m.jobId,
+        jobId: m.jobId,
         company: strip(m.company) || m.company,
         origin: "cv_analysis" as const,
         at: now,

@@ -121,10 +121,71 @@ const CASES: Array<{
     phrase: "ok rewrite it then",
     expect: (r) => (r.decision.agent === "writer" || r.decision.agent === "optimizer") && r.decision.args.rewrite === true,
   },
+  {
+    name: "watch instead after learning",
+    focus: focus({
+      lastAgent: "learningCoach",
+      lastIntent: "recommend",
+      lastLearningPlanId: "plan1",
+      lastLearningGapLabels: ["dbt"],
+    }),
+    phrase: "Something I can watch instead?",
+    expect: (r) => r.decision.agent === "learningCoach" && r.decision.args.format === "video",
+  },
+  {
+    name: "yep send that version after writer",
+    focus: focus({
+      lastAgent: "writer",
+      lastIntent: "cover_letter",
+      lastCompany: "Zalando",
+      lastOffer: {
+        label: "Use this version",
+        value: "Use this version",
+        to: "writer",
+        intent: "cover_letter",
+        args: { company: "Zalando" },
+      },
+    }),
+    phrase: "Yep, send that version",
+    expect: (r) => r.decision.agent === "writer" && /accepted offer/i.test(r.note),
+  },
+  {
+    name: "their interview process after company focus",
+    focus: focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastCompany: "N26",
+      lastGraphKind: "everythingForCompany",
+    }),
+    phrase: "What about their interview process?",
+    expect: (r) => r.decision.agent === "interviewCoach" && r.decision.args.company === "N26",
+  },
+  {
+    name: "cv tips for this role after top matches",
+    focus: focus({
+      lastAgent: "jobScout",
+      lastIntent: "top_matches",
+      lastCompany: "Tempelhof Health",
+      lastListItems: [{ label: "Product Analyst at Tempelhof Health", ref: "j1", company: "Tempelhof Health" }],
+    }),
+    phrase: "Can you tell me what to tweak on my CV for this role?",
+    expect: (r) => r.decision.agent === "jobScout" && r.decision.intent === "cv_tips",
+  },
+  {
+    name: "stages after Miro company focus",
+    focus: focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastCompany: "Miro",
+      lastGraphKind: "everythingForCompany",
+    }),
+    phrase: "How many stages do they usually have?",
+    expect: (r) => r.decision.agent === "interviewCoach" && r.decision.args.company === "Miro",
+  },
 ];
 
 describe("Phase 3 follow-up resolver", () => {
-  it("resolves ≥10/13 appendix follow-ups from ConversationFocus", () => {
+  it("resolves ≥14/18 appendix follow-ups from ConversationFocus", () => {
     let hits = 0;
     const misses: string[] = [];
     for (const c of CASES) {
@@ -132,9 +193,9 @@ describe("Phase 3 follow-up resolver", () => {
       if (r && c.expect(r)) hits++;
       else misses.push(`${c.name}: ${r ? r.note : "null"}`);
     }
-    if (hits < 10) console.error(misses.join("\n"));
-    expect(hits).toBeGreaterThanOrEqual(10);
-    expect(CASES).toHaveLength(13);
+    if (hits < 14) console.error(misses.join("\n"));
+    expect(hits).toBeGreaterThanOrEqual(14);
+    expect(CASES).toHaveLength(18);
   });
 
   it("ignores follow-ups when focus is stale or topic clearly changes", () => {
@@ -156,6 +217,38 @@ describe("Phase 3 follow-up resolver", () => {
       graphKind: "whatWentWrong",
       industry: "FinTech",
       period: "last week",
+    });
+  });
+
+  it("elliptical period follow-ups re-run the review for month / overall", () => {
+    const f = focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastGraphKind: "whatWentWrong",
+      lastPeriod: "last week",
+    });
+    expect(resolveFollowUp("and for the month?", f, { companies })?.decision.args).toMatchObject({
+      graphKind: "whatWentWrong",
+      period: "last 30 days",
+    });
+    expect(resolveFollowUp("and this month?", f, { companies })?.decision.args.period).toBe("last 30 days");
+    expect(resolveFollowUp("und im letzten Monat?", f, { companies })?.decision.args.period).toBe(
+      "last 30 days",
+    );
+    expect(resolveFollowUp("and overall?", f, { companies })?.decision.args.period).toBe("all history");
+  });
+
+  it("elliptical period after learning switches learning scope", () => {
+    const f = focus({
+      lastAgent: "learningCoach",
+      lastIntent: "recommend",
+      lastPeriod: "last week",
+      lastLearningPlanId: "plan1",
+    });
+    expect(resolveFollowUp("and for the month?", f, { companies })?.decision).toMatchObject({
+      agent: "learningCoach",
+      intent: "recommend",
+      args: { period: "last 30 days" },
     });
   });
 });

@@ -23,6 +23,36 @@ describe("applicationNotes — chat commands vs user notes", () => {
     expect(stripChatCreationCommandNotes(note, "Siemens", "Product Manager")).toBe(note);
   });
 
+  it("never deletes rich referral / recruiter notes that start with I applied / Just applied", () => {
+    const rich = [
+      "I applied for the Product Manager role at Siemens through a referral; the recruiter said they wanted more B2B experience.",
+      "Just applied at Siemens via Anna (referral). Follow up with her on Friday.",
+    ];
+    for (const note of rich) {
+      expect(isChatCreationCommandNote(note, "Siemens", "Product Manager")).toBe(false);
+      expect(migrateApplicationNotes({
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          status: "rejected",
+          now: new Date(now),
+        }),
+        id: "siemens1",
+        notes: note,
+      }).notes).toBe(note);
+      expect(userFacingAppNotes({
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          status: "rejected",
+          now: new Date(now),
+        }),
+        id: "siemens1",
+        notes: note,
+      })).toBe(note);
+    }
+  });
+
   it("strips a leading create command when followed by a real note", () => {
     const mixed = "I just applied for a Product Manager position at Siemens.\nThey never replied.";
     expect(stripChatCreationCommandNotes(mixed, "Siemens", "Product Manager")).toBe("They never replied.");
@@ -75,7 +105,8 @@ describe("applicationNotes — chat commands vs user notes", () => {
       notes: "Recruiter said the CV did not match the PM posting.",
     };
     const text = rejectionReport([app], "last week", now);
-    expect(text).toMatch(/Notes say:.*Recruiter said the CV/);
+    expect(text).toMatch(/Siemens — .+ note:.*Recruiter said the CV/);
     expect(text).not.toContain("No notes saved");
+    expect(text).not.toMatch(/^- Notes say:/m);
   });
 });

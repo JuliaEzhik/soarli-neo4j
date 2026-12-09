@@ -144,7 +144,7 @@ describe("Manager", () => {
         learningCoach: learningCoachAgent,
       },
     );
-    expect(learn.reply.text).toMatch(/Last week has (only|no rejections)|I looked at your 1 rejection from last week/i);
+    expect(learn.reply.text).toMatch(/Last week has no rejections|I looked at your 1 rejection from last week|one data point/i);
     expect(learn.reply.text).not.toMatch(/I looked at your 22 rejected applications/i);
     expect(learn.runtime?.conversationFocus?.lastScope?.period).toBe("last week");
   });

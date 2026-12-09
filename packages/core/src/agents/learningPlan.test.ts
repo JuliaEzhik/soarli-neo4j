@@ -49,7 +49,9 @@ describe("buildLearningPlan (Phase 2)", () => {
     expect(plan.items.every((i) => i.level === "observation")).toBe(true);
     expect(plan.items.every((i) => i.gap.origin === "stage_template")).toBe(true);
     expect(plan.items.every((i) => i.count === 1)).toBe(true);
-    expect(plan.stateNote).toMatch(/one data point/i);
+    expect(plan.scopeIntro).toMatch(/one data point/i);
+    expect(formatLearningPlanMarkdown(plan, { forChat: true })).toMatch(/one data point/i);
+    expect(formatLearningPlanMarkdown(plan, { forChat: true }).match(/one data point/gi)?.length).toBe(1);
     expect(plan.uniqueResources.length).toBeLessThanOrEqual(5);
     for (const item of plan.startHere) {
       expect(item.resources.length).toBeLessThanOrEqual(2);
@@ -75,12 +77,13 @@ describe("buildLearningPlan (Phase 2)", () => {
     expect(mitHits[0]!.helpsWith.sort()).toEqual(["Quantifying impact", "Tailoring to the job"].sort());
     const qId = skillId("Quantifying impact", "communication");
     const tId = skillId("Tailoring to the job", "communication");
-    expect(mitHits[0]!.whyByGap[qId]).toMatch(/^For Quantifying impact:/);
-    expect(mitHits[0]!.whyByGap[tId]).toMatch(/^For Tailoring to the job:/);
+    expect(mitHits[0]!.whyByGap[qId]).not.toMatch(/^For Quantifying impact:/);
+    expect(mitHits[0]!.whyByGap[tId]).not.toMatch(/^For Tailoring to the job:/);
     expect(mitHits[0]!.whyByGap[qId]).not.toMatch(/Addresses/);
     expect(mitHits[0]!.whyByGap[tId]).not.toMatch(/Addresses/);
     const md = formatLearningPlanMarkdown(plan, { forChat: true });
     expect(md).toMatch(/Helps with:.*Quantifying impact.*Tailoring to the job|Helps with:.*Tailoring to the job.*Quantifying impact/);
+    expect(md).not.toMatch(/Why: For /);
     expect(md).not.toMatch(/Addresses [“"]/);
   });
 
@@ -203,6 +206,43 @@ describe("buildLearningPlan (Phase 2)", () => {
     expect(md).not.toMatch(/Addresses [“"]/);
     expect(md).toMatch(/Why:/);
     expect(md).not.toMatch(/\*\*Start here — Tailoring to the job\*\*/);
+  });
+
+  it("period intro says the last 30 days; theme without catalogue demotes stage tips", () => {
+    const evidence = [
+      { applicationId: "a1", company: "Siemens", stage: "CV screening", origin: "stage_template" as const, at: 1 },
+    ];
+    const plan = buildLearningPlan({
+      rejectedCount: 12,
+      forChat: true,
+      scope: {
+        period: "last 30 days",
+        toDay: 1,
+        applicationIds: ["a1"],
+        rejectionIds: ["a1"],
+        source: "learning",
+        setAt: 1,
+      },
+      rejectionExamples: [{ company: "Siemens", role: "PM", stage: "CV screening" }],
+      strongestTheme: {
+        label: "Data & Analytics",
+        dimension: "roleFamily",
+        level: "pattern",
+        evidenceCount: 10,
+        rejectionTotal: 12,
+      },
+      weaknesses: [
+        w("Tailoring to the job", "communication", evidence),
+        w("Quantifying impact", "communication", evidence),
+      ],
+    });
+    const md = formatLearningPlanMarkdown(plan, { forChat: true });
+    expect(plan.scopeIntro).toMatch(/from the last 30 days/i);
+    expect(md).toMatch(/Here’s what repeats.*Data & Analytics/i);
+    expect(md).not.toMatch(/won’t substitute unrelated CV tips/i);
+    expect(md).toMatch(/Other tips/i);
+    expect(md).not.toMatch(/\*\*Start here —/);
+    expect(plan.stateNote).not.toMatch(/Nothing repeats/i);
   });
 
   it("scoped intro names the period; Pattern gaps lead over stage-template Observations", () => {

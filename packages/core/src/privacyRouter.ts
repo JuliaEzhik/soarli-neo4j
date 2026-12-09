@@ -1,3 +1,4 @@
+import { learningSearchPrompt } from "./prompts.ts";
 import { RC_DEFAULTS, type RoutingConfig } from "./remoteConfig.ts";
 import type { ProfileFacts } from "./types.ts";
 
@@ -19,10 +20,39 @@ export type Task =
   | "agentRouter"
   | "interviewInsights"
   | "replyOptimizer"
-  | "writerDraft";
+  | "writerDraft"
+  | "learningSearch";
 
 /** What a cloud call is allowed to carry. Anything else is refused by `assertCloudSafe`. */
-export type CloudInput = "none" | "public-job" | "anonymized-profile" | "company-role" | "employer-jd";
+export type CloudInput =
+  | "none"
+  | "public-job"
+  | "anonymized-profile"
+  | "company-role"
+  | "employer-jd"
+  /** Skill/gap labels + fixed practice tags only — never CV, notes, or company. */
+  | "skill-labels";
+
+/** Allowed need tags for learningSearch (local enum — never free-form note text). */
+export const LEARNING_SEARCH_NEED_TAGS = [
+  "technical interview practice",
+  "CV screening",
+  "skill practice",
+] as const;
+export type LearningSearchNeedTag = (typeof LEARNING_SEARCH_NEED_TAGS)[number];
+
+/** Map local gap origin / stage label → fixed need tag (never note text). */
+export function learningSearchNeedTag(opts: {
+  origin?: string | null;
+  stage?: string | null;
+}): LearningSearchNeedTag {
+  const stage = (opts.stage ?? "").toLowerCase();
+  if (opts.origin === "stage_template" && /cv|screen|ats|apply/.test(stage)) return "CV screening";
+  if (/technical|tech |coding|system design/.test(stage)) return "technical interview practice";
+  if (opts.origin === "cv_analysis") return "skill practice";
+  if (opts.origin === "your_notes" && /technical|tech/.test(stage)) return "technical interview practice";
+  return "skill practice";
+}
 
 export interface Route {
   task: Task;
@@ -156,6 +186,15 @@ export const ROUTES: Record<Task, Route> = {
     cloudInput: "anonymized-profile",
     notes: "Nano sees the CV on the device. Without Nano you get a template; cloud rewrite only when you ask, with the anonymized profile and job title/company, after approval.",
   },
+  learningSearch: {
+    task: "learningSearch",
+    label: "Learning Coach: search courses online for a named gap",
+    where: "Cloud (Grounding with Google Search), opt-in only",
+    mode: "ONLY_IN_CLOUD",
+    cloudInput: "skill-labels",
+    notes:
+      "Skill/gap labels + a fixed practice tag only. Never CV, notes, company names, or anonymized profile. Runs only after approve.",
+  },
 };
 
 /** Rough chars→tokens ratio for budget checks (on-device limit is 9216 tokens per prompt). */
@@ -250,9 +289,17 @@ export function buildCloudPreview(args: {
   model: string;
   notes?: string[];
   ctx?: { cvText?: string; salaryFloor?: number; needsVisa?: boolean };
+  /** Required for learningSearch — the only skill strings allowed in the prompt. */
+  allowedGaps?: string[];
 }): CloudPreview {
   const route = ROUTES[args.task];
   if (route.cloudInput === "none") throw new Error(`Task ${args.task} must never run in the cloud.`);
+  const baseLeaks =
+    route.cloudInput === "employer-jd" || route.cloudInput === "public-job" || route.cloudInput === "skill-labels"
+      ? []
+      : findLeaks(args.prompt, args.ctx ?? {});
+  const skillLeaks =
+    route.cloudInput === "skill-labels" ? skillLabelLeaks(args.prompt, args.fields, args.allowedGaps ?? []) : [];
   return {
     task: args.task,
     title: args.title,
@@ -260,8 +307,37 @@ export function buildCloudPreview(args: {
     fields: args.fields,
     prompt: args.prompt,
     notes: args.notes ?? [],
-    leaks: route.cloudInput === "employer-jd" || route.cloudInput === "public-job" ? [] : findLeaks(args.prompt, args.ctx ?? {}),
+    leaks: [...baseLeaks, ...skillLeaks],
   };
+}
+
+/**
+ * Reject learningSearch payloads that are not exactly the skill-label template
+ * (or that put free-form text in Gaps / Need tag fields).
+ */
+export function skillLabelLeaks(
+  prompt: string,
+  fields: Array<{ label: string; value: string }>,
+  allowedGaps: string[],
+): Leak[] {
+  const leaks: Leak[] = [];
+  const gaps = allowedGaps.map((g) => g.trim()).filter(Boolean).slice(0, 3);
+  const gapsField = fields.find((f) => /^gaps$/i.test(f.label))?.value.trim() ?? "";
+  const needField = fields.find((f) => /^need tag$/i.test(f.label))?.value.trim() ?? "skill practice";
+  const expectedGaps = gaps.join(", ");
+  if (gapsField && gapsField.toLowerCase() !== expectedGaps.toLowerCase()) {
+    leaks.push({ kind: "cv-line", value: gapsField.slice(0, 60) });
+  }
+  const needOk = (LEARNING_SEARCH_NEED_TAGS as readonly string[]).some((t) => t.toLowerCase() === needField.toLowerCase());
+  if (!needOk) {
+    leaks.push({ kind: "cv-line", value: needField.slice(0, 60) });
+  }
+  const expected = learningSearchPrompt(gaps, needField);
+  if (prompt.trim() !== expected.trim()) {
+    const extra = prompt.replace(expected, "").trim().slice(0, 60);
+    leaks.push({ kind: "cv-line", value: extra || prompt.trim().slice(0, 60) });
+  }
+  return leaks;
 }
 
 /** Throws if a payload would leak personal data. Called right before every cloud request. */

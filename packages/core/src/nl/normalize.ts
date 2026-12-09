@@ -87,8 +87,9 @@ export function phraseInTokens(tokens: string[], phrase: string): boolean {
       const t = tokens[i + k];
       const p = parts[k];
       if (t === p) continue;
-      // Typo tolerance: edit distance ≤ 1 only for signal words with length ≥ 5.
-      if (p.length >= 5 && t.length >= 4 && editDistance(t, p) <= 1) continue;
+      // Typo tolerance: edit distance ≤ 1 only when both words are long enough
+      // (avoids chase↔case, jobs↔job false friends).
+      if (p.length >= 5 && t.length >= 5 && editDistance(t, p) <= 1) continue;
       continue outer;
     }
     return true;

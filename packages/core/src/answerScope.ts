@@ -5,7 +5,7 @@
 import { inferIndustry } from "./graph/taxonomy.ts";
 import {
   filterApplicationsByPeriod,
-  normalizeReviewPeriod,
+  parsePeriod,
   periodWindow,
   type ReviewPeriod,
 } from "./period.ts";
@@ -84,10 +84,7 @@ export function isAnswerScopeFresh(turnsSinceFocus: number | null | undefined): 
 }
 
 export function parsePeriodFromText(text: string): ReviewPeriod | null {
-  return normalizeReviewPeriod(text) ||
-    (/\ball history\b/i.test(text) ? "all history" :
-      /\b(?:last|past) 30 days\b/i.test(text) ? "last 30 days" :
-        /\blast week\b/i.test(text) ? "last week" : null);
+  return parsePeriod(text);
 }
 
 export function appsInScope(apps: Application[], scope: AnswerScope): Application[] {

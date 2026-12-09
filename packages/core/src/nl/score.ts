@@ -1,4 +1,5 @@
 import type { AgentId, RouteDecision } from "../agents/types.ts";
+import { parsePeriod } from "../period.ts";
 import { findCompanyMention, looksLikePastedLetter, reportsRejection } from "./guards.ts";
 import { asksRejectionInsight, classifyRejectionIntent } from "./rejectionIntent.ts";
 import { INTENT_REGISTRY } from "./registry.ts";
@@ -162,6 +163,18 @@ export function hardRoute(text: string, hints: RouteHints = {}): RouteDecision |
       { to: "writer", intent: "follow_up_email", args: withCompany },
     ]);
   }
+  // Learning tips / skills asks — never cloud; period when named.
+  if (
+    /\b(what should i learn(?: next)?|tips for|skills would help|welche skills fehlen|was soll ich.{0,40}lernen)\b/i.test(t) &&
+    !/\bfrom my rejection/i.test(t) &&
+    !/\bbased on my rejection/i.test(t)
+  ) {
+    const period = parsePeriod(t);
+    return decide("learningCoach", "recommend", 0.92, "learning tips from local gaps", {
+      ...withCompany,
+      ...(period ? { period } : {}),
+    });
+  }
   return null;
 }
 
@@ -181,12 +194,82 @@ function decisionFromIntent(def: IntentDef, scored: ScoredIntent, company: strin
   if (agent === "interviewCoach" && intent === "analyze_notes") {
     return decide(agent, intent, Math.max(scored.score, 0.8), reason, { ...withCompany, text });
   }
+  if (agent === "learningCoach" && intent === "search_online") {
+    const gapMatch = text.match(
+      /(?:search online for|find courses? for|online (?:courses?|resources?) for)\s+(.+?)(?:\?|$)/i,
+    );
+    const gap = gapMatch?.[1]?.trim().replace(/[.?]$/, "") || "";
+    return decide(agent, intent, Math.max(scored.score, 0.9), reason, {
+      ...withCompany,
+      ...(gap ? { gap } : {}),
+    });
+  }
   return decide(agent, intent, Math.max(scored.score, 0.4), reason, withCompany);
 }
 
 function preferSpecific(a: ScoredIntent, b: ScoredIntent, text: string): ScoredIntent {
   const t = normalizeText(text);
   const pick = (id: string) => (a.id === id ? a : b.id === id ? b : null);
+  if (/\bsearch online for\b|\bfind courses? for\b|\bonline (?:courses?|resources?) for\b/.test(t)) {
+    return pick("learningCoach.search_online") ?? (a.score >= b.score ? a : b);
+  }
+  // Long first-person notes beat prep even when "second round" appears in the paste.
+  if (/\bi (blanked|rambled|froze|struggled)\b|\bwent badly\b|\bnext time i\b/.test(t) && t.length > 80) {
+    return pick("interviewCoach.analyze_notes") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\b(which|what) sector\b|\bsector has rejected\b|\brejections? by (industry|sector)\b|\brejection rates?\b|\bversus\b/.test(t)) {
+    return pick("graph.rejections_by_industry") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bunsuccessful applications\b|\bkeeps? repeating\b/.test(t)) {
+    return pick("graph.rejection_review") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bskill gap\b|\bholding back my search\b/.test(t)) {
+    return pick("graph.what_to_learn_next") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bfull history\b|\bconversations with\b/.test(t)) {
+    return pick("graph.everything_for_company") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\btasks for today\b|\bjob-search tasks\b|\bjob search tasks\b|\bmost useful\b/.test(t)) {
+    return pick("manager.daily_plan") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bimprove (in )?my cover letters?\b|\bwhat should i improve in my (cover )?letters?\b/.test(t)) {
+    return pick("optimizer.progress") ?? pick("optimizer.evaluate") ?? (a.score >= b.score ? a : b);
+  }
+  if (
+    /\b(help me prep|prep me|help me practice|practice for|onsite|vorstellungsgespräch|vorbereiten)\b/.test(t) &&
+    t.length < 160
+  ) {
+    return pick("interviewCoach.prep") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bfit(s)? my (profile|background)\b|\bbest matches\b|\btop matches\b/.test(t) && !/\bopenings\b/.test(t)) {
+    return pick("jobScout.top_matches") ?? (a.score >= b.score ? a : b);
+  }
+  if (
+    /\b(openings|find me|anything remote|offene stellen|climate tech|look for|jobs in|roles at|entry-level|part-time)\b/.test(
+      t,
+    ) &&
+    !/\bcv\b|\brejection\b|\bfit(s)? my\b/.test(t)
+  ) {
+    return pick("jobScout.legacy") ?? pick("jobScout.top_matches") ?? (a.score >= b.score ? a : b);
+  }
+  if (
+    /\btweak on my cv\b|\bwhat to tweak\b.*\bcv\b|\bcv for this role\b|\bcv for that role\b|\bemphasize on my cv\b|\bon my cv for\b/.test(
+      t,
+    )
+  ) {
+    return pick("jobScout.cv_tips") ?? (a.score >= b.score ? a : b);
+  }
+  if (
+    /\bin progress\b|\bstill have\b.*\bapplications\b|\bshow me the applications\b|\bwaiting on a response\b/.test(t)
+  ) {
+    return pick("tracker.list_status") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bsounds stiff\b|\bmore like me\b/.test(t)) {
+    return pick("optimizer.evaluate") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bcome across\b|\blast interview\b/.test(t) && !/\bprep\b/.test(t)) {
+    return pick("interviewCoach.patterns") ?? (a.score >= b.score ? a : b);
+  }
   if (/\blearn next|was soll ich .* lernen|als nächstes lernen\b/.test(t) && !/\brejection|absage\b/.test(t)) {
     // Prefer Learning Coach for the classic phrase; graph kind is accepted as an alternate in eval.
     return (
@@ -195,33 +278,39 @@ function preferSpecific(a: ScoredIntent, b: ScoredIntent, text: string): ScoredI
       (a.score >= b.score ? a : b)
     );
   }
-  if (/\balready applied|did i (already )?apply|repost|have i applied\b/.test(t)) {
-    return pick("tracker.check_duplicate") ?? (a.score >= b.score ? a : b);
+  if (/\brepost\b|\bduplicate\b|\bseen this job\b/.test(t)) {
+    return pick("tracker.check_duplicate") ?? pick("graph.already_applied") ?? (a.score >= b.score ? a : b);
   }
-  if (/\b(get ready|help me get ready|questions will|what will they ask|prep me)\b/.test(t)) {
+  if (/\balready applied|did i (already )?apply|have i applied|looks familiar|sent an application already|have i sent\b/.test(t)) {
+    return pick("graph.already_applied") ?? pick("tracker.check_duplicate") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bgood jobs\b|\bjobs for me\b|\bpassen am besten\b|\bpositions suit\b|\broles match\b/.test(t)) {
+    return pick("jobScout.top_matches") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\b(get ready|help me get ready|questions will|what will they ask|prep me|second round)\b/.test(t) && t.length < 160) {
     return pick("interviewCoach.prep") ?? (a.score >= b.score ? a : b);
   }
   if (/\bin my interviews?\b|how did i do\b/.test(t) && !/\brejection|absage\b/.test(t)) {
     return pick("interviewCoach.patterns") ?? (a.score >= b.score ? a : b);
   }
-  if (/\bin my letters?\b|wrong in my letters?\b/.test(t)) {
+  if (/\bin my letters?\b|wrong in my letters?\b|in my cover letters?\b/.test(t)) {
     return pick("optimizer.progress") ?? (a.score >= b.score ? a : b);
   }
   if (NUDGE_EMAIL_DRAFT.test(t) && DRAFT_VERB.test(t)) {
     return pick("writer.follow_up_email") ?? (a.score >= b.score ? a : b);
   }
   if (
-    /\bread or watch|system design\b/.test(t) &&
-    !/\binterview\b/.test(t) &&
+    (/\bread or watch|system design\b|\bpractical resource\b|\brecommend a\b.{0,24}\bresource\b|\bcase interviews\b/.test(t) &&
+      !/\bhelp me practice for\b|\bonsite\b/.test(t)) &&
     !/\bi (blanked|rambled|froze|struggled)\b/.test(t)
   ) {
     return pick("learningCoach.recommend") ?? (a.score >= b.score ? a : b);
   }
-  if (/\bi (blanked|rambled|froze|struggled)\b|\bwent badly\b|\bnext time i\b/.test(t) && t.length > 80) {
-    return pick("interviewCoach.analyze_notes") ?? (a.score >= b.score ? a : b);
-  }
   if (/\bdid i hear back|hear back from anyone\b/.test(t)) {
     return pick("tracker.list_status") ?? (a.score >= b.score ? a : b);
+  }
+  if (/\bsubmitted an application\b|\bpassed on me\b/.test(t)) {
+    return pick("tracker.status_update") ?? (a.score >= b.score ? a : b);
   }
   return a.score >= b.score ? a : b;
 }
@@ -251,13 +340,15 @@ export function routeByScoredRules(text: string, hints: RouteHints = {}): RouteD
   if (rej.kind === "from_company") {
     return decide("interviewCoach", "from_application", Math.max(rej.confidence, 0.85), "rejection coaching for one company", {
       ...withCompany,
-      ...(rej.company ? { company: rej.company } : {}),
+      ...(rej.company ? { company: rej.company } : company ? { company } : {}),
     });
   }
   if (rej.kind === "review" || asksRejectionInsight(t, hints)) {
+    const period = parsePeriod(t);
     return decide("manager", "general", Math.max(rej.confidence || 0.92, 0.92), "rejection insights from your applications", {
       ...withCompany,
       graphKind: "whatWentWrong",
+      ...(period ? { period } : {}),
       ...( /\blearn from my rejection/i.test(t) ? { suggestLearnNext: true } : {}),
     });
   }

@@ -12,11 +12,25 @@ import type { AgentContext } from "./context.ts";
 import { runManager } from "./manager.ts";
 import { learningCoachAgent, type LearningCoachData } from "./specialists/learningCoach.ts";
 
-function ctx(): AgentContext {
+function ctx(opts: { approve?: () => Promise<boolean> } = {}): AgentContext {
   return {
     app: {
       device: "unavailable",
-      runner: { text: async () => ({ text: "", where: "LOCAL" }), json: async () => ({ data: {}, where: "LOCAL" }) },
+      online: true,
+      cfg: { researchModel: "gemini-test", cloudModel: "gemini-test" },
+      profile: { cvText: "SQL Python dbt", prefs: { salaryFloor: 0, needsVisaSponsorship: false }, facts: null },
+      runner: {
+        text: async () => ({ text: "", where: "LOCAL" }),
+        json: async () => ({ data: {}, where: "LOCAL" }),
+        grounded: async () => ({
+          text: "dbt Fundamentals",
+          where: "CLOUD",
+          renderedContent: "",
+          sources: [{ uri: "https://learn.getdbt.com/courses/dbt-fundamentals", title: "dbt Fundamentals" }],
+          queries: ["dbt free course"],
+        }),
+      },
+      approve: opts.approve ?? (async () => true),
     } as unknown as SoarliContext,
     uid: "u1",
     jobs: [],
@@ -359,5 +373,62 @@ describe("Learning Coach specialist", () => {
     const levels = (diff.results[0].data as LearningCoachData).plan.items.map((i) => i.level);
     const before = (first.results[0].data as LearningCoachData).plan.items.map((i) => i.level);
     expect(levels).toEqual(before);
+  });
+
+  it("offers Search online chip for the top gap and returns grounded links after approve", async () => {
+    const c = ctx();
+    await reportWeaknesses(c.store, c.uid, [
+      {
+        skillId: skillId("dbt"),
+        label: "dbt",
+        kind: "skill",
+        agent: "jobScout",
+        engine: "rules",
+        ref: "cv1",
+        evidence: {
+          applicationId: "job_x",
+          jobId: "job_x",
+          company: "Acme",
+          origin: "cv_analysis",
+          at: 1,
+        },
+      },
+    ]);
+    const first = await runManager({ text: "What should I learn next?" }, c, { learningCoach: learningCoachAgent });
+    const chips = first.reply.rich?.kind === "choices" ? first.reply.rich.choices.map((x) => x.label) : [];
+    expect(chips.some((l) => /Search online for dbt/i.test(l))).toBe(true);
+
+    const search = await runManager(
+      { text: "Search online for dbt" },
+      { ...c, legacy: { runtime: first.runtime!, recentMessages: [first.reply] } },
+      { learningCoach: learningCoachAgent },
+    );
+    expect(search.run.route).toMatchObject({ agent: "learningCoach", intent: "search_online" });
+    expect(search.reply.text).toMatch(/Online finds for \*\*dbt\*\*/);
+    expect(search.reply.text).toMatch(/learn\.getdbt\.com/);
+    expect(search.reply.text).toMatch(/Already on device/i);
+  });
+
+  it("keeps catalog tips when approve is declined for online search", async () => {
+    const c = ctx({ approve: async () => false });
+    await reportWeaknesses(c.store, c.uid, [
+      {
+        skillId: skillId("dbt"),
+        label: "dbt",
+        kind: "skill",
+        agent: "jobScout",
+        engine: "rules",
+        ref: "cv1",
+        evidence: { applicationId: "a1", company: "Acme", origin: "cv_analysis", at: 1 },
+      },
+    ]);
+    const out = await runManager(
+      { text: "Search online for dbt", route: { agent: "learningCoach", intent: "search_online", args: { gap: "dbt" } } },
+      c,
+      { learningCoach: learningCoachAgent },
+    );
+    expect(out.reply.text).toMatch(/Cloud declined|nothing was sent/i);
+    expect(out.reply.text).toMatch(/on-device catalog/i);
+    expect(out.results[0].where).toBe("LOCAL");
   });
 });

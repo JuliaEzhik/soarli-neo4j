@@ -227,3 +227,22 @@ export function jdQualityPrompt(jd: { title: string; description: string; salary
     jd.description,
   ].join("\n");
 }
+
+/**
+ * Google Search grounding prompt for Learning Coach online finds.
+ * Only skill/gap labels + a fixed need tag — never CV, notes, or company names.
+ */
+export function learningSearchPrompt(gaps: string[], needTag?: string): string {
+  const labels = gaps.map((g) => g.trim()).filter(Boolean).slice(0, 3);
+  const need = needTag?.trim() || "skill practice";
+  return [
+    `Find free courses or docs for these skills: ${labels.join(", ")}.`,
+    `Need: ${need}.`,
+    "Format: free course or docs.",
+    "",
+    "Return 3–5 reputable free courses, tutorials or official docs.",
+    "For each: title and URL only.",
+    "No company names, no personal advice, no invented employers.",
+    "Prefer official docs and well-known free courses.",
+  ].join("\n");
+}

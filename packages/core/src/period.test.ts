@@ -3,8 +3,10 @@ import { computeInsightsFromEvidence, type RejectionEvidenceRow } from "./graph/
 import { computeInsightsForPeriod, filterEvidenceByPeriod } from "./graph/insights.ts";
 import {
   applicationAppliedDay,
+  calendarDay,
   dayInPeriod,
   filterApplicationsByPeriod,
+  parsePeriod,
   periodWindow,
 } from "./period.ts";
 import { computePeriodInsightsFromApplications, rejectionEvidenceFromApplications } from "./periodEvidence.ts";
@@ -38,15 +40,48 @@ function row(partial: Partial<RejectionEvidenceRow> & Pick<RejectionEvidenceRow,
   };
 }
 
+describe("parsePeriod (shared EN/DE)", () => {
+  it("maps week / month / overall phrases to ReviewPeriod", () => {
+    expect(parsePeriod("Last week")).toBe("last week");
+    expect(parsePeriod("this week")).toBe("last week");
+    expect(parsePeriod("the week")).toBe("last week");
+    expect(parsePeriod("past week")).toBe("last week");
+    expect(parsePeriod("7 days")).toBe("last week");
+    expect(parsePeriod("diese Woche")).toBe("last week");
+    expect(parsePeriod("letzte Woche")).toBe("last week");
+
+    expect(parsePeriod("Last 30 days")).toBe("last 30 days");
+    expect(parsePeriod("this month")).toBe("last 30 days");
+    expect(parsePeriod("and for the month?")).toBe("last 30 days");
+    expect(parsePeriod("and this month?")).toBe("last 30 days");
+    expect(parsePeriod("past month")).toBe("last 30 days");
+    expect(parsePeriod("30 days")).toBe("last 30 days");
+    expect(parsePeriod("und im letzten Monat?")).toBe("last 30 days");
+    expect(parsePeriod("diesen Monat")).toBe("last 30 days");
+
+    expect(parsePeriod("All history")).toBe("all history");
+    expect(parsePeriod("and overall?")).toBe("all history");
+    expect(parsePeriod("insgesamt")).toBe("all history");
+    expect(parsePeriod("everything")).toBe("all history");
+  });
+});
+
 describe("periodWindow / applied-date rule", () => {
-  it("matches rejectionReport week and month windows (UTC days)", () => {
-    const week = periodWindow("last week", now);
+  it("matches rejectionReport week and month windows (local calendar days)", () => {
+    const week = periodWindow("last week", now, "UTC");
     expect(week.title).toBe("Last week");
     expect(week.sentLabel).toBe("applications sent Dec 3–Dec 9");
     expect(week.fromDay).toBe(week.toDay! - 6);
-    const month = periodWindow("last 30 days", now);
+    const month = periodWindow("last 30 days", now, "UTC");
     expect(month.sentLabel).toBe("applications sent Nov 10–Dec 9");
-    expect(periodWindow("all history", now).fromDay).toBeNull();
+    expect(periodWindow("all history", now, "UTC").fromDay).toBeNull();
+  });
+
+  it("calendarDay uses the device timezone so early-morning local stays on that day", () => {
+    // 00:30 in Berlin on 9 Dec is still 9 Dec locally, even though UTC is still 8 Dec.
+    const berlinEarly = Date.parse("2026-12-08T23:30:00Z");
+    expect(calendarDay(berlinEarly, "Europe/Berlin")).toBe(calendarDay(Date.parse("2026-12-09T12:00:00Z"), "Europe/Berlin"));
+    expect(calendarDay(berlinEarly, "UTC")).toBe(calendarDay(Date.parse("2026-12-08T12:00:00Z"), "UTC"));
   });
 
   it("counts undated only in all history; same filter as tracker", () => {

@@ -1,0 +1,507 @@
+/**
+ * Phase 7 — chat-level scope, routing and wording with the real AGENT_REGISTRY.
+ * No network; approve() must never run for job-history answers.
+ */
+import {
+  MemoryAgentStore,
+  changeStatus,
+  createApplication,
+  migrateApplicationNotes,
+  reportWeaknesses,
+  skillId,
+  type Application,
+} from "@soarli/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SoarliContext } from "../../state/SoarliProvider.tsx";
+import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
+import type { AgentContext } from "./context.ts";
+import { runManager } from "./manager.ts";
+import { AGENT_REGISTRY } from "./registry.ts";
+
+const NOW_DEC9 = new Date("2026-12-09T12:00:00Z");
+const NOW_DEC16 = new Date("2026-12-16T12:00:00Z");
+
+const RUNTIME: AssistantRuntimeState = {
+  pendingConfirmation: null,
+  actionAudit: [],
+  pendingTemporaryClarification: null,
+  pendingIncompleteCreate: null,
+  pendingRejection: null,
+  pendingApplyConfirm: null,
+  pendingInterview: null,
+  lastFocusedCompany: null,
+  lastInterviewList: null,
+  lastInterviewFocusIndex: null,
+  activeInterview: null,
+  conversationFocus: null,
+};
+
+const FORBIDDEN = [
+  /ats_screening/,
+  /cv_screen/,
+  /For [A-Za-z][^:]{0,40}:/,
+  /```json/,
+  /\([^)]*\([^)]*\)/,
+  /\*\*airflow\*\*/i,
+  /\bMira\b/,
+  /local graph/i,
+  /won't substitute unrelated CV tips/i,
+  /Nothing repeats enough yet/i,
+];
+
+function assertClean(text: string, label: string) {
+  for (const re of FORBIDDEN) {
+    expect(text, `${label} must not match ${re}`).not.toMatch(re);
+  }
+  expect(text, label).not.toMatch(/No problem — I did not send anything to the cloud/i);
+}
+
+function rejectApp(input: {
+  id: string;
+  company: string;
+  title: string;
+  applied: string;
+  rejected?: string;
+  jobId?: string;
+  notes?: string;
+  job_description?: string;
+}): Application {
+  const base = {
+    ...createApplication({
+      company_name: input.company,
+      vacancy_title: input.title,
+      applied_on: input.applied,
+      jobId: input.jobId ?? `job_${input.id}`,
+      job_description: input.job_description ?? `${input.title} analytics at ${input.company}`,
+      now: NOW_DEC9,
+    }),
+    id: input.id,
+    notes: input.notes ?? "",
+  };
+  return changeStatus(base, "rejected", {
+    date: input.rejected ?? input.applied,
+    now: NOW_DEC9,
+    result: "fail",
+  });
+}
+
+/** Fixture matching the Phase 7 QA harness shape. */
+function buildApps(): Application[] {
+  const outside = [
+    "2026-09-02",
+    "2026-09-05",
+    "2026-09-10",
+    "2026-09-14",
+    "2026-09-20",
+    "2026-10-01",
+    "2026-10-05",
+    "2026-10-08",
+    "2026-11-01",
+    "2026-11-06",
+  ];
+  const inside = [
+    "2026-11-11",
+    "2026-11-13",
+    "2026-11-15",
+    "2026-11-18",
+    "2026-11-20",
+    "2026-11-22",
+    "2026-11-25",
+    "2026-11-27",
+    "2026-11-29",
+    "2026-12-01",
+  ];
+  const companies = [
+    "Spree Analytics",
+    "Elbe Insights",
+    "Nordstern Bank",
+    "Rhine Pay",
+    "Bytewald Software",
+    "Looker Labs",
+    "Grünstrom Energy",
+    "Fleetwise Mobility",
+    "ParcelFox Logistics",
+    "Wattwagen Mobility",
+  ];
+  const apps: Application[] = [];
+  outside.forEach((applied, i) => {
+    apps.push(
+      rejectApp({
+        id: `da_out_${i + 1}`,
+        company: companies[i]!,
+        title: `Data Analyst — ${companies[i]}`,
+        applied,
+      }),
+    );
+  });
+  inside.forEach((applied, i) => {
+    apps.push(
+      rejectApp({
+        id: `da_in_${i + 1}`,
+        company: companies[i]!,
+        title: `Analytics Engineer — ${companies[i]}`,
+        applied,
+      }),
+    );
+  });
+  apps.push(
+    rejectApp({
+      id: "bosch1",
+      company: "Bosch",
+      title: "Product Owner",
+      applied: "2026-11-19",
+      job_description: "Product Owner industrial IoT",
+    }),
+  );
+  apps.push(
+    rejectApp({
+      id: "siemens1",
+      company: "Siemens",
+      title: "Product Manager",
+      applied: "2026-12-05",
+      notes: "I just applied for a Product Manager position at Siemens.",
+      job_description: "Industrial product management",
+    }),
+  );
+  apps.push({
+    ...createApplication({
+      company_name: "Allianz",
+      vacancy_title: "Data Analyst",
+      applied_on: "2026-12-07",
+      status: "applied",
+      jobId: "job_allianz1",
+      job_description: "Insurance analytics",
+      now: NOW_DEC9,
+    }),
+    id: "allianz1",
+  });
+  return apps;
+}
+
+/** Job Scout–style evidence: applicationId is the job id (legacy). */
+async function seedWeaknesses(store: MemoryAgentStore, apps: Application[]) {
+  const byId = new Map(apps.map((a) => [a.id, a]));
+  // dbt on 9 D&A apps: 5 in-month + 4 outside
+  const dbtAppIds = [
+    "da_in_1",
+    "da_in_2",
+    "da_in_3",
+    "da_in_4",
+    "da_in_5",
+    "da_out_1",
+    "da_out_2",
+    "da_out_3",
+    "da_out_4",
+  ];
+  const airflowAppIds = ["da_out_5", "da_out_6", "da_in_6", "da_in_7"];
+
+  const reports = [
+    ...dbtAppIds.map((id, i) => {
+      const a = byId.get(id)!;
+      const jobId = a.jobId!;
+      return {
+        skillId: skillId("dbt"),
+        label: "dbt",
+        kind: "skill" as const,
+        agent: "jobScout" as const,
+        engine: "rules" as const,
+        ref: `cvw_dbt_${i}`,
+        evidence: {
+          applicationId: jobId,
+          jobId,
+          company: a.company_name,
+          origin: "cv_analysis" as const,
+          at: NOW_DEC9.getTime() + i,
+        },
+      };
+    }),
+    ...airflowAppIds.map((id, i) => {
+      const a = byId.get(id)!;
+      const jobId = a.jobId!;
+      return {
+        skillId: skillId("Airflow"),
+        label: "Airflow",
+        kind: "skill" as const,
+        agent: "jobScout" as const,
+        engine: "rules" as const,
+        ref: `cvw_air_${i}`,
+        evidence: {
+          applicationId: jobId,
+          jobId,
+          company: a.company_name,
+          origin: "cv_analysis" as const,
+          at: NOW_DEC9.getTime() + 100 + i,
+        },
+      };
+    }),
+    {
+      skillId: skillId("Tailoring to the job", "communication"),
+      label: "Tailoring to the job",
+      kind: "communication" as const,
+      agent: "interviewCoach" as const,
+      engine: "rules" as const,
+      ref: "stage_siemens_tailor",
+      evidence: {
+        applicationId: "siemens1",
+        company: "Siemens",
+        stage: "CV screening",
+        origin: "stage_template" as const,
+        at: NOW_DEC9.getTime(),
+      },
+    },
+    {
+      skillId: skillId("Quantifying impact", "communication"),
+      label: "Quantifying impact",
+      kind: "communication" as const,
+      agent: "interviewCoach" as const,
+      engine: "rules" as const,
+      ref: "stage_siemens_quant",
+      evidence: {
+        applicationId: "siemens1",
+        company: "Siemens",
+        stage: "CV screening",
+        origin: "stage_template" as const,
+        at: NOW_DEC9.getTime(),
+      },
+    },
+  ];
+  await reportWeaknesses(store, "u1", reports, NOW_DEC9.getTime());
+}
+
+function mockApp(): SoarliContext {
+  return {
+    device: "unavailable",
+    online: false,
+    runner: {
+      json: async () => ({ data: {}, where: "LOCAL" }),
+      text: async () => {
+        throw new Error("cloud text must not run in chatScope.e2e");
+      },
+    },
+    profile: {
+      cvText: "SQL Python dbt Airflow product analytics",
+      prefs: {},
+      facts: null,
+      dismissals: [],
+    },
+    cfg: {
+      cloudModel: "gemini-test",
+      researchModel: "gemini-test",
+      maxOnDeviceJdChars: 12000,
+      fitExcerptChars: 3500,
+      minMatchScore: 55,
+      triageMinScore: 40,
+      ingestIntervalMinutes: 60,
+    },
+    approve: async () => {
+      expect.fail("approve() must not be called — job history stays on device");
+      return false;
+    },
+  } as unknown as SoarliContext;
+}
+
+function ctx(over: Partial<AgentContext> = {}): AgentContext {
+  return {
+    app: mockApp(),
+    uid: "u1",
+    jobs: [],
+    applications: [],
+    feeds: [],
+    store: new MemoryAgentStore(),
+    now: NOW_DEC9,
+    legacy: { runtime: { ...RUNTIME }, recentMessages: [] },
+    ...over,
+  };
+}
+
+async function primedCtx(now = NOW_DEC9): Promise<AgentContext> {
+  const store = new MemoryAgentStore();
+  const applications = buildApps();
+  await seedWeaknesses(store, applications);
+  return ctx({ store, applications, now });
+}
+
+function withFocus(c: AgentContext, out: Awaited<ReturnType<typeof runManager>>): AgentContext {
+  return {
+    ...c,
+    legacy: {
+      runtime: { ...RUNTIME, ...(out.runtime ?? {}), conversationFocus: out.runtime?.conversationFocus ?? null },
+      recentMessages: [out.reply],
+    },
+  };
+}
+
+describe("chatScope.e2e (Phase 7)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", () => {
+      throw new Error("fetch blocked in chatScope.e2e");
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("1. Last 30 days learn: dbt Pattern · 5, Data & Analytics · 10 of 12", async () => {
+    const c = await primedCtx();
+    const month = await runManager({ text: "Review my rejections for Last 30 days" }, c, AGENT_REGISTRY);
+    assertClean(month.reply.text, "month review");
+    expect(month.reply.text).toMatch(/\*\*Last 30 days\*\*/);
+    expect(month.reply.text).toMatch(/12 /);
+
+    const learn = await runManager(
+      { text: "What should I learn next? (Last 30 days)" },
+      withFocus(c, month),
+      AGENT_REGISTRY,
+    );
+    assertClean(learn.reply.text, "month learn");
+    expect(learn.reply.text).toMatch(/12 rejection/i);
+    expect(learn.reply.text).toMatch(/the last 30 days/i);
+    expect(learn.reply.text).toMatch(/dbt/i);
+    expect(learn.reply.text).toMatch(/Pattern · 5/);
+    expect(learn.reply.text).toMatch(/Data & Analytics.*Pattern · 10 of 12/s);
+    expect(learn.reply.text).not.toMatch(/ats_screening|Nothing repeats|won't substitute/i);
+    expect(learn.runtime?.conversationFocus?.lastScope?.period).toBe("last 30 days");
+  });
+
+  it("2. Last week learn: Siemens only, one data point once, widen chips", async () => {
+    const c = await primedCtx();
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, AGENT_REGISTRY);
+    assertClean(week.reply.text, "week review");
+    expect(week.reply.text).toMatch(/Siemens/);
+    expect(week.reply.text).not.toMatch(/\bdbt\b|\bAirflow\b/i);
+
+    const learn = await runManager(
+      { text: "What should I learn next? (Last week)" },
+      withFocus(c, week),
+      AGENT_REGISTRY,
+    );
+    assertClean(learn.reply.text, "week learn");
+    expect(learn.reply.text).toMatch(/one data point/i);
+    expect((learn.reply.text.match(/one data point/gi) ?? []).length).toBe(1);
+    expect(learn.reply.text).toMatch(/Siemens/i);
+    expect(learn.reply.text).not.toMatch(/\bdbt\b|\bAirflow\b/i);
+    const chips =
+      learn.reply.rich?.kind === "choices" ? learn.reply.rich.choices.map((x) => x.label) : [];
+    expect(chips).toContain("Use all history");
+    expect(chips.some((l) => /Stay with last week/i.test(l))).toBe(true);
+  });
+
+  it("3. Empty week (16 Dec) learn: no tips, no one data point, no dbt", async () => {
+    const c = await primedCtx(NOW_DEC16);
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, AGENT_REGISTRY);
+    const learn = await runManager(
+      { text: "What should I learn next? (Last week)" },
+      withFocus(c, week),
+      AGENT_REGISTRY,
+    );
+    assertClean(learn.reply.text, "empty week learn");
+    expect(learn.reply.text).toMatch(/no rejections/i);
+    expect(learn.reply.text).not.toMatch(/one data point/i);
+    expect(learn.reply.text).not.toMatch(/\bdbt\b/i);
+    expect(learn.reply.text).not.toMatch(/Focus first|Start here|http/i);
+  });
+
+  it("4. Period follow-ups after Last week review stay local", async () => {
+    const c = await primedCtx();
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, AGENT_REGISTRY);
+    expect(week.runtime?.conversationFocus?.lastPeriod).toBe("last week");
+
+    for (const phrase of ["and for the month?", "and this month?", "und im letzten Monat?"]) {
+      const out = await runManager({ text: phrase }, withFocus(c, week), AGENT_REGISTRY);
+      assertClean(out.reply.text, phrase);
+      expect(out.reply.text, phrase).toMatch(/\*\*Last 30 days\*\*/);
+      expect(out.runtime?.conversationFocus?.lastPeriod, phrase).toBe("last 30 days");
+      expect(out.run.steps.every((s) => s.where !== "CLOUD"), phrase).toBe(true);
+    }
+
+    const overall = await runManager({ text: "and overall?" }, withFocus(c, week), AGENT_REGISTRY);
+    assertClean(overall.reply.text, "and overall?");
+    expect(overall.reply.text).toMatch(/\*\*All history\*\*/);
+    expect(overall.runtime?.conversationFocus?.lastPeriod).toBe("all history");
+    expect(overall.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+  });
+
+  it("5. Phase 4 routing rows: right agent, no cloud", async () => {
+    const c = await primedCtx();
+    const cases: Array<{ text: string; expectAgent?: string; expectText?: RegExp; notText?: RegExp }> = [
+      { text: "what was the problem this week?", expectText: /\*\*Last week\*\*/ },
+      { text: "what was the problem this month?", expectText: /\*\*Last 30 days\*\*/ },
+      { text: "what went wrong with my applications last week?", expectText: /\*\*Last week\*\*/ },
+      { text: "Was war diese Woche das Problem?", expectText: /\*\*Last week\*\*/ },
+      { text: "Woran lag es diesen Monat?", expectText: /\*\*Last 30 days\*\*/ },
+      { text: "Analysiere meine Absagen der letzten Woche", expectText: /\*\*Last week\*\*/ },
+      { text: "what should I learn from last week?", expectAgent: "learningCoach", expectText: /one data point|Siemens|What to learn next/i },
+      { text: "tips for this month", expectAgent: "learningCoach", expectText: /dbt|What to learn next|last 30 days/i },
+      { text: "was soll ich als nächstes lernen?", expectAgent: "learningCoach" },
+      { text: "what skills would help me most right now", expectAgent: "learningCoach" },
+      { text: "Welche Skills fehlen mir?", expectAgent: "learningCoach" },
+      { text: "What went wrong at Siemens?", expectAgent: "interviewCoach", expectText: /Siemens/i },
+      { text: "Show me everything connected to Siemens", expectText: /Siemens/i, notText: /```json/ },
+    ];
+
+    for (const row of cases) {
+      let out: Awaited<ReturnType<typeof runManager>>;
+      try {
+        out = await runManager({ text: row.text }, c, AGENT_REGISTRY);
+      } catch (e) {
+        throw new Error(`failed on: ${row.text}\n${e instanceof Error ? e.stack : e}`);
+      }
+      assertClean(out.reply.text, row.text);
+      expect(out.run.steps.every((s) => s.where !== "CLOUD"), row.text).toBe(true);
+      if (row.expectAgent) {
+        expect(out.run.agents, row.text).toContain(row.expectAgent);
+      }
+      if (row.expectText) expect(out.reply.text, row.text).toMatch(row.expectText);
+      if (row.notText) expect(out.reply.text, row.text).not.toMatch(row.notText);
+    }
+  });
+
+  it("6. Note migration: rich notes kept; Siemens create-command cleared; review says No notes saved", async () => {
+    const rich = [
+      "I applied for the Product Manager role at Siemens through a referral; the recruiter said they wanted more B2B experience.",
+      "Just applied at Siemens via Anna (referral). Follow up with her on Friday.",
+    ];
+    for (const note of rich) {
+      const app = {
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          status: "rejected",
+          now: NOW_DEC9,
+        }),
+        id: "siemens_rich",
+        notes: note,
+      };
+      expect(migrateApplicationNotes(app).notes).toBe(note);
+    }
+
+    const c = await primedCtx();
+    const siemens = c.applications.find((a) => a.id === "siemens1")!;
+    expect(migrateApplicationNotes(siemens).notes).toBe("");
+
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, AGENT_REGISTRY);
+    expect(week.reply.text).toMatch(/No notes saved/i);
+    expect(week.reply.text).not.toMatch(/Notes say:.*just applied/i);
+  });
+
+  it("7. Forbidden strings never appear on review or learn answers", async () => {
+    const c = await primedCtx();
+    const answers: string[] = [];
+    for (const text of [
+      "Review my rejections for All history",
+      "Review my rejections for Last 30 days",
+      "Review my rejections for Last week",
+      "What should I learn next?",
+      "What should I learn next? (Last 30 days)",
+      "What should I learn next? (Last week)",
+      "Show me everything connected to Siemens",
+      "What went wrong at Siemens?",
+    ]) {
+      const out = await runManager({ text }, c, AGENT_REGISTRY);
+      answers.push(out.reply.text);
+      assertClean(out.reply.text, text);
+    }
+    expect(answers.join("\n")).not.toMatch(/\*\*airflow\*\*/i);
+  });
+});

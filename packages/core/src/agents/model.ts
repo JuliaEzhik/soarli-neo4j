@@ -110,7 +110,10 @@ export type WeaknessEvidenceOrigin = "your_notes" | "cv_analysis" | "stage_templ
 
 /** One application (or CV-job compare) that revealed this gap. */
 export interface WeaknessEvidence {
+  /** Tracker application id when known. Older Job Scout writes may store a job id here. */
   applicationId: string;
+  /** Feed/job id from Top matches — used to resolve applicationId at read time. */
+  jobId?: string;
   company: string;
   stage?: string;
   origin: WeaknessEvidenceOrigin;

@@ -3,12 +3,16 @@
  * Never invent reasons; surface level + evidence counts from the graph.
  */
 import {
+  classifyRejectionStage,
   detectGraphRead as detectGraphReadFromNl,
   everythingForCompany,
+  REJECTION_STAGE_SHORT,
   rejectionsByIndustry,
+  userFacingAppNotes,
   whatToLearnNext,
   whatWentWrong,
   whereToFocus,
+  type Application,
   type GraphReadKind as CoreGraphReadKind,
   type GraphSession,
   type GraphStatement,
@@ -210,6 +214,70 @@ function formatRejectionsByIndustry(rows: Record<string, unknown>[]): string {
   return lines.join("\n");
 }
 
+function asList(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value) ? value.filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object") : [];
+}
+
+/** Plain-text company history — never dump raw JSON to chat. */
+export function formatEverythingForCompany(rows: Record<string, unknown>[], companyHint = ""): string {
+  if (!rows.length) {
+    return companyHint
+      ? `Nothing connected to ${companyHint} in your applications yet.`
+      : "Nothing connected to that company in your applications yet.";
+  }
+  const row = rows[0]!;
+  const company = String(row.company ?? (companyHint || "that company"));
+  const industry = row.industry ? String(row.industry) : "";
+  const apps = asList(row.applications).filter((a) => a.applicationId || a.status);
+  const jobs = asList(row.jobs).filter((j) => j.title || j.jobId);
+  const rejections = asList(row.rejections).filter((r) => r.rejectionId || r.date);
+  const lines = [`**${company}**${industry ? ` · ${industry}` : ""}`, ""];
+  if (apps.length) {
+    lines.push("Applications:");
+    for (const a of apps.slice(0, 12)) {
+      const date = a.date ? String(a.date).slice(0, 10) : "";
+      const status = a.status ? String(a.status) : "unknown";
+      lines.push(`- ${date ? `${date} · ` : ""}${status}`);
+    }
+    lines.push("");
+  }
+  if (rejections.length) {
+    lines.push("Rejections logged:");
+    for (const r of rejections.slice(0, 8)) {
+      const date = r.date ? String(r.date).slice(0, 10) : "";
+      lines.push(`- ${date || "date unknown"}`);
+    }
+    lines.push("");
+  }
+  if (jobs.length && !apps.length) {
+    lines.push("Jobs on file:");
+    for (const j of jobs.slice(0, 8)) {
+      lines.push(`- ${String(j.title || j.jobId || "role")}`);
+    }
+    lines.push("");
+  }
+  if (lines.length <= 2) {
+    return `I have ${company} in your graph, but no application details to show yet.`;
+  }
+  return lines.join("\n").trim();
+}
+
+/** Tracker-only company summary when Relate has no rows (still local — never cloud). */
+export function formatCompanyFromApplications(apps: Application[], companyName: string): string {
+  const want = companyName.trim().toLowerCase();
+  const hits = apps.filter((a) => a.company_name.trim().toLowerCase() === want || a.company_name.toLowerCase().includes(want));
+  if (!hits.length) return `Nothing connected to ${companyName} in your applications yet.`;
+  const lines = [`**${hits[0]!.company_name}**`, "", "Applications:"];
+  for (const a of hits.slice(0, 12)) {
+    const date = a.applied_on || (a.appliedAt ? new Date(a.appliedAt).toISOString().slice(0, 10) : "");
+    const stage = a.status === "rejected" ? REJECTION_STAGE_SHORT[classifyRejectionStage(a)] : a.status;
+    lines.push(`- ${date ? `${date} · ` : ""}${a.vacancy_title || "role"} · ${a.status}${a.status === "rejected" ? ` (stopped at ${stage})` : ""}`);
+    const notes = userFacingAppNotes(a);
+    if (notes) lines.push(`  Note: “${notes.slice(0, 160)}${notes.length > 160 ? "…" : ""}”`);
+  }
+  return lines.join("\n").trim();
+}
+
 function formatWhatToLearnNext(rows: Record<string, unknown>[]): string {
   // Prefer Learning Coach's buildLearningPlan for chat; this path is unused for whatToLearnNext compose.
   if (!rows.length) {
@@ -249,7 +317,9 @@ export async function readGraphForChat(ctx: AgentContext, text: string, kind: Gr
   } else if (kind === "rejectionsByIndustry") {
     statement = rejectionsByIndustry({ userId });
   } else if (kind === "everythingForCompany") {
-    const m = text.match(/(?:connected to|everything (?:about|for|on))\s+(.+?)(?:\?|$)/i);
+    const m = text.match(
+      /(?:connected to|everything (?:about|for|on)|history with)\s+(.+?)(?:\?|$)/i,
+    );
     const name = m?.[1]?.trim().replace(/[.?]$/, "") || null;
     if (!name) return null;
     statement = everythingForCompany({ name });
@@ -264,9 +334,13 @@ export async function readGraphForChat(ctx: AgentContext, text: string, kind: Gr
   else if (kind === "whatToLearnNext") formatted = formatWhatToLearnNext(rows);
   else if (kind === "rejectionsByIndustry") formatted = formatRejectionsByIndustry(rows);
   else {
+    const m = text.match(
+      /(?:connected to|everything (?:about|for|on)|history with)\s+(.+?)(?:\?|$)/i,
+    );
+    const companyName = m?.[1]?.trim().replace(/[.?]$/, "") || "";
     formatted = rows.length
-      ? `Company graph snapshot:\n\`\`\`json\n${JSON.stringify(rows, null, 2).slice(0, 2500)}\n\`\`\``
-      : "Nothing connected to that company in your applications yet.";
+      ? formatEverythingForCompany(rows, companyName)
+      : formatCompanyFromApplications(ctx.applications, companyName);
   }
   return { kind, queryName, text: formatted, rows };
 }
@@ -298,13 +372,35 @@ export async function whatWentWrongForApp(
 export async function learnNextFromGraph(
   session: GraphSession,
   userId: string,
-): Promise<Array<{ insight: string; level: string; courses: Array<{ title: string; provider: string; url: string; free: boolean }> }>> {
+): Promise<
+  Array<{
+    insight: string;
+    level: string;
+    evidenceCount: number;
+    courses: Array<{ title: string; provider: string; url: string; free: boolean }>;
+  }>
+> {
   const uid = await resolveGraphUserId(session, userId);
   const { rows } = await runRows(session, whatToLearnNext({ userId: uid }));
-  const byInsight = new Map<string, { insight: string; level: string; courses: Array<{ title: string; provider: string; url: string; free: boolean }> }>();
+  const byInsight = new Map<
+    string,
+    {
+      insight: string;
+      level: string;
+      evidenceCount: number;
+      courses: Array<{ title: string; provider: string; url: string; free: boolean }>;
+    }
+  >();
   for (const r of rows) {
     const insight = String(r.insight ?? "");
-    const entry = byInsight.get(insight) ?? { insight, level: String(r.insightLevel ?? ""), courses: [] };
+    const evidenceCount = Number(r.evidenceCount ?? r.evidenceLinks ?? 0);
+    const entry = byInsight.get(insight) ?? {
+      insight,
+      level: String(r.insightLevel ?? ""),
+      evidenceCount: 0,
+      courses: [],
+    };
+    entry.evidenceCount = Math.max(entry.evidenceCount, evidenceCount);
     const title = String(r.title ?? "");
     if (title && !entry.courses.some((c) => c.title === title)) {
       entry.courses.push({

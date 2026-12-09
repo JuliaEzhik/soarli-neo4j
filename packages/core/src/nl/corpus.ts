@@ -45,6 +45,11 @@ graph/whatWentWrong | is there a pattern in my rejections
 graph/whatWentWrong | why does nobody hire me
 graph/whatWentWrong | how can i get fewer rejections
 graph/whatWentWrong | what do all my no's have in common
+graph/whatWentWrong | what was the problem this week?
+graph/whatWentWrong | what went wrong with my applications last week?
+graph/whatWentWrong | Was war diese Woche das Problem?
+graph/whatWentWrong | Woran lag es diesen Monat?
+graph/whatWentWrong | Analysiere meine Absagen der letzten Woche
 graph/rejectionsByIndustry | which industries reject me most
 graph/rejectionsByIndustry | am i getting more nos in fintech than in health?
 graph/whereToFocus | where should I focus my search
@@ -131,6 +136,9 @@ learningCoach | i want to level up before the next round
 learningCoach | what can i read or watch to prepare for system design
 learningCoach | got any resources for my weak spots
 learningCoach | what should I work on
+learningCoach | what should I learn from last week?
+learningCoach | tips for this month
+learningCoach | Welche Skills fehlen mir?
 optimizer:evaluate | is this cover letter any good: Dear team, I am excited to apply because I love data and I am a fast learner.
 optimizer:evaluate | rate my answer please
 optimizer:evaluate | does this email sound ok?
@@ -151,13 +159,42 @@ graph/whatWentWrong | warum bekomme ich ständig Absagen?
 graph/whatWentWrong | was sollte ich nach meinen Absagen verbessern?
 manager | Danke dir!
 learningCoach | gibt es Kurse, die mir helfen würden?
+learningCoach:search_online | search online for dbt
+learningCoach:search_online | find courses for SQL window functions
+jobScout:legacy | Find me some product analyst openings around Berlin
+jobScout:cv_tips | Can you tell me what to tweak on my CV for this role?
+tracker | I sent my application to Bosch this morning
+interviewCoach:legacy | I have a second round with N26 next Tuesday. Help me prep
+interviewCoach:patterns | Did I come across clearly in my last interview?
+optimizer:evaluate | This sounds stiff. Make it more like me
+graph/rejectionsByIndustry | Which sector has rejected me the most?
+tracker | Show me the applications I still have in progress
+tracker | Zalando just emailed to say they went with someone else
+jobScout:top_matches | Anything remote in climate tech that fits my background?
+interviewCoach:legacy | Ich habe morgen ein Vorstellungsgespräch bei Bosch, kannst du mich vorbereiten?
+jobScout:legacy | Show me entry-level UX researcher jobs in Munich
+jobScout:legacy | Could you look for part-time roles at green energy startups?
+jobScout:cv_tips | What should I emphasize on my CV for the Celonis position?
+tracker | I submitted an application to HelloFresh this afternoon
+tracker | Miro passed on me today after the phone screen
+tracker | Which applications are waiting on a response from them?
+interviewCoach:legacy | I made it to the onsite at SAP. Help me practice for it
+graph/whatWentWrong | Across my unsuccessful applications, what keeps repeating?
+graph/rejectionsByIndustry | Compare my rejection rates in retail versus SaaS
+graph/whatToLearnNext | What skill gap is most likely holding back my search?
+graph/everythingForCompany | Give me the full history of my conversations with Celonis
+graph/alreadyApplied | This HelloFresh vacancy looks familiar. Have I sent an application already?
+learningCoach | Recommend a practical resource for practicing product case interviews
+manager:daily_plan | Help me choose the three most useful job-search tasks for today
+interviewCoach:from_application | Why did SAP reject me?
+optimizer:progress | What should I improve in my cover letters?
 `.trim();
 
 export const NL_CORPUS: CorpusCase[] = APPENDIX_A.split("\n")
   .map(parseCorpusLine)
   .filter((c): c is CorpusCase => Boolean(c));
 
-export const NL_COMPANIES = ["Siemens", "SAP", "Zalando"];
+export const NL_COMPANIES = ["Siemens", "SAP", "Zalando", "Celonis", "HelloFresh", "Miro", "Bosch", "N26"];
 
 /** Ambiguous phrases (Appendix): must clarify with 2–3 chips, or state an assumption — never silence/repeat. */
 export const NL_AMBIGUOUS: string[] = [
@@ -200,6 +237,11 @@ export const NL_FOLLOWUPS: FollowUpCase[] = [
   { name: "coach SAP", prevAgent: "interviewCoach", prevIntent: "from_application", phrase: "and for the SAP one?", expectAgent: "interviewCoach" },
   { name: "learning video", prevAgent: "learningCoach", prevIntent: "recommend", phrase: "anything shorter, like a video?", expectAgent: "learningCoach" },
   { name: "rewrite then", prevAgent: "optimizer", prevIntent: "evaluate", phrase: "ok rewrite it then", expectNote: "resolved from context" },
+  { name: "watch instead", prevAgent: "learningCoach", prevIntent: "recommend", phrase: "Something I can watch instead?", expectAgent: "learningCoach", expectIntent: "recommend", expectNote: "format" },
+  { name: "yep send version", prevAgent: "writer", prevIntent: "cover_letter", phrase: "Yep, send that version", expectAgent: "writer", expectNote: "accepted offer" },
+  { name: "their interview process", prevAgent: "manager", prevIntent: "general", phrase: "What about their interview process?", expectAgent: "interviewCoach", expectNote: "interview" },
+  { name: "cv this role", prevAgent: "jobScout", prevIntent: "top_matches", phrase: "Can you tell me what to tweak on my CV for this role?", expectAgent: "jobScout", expectIntent: "cv_tips" },
+  { name: "miro stages", prevAgent: "manager", prevIntent: "general", phrase: "How many stages do they usually have?", expectAgent: "interviewCoach", expectNote: "interview" },
 ];
 
 /** Lightweight tag inference for report tables (corpus phrases are never registry seeds). */

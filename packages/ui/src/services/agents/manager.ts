@@ -10,6 +10,7 @@ import {
   isSpecialist,
   matchesClarifyChip,
   maybeRejectionReview,
+  parsePeriod,
   planFollowUps,
   randomId,
   rejectionReport,
@@ -30,7 +31,7 @@ import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import type { AssistantChoiceOption, AssistantMessage } from "../assistant/types.ts";
 import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
-import { detectGraphRead, readGraphForChat } from "./graphReads.ts";
+import { detectGraphRead, formatCompanyFromApplications, readGraphForChat } from "./graphReads.ts";
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
 import { companyHints, hasPendingTrackerFlow, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
@@ -54,11 +55,8 @@ const MAX_CHAIN = 2;
 const reviewPeriods = ["All history", "Last 30 days", "Last week"] as const;
 const reviewPrompt = "Which applications should I compare? Choose a period by the date you applied.";
 
-function reviewPeriod(text: string) {
-  if (/\b(?:all history|all time|entire history)\b/i.test(text)) return "all history";
-  if (/\b(?:last|past) 30 days\b/i.test(text)) return "last 30 days";
-  if (/\b(?:last week|(?:last|past) 7 days)\b/i.test(text)) return "last week";
-  return null;
+function reviewPeriod(text: string): ReviewPeriod | null {
+  return parsePeriod(text);
 }
 
 /** Historical fit is stored with the tracker card, not the current CV or an aggregate graph insight. */
@@ -71,9 +69,12 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
     (typeof follow?.args?.period === "string" ? follow.args.period : null) ||
     (followGraph && focus?.lastPeriod ? focus.lastPeriod : null);
   const previous = ctx.legacy?.recentMessages.filter(m => m.role === "assistant" && m.status !== "pending").at(-1);
+  // Only bare period chip answers (or short period phrases) — not "What should I learn next? (Last week)".
   const answeringPrompt = previous?.rich?.kind === "choices" &&
     previous.rich.choices.some(choice => choice.id === "review-period-0") &&
-    /^(?:please[ ,]+)?(?:the )?(?:all history|all time|entire history|(?:last|past) (?:30|7) days|last week)(?:[ ,]+please)?[.!]?$/i.test(req.text.trim());
+    Boolean(parsePeriod(req.text)) &&
+    !/\blearn\b|\btips?\b|\bskills?\b|\blernen\b/i.test(req.text) &&
+    req.text.trim().length <= 48;
   const companies = companyHints(ctx);
   if (!answeringPrompt && detectGraphRead(req.text, companies) !== "whatWentWrong" && !followGraph) return null;
   const started = performance.now();
@@ -523,21 +524,38 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const graphKind = detectGraphRead(text, companies);
   // whatToLearnNext: Learning Coach builds one plan (weaknesses + optional graph enrichment).
   // Never prepend the empty-state graph string or join with "---".
-  if (ctx.graph && graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext") {
+  if (graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext") {
     const tGraph = performance.now();
     try {
-      const read = await readGraphForChat(ctx, text, graphKind);
-      if (read) {
-        graphText = read.text;
-        steps.push({
-          agent: "manager",
-          action: "read from graph",
-          ok: true,
-          ms: Math.round(performance.now() - tGraph),
-          engine: "rules",
-          where: "LOCAL",
-          note: read.queryName,
-        });
+      if (ctx.graph) {
+        const read = await readGraphForChat(ctx, text, graphKind);
+        if (read) {
+          graphText = read.text;
+          steps.push({
+            agent: "manager",
+            action: "read from graph",
+            ok: true,
+            ms: Math.round(performance.now() - tGraph),
+            engine: "rules",
+            where: "LOCAL",
+            note: read.queryName,
+          });
+        }
+      } else if (graphKind === "everythingForCompany") {
+        const m = text.match(/(?:connected to|everything (?:about|for|on)|history with)\s+(.+?)(?:\?|$)/i);
+        const name = m?.[1]?.trim().replace(/[.?]$/, "") || "";
+        if (name) {
+          graphText = formatCompanyFromApplications(ctx.applications, name);
+          steps.push({
+            agent: "manager",
+            action: "company summary from tracker",
+            ok: true,
+            ms: Math.round(performance.now() - tGraph),
+            engine: "rules",
+            where: "LOCAL",
+            note: name.slice(0, 40),
+          });
+        }
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -550,6 +568,36 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         note: msg.slice(0, 120),
       });
     }
+  }
+
+  // Local company / theme graph answers must never fall through to cloud/legacy.
+  if (
+    graphText &&
+    (graphKind === "everythingForCompany" ||
+      graphKind === "whereToFocus" ||
+      graphKind === "rejectionsByIndustry")
+  ) {
+    const focus = updateFocusFromTurn({
+      prev: ctx.legacy?.runtime?.conversationFocus,
+      primary: {
+        agent: "manager",
+        intent: "general",
+        ok: true,
+        args: { graphKind },
+        handoffs: [],
+        choices: [],
+      },
+      graphKind,
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: graphText,
+      intent: "general",
+      reason: decision.reason || `local ${graphKind}`,
+      focus,
+      source: decision.source,
+      args: { graphKind, ...decision.args },
+    });
   }
 
   // Inherit review/learning AnswerScope for Learning Coach (chips + typed follow-ups).
@@ -565,6 +613,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     const periodArg =
       (typeof decision.args.period === "string" && decision.args.period) ||
       fromChip ||
+      parsePeriod(text) ||
       (isAnswerScopeFresh(focusScope?.turnsSinceFocus) ? focusScope?.lastScope?.period ?? focusScope?.lastPeriod : null);
     if (periodArg) {
       // Rebuild scope in Learning Coach from period — do not reuse a prior thin lastScope when period changed.

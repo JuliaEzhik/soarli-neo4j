@@ -8,9 +8,11 @@ import {
   interviewPrepBriefingPrompt,
   interviewPrepSystem,
   jdQualityPrompt,
+  learningSearchPrompt,
   researchPrompt,
   type InterviewPrepBriefingInput,
   type Job,
+  type LearningSearchNeedTag,
   type ParsedJob,
 } from "@soarli/core";
 import type { ChatSession } from "firebase/ai";
@@ -162,6 +164,41 @@ export async function interviewPrepBriefing(ctx: SoarliContext, input: Interview
         "Only the anonymized profile and public job/interview facts are included — not your raw CV.",
       ],
       ctx: leakCtx(ctx),
+    }),
+  );
+  return ctx.runner.grounded(prompt);
+}
+
+/**
+ * Opt-in Google Search for Learning Coach: skill/gap labels + fixed need tag only.
+ * Never sends CV, notes, company names, or anonymized profile.
+ */
+export async function searchLearningResources(
+  ctx: SoarliContext,
+  input: { gaps: string[]; needTag?: LearningSearchNeedTag | string },
+): Promise<GroundedResult> {
+  const gaps = [...new Set(input.gaps.map((g) => g.trim()).filter(Boolean))].slice(0, 3);
+  if (!gaps.length) throw new Error("No skill gap to search for.");
+  const needTag = (input.needTag || "skill practice").trim();
+  const prompt = learningSearchPrompt(gaps, needTag);
+  await gate(
+    ctx,
+    buildCloudPreview({
+      task: "learningSearch",
+      title: "Search learning resources online",
+      fields: [
+        { label: "Gaps", value: gaps.join(", ") },
+        { label: "Need tag", value: needTag },
+        { label: "Format", value: "free course or docs" },
+      ],
+      prompt,
+      model: ctx.cfg.researchModel,
+      notes: [
+        "Grounding with Google Search is enabled for this request.",
+        "Only the skill labels above are sent — not your CV, notes, or company names.",
+      ],
+      ctx: leakCtx(ctx),
+      allowedGaps: gaps,
     }),
   );
   return ctx.runner.grounded(prompt);

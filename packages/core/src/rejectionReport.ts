@@ -2,8 +2,14 @@
  * Period-scoped rejection review: one answer from applications sent in the chosen window.
  * Themes and evidence levels are recomputed inside the period (never all-history Insight nodes).
  */
-import { classifyRejectionStage, collectApplicationNotes, REJECTION_STAGE_LABEL } from "./agents/rejectionStage.ts";
+import {
+  classifyRejectionStage,
+  collectApplicationNotes,
+  REJECTION_STAGE_LABEL,
+  REJECTION_STAGE_SHORT,
+} from "./agents/rejectionStage.ts";
 import type { ComputedInsight } from "./graph/insights.ts";
+import { stageLabel } from "./graph/stages.ts";
 import {
   applicationAppliedDay,
   periodWindow,
@@ -88,21 +94,21 @@ function levelLabel(level: string): string {
   return "Observation";
 }
 
-function stageLabel(raw: string): string {
-  const map: Record<string, string> = {
-    ats_screening: "CV screening",
-    recruiter: "recruiter / HR screen",
-    hiring_manager: "hiring-manager round",
-    technical: "a technical round",
-    case_study: "a case study / take-home",
-    final: "a final round",
-    offer: "offer stage",
-  };
-  return map[raw] ?? raw.replace(/_/g, " ");
+
+/** Display label for themes — never print raw ids like **airflow**. */
+function insightDisplayName(insight: ComputedInsight): string {
+  if (insight.dimension === "stage") return stageLabel(insight.label);
+  if (insight.dimension === "gap") {
+    return insight.label
+      .split(/\s+/)
+      .map((w) => (w.length <= 3 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+      .join(" ");
+  }
+  return insight.label;
 }
 
 function formatTheme(insight: ComputedInsight, rejectionTotal: number): string {
-  const name = insight.dimension === "stage" ? stageLabel(insight.label) : insight.label;
+  const name = insightDisplayName(insight);
   return `**${name}** (${dimKind(insight.dimension)}) · ${levelLabel(insight.level)} · ${insight.evidenceCount} of ${rejectionTotal} rejections`;
 }
 
@@ -119,11 +125,18 @@ function shortPeriod(period: Period): string {
 }
 
 function quoteNotes(app: Application): string | null {
-  const notes = collectApplicationNotes(app).map((n) => n.text.trim()).filter(Boolean);
-  if (!notes.length) return null;
-  const raw = notes[0];
+  const chunks = collectApplicationNotes(app).filter((n) => n.text.trim());
+  if (!chunks.length) return null;
+  const chunk = chunks[0]!;
+  const raw = chunk.text.trim();
   const clipped = raw.length > 150 ? `${raw.slice(0, 150)}…` : raw;
-  return `Notes say: “${clipped}”`;
+  const company = app.company_name?.trim() || "Application";
+  const round =
+    chunk.source === "step_interview" || chunk.source === "step_personal"
+      ? chunk.label.replace(/\s*·\s*(personal|interview) notes$/i, "").trim() ||
+        REJECTION_STAGE_SHORT[classifyRejectionStage(app)]
+      : REJECTION_STAGE_SHORT[classifyRejectionStage(app)];
+  return `${company} — ${round} note: “${clipped}”`;
 }
 
 function observationDetail(app: Application): string {
@@ -149,14 +162,20 @@ function nextStepFromEvidence(insights: ComputedInsight[], rejected: Application
   const patterns = insights.filter(i => i.level === "pattern");
   const possible = insights.filter(i => i.level === "possible_pattern");
   if (patterns.length) {
-    const top = patterns[0];
-    const name = top.dimension === "stage" ? stageLabel(top.label) : top.label;
-    return `I’d practice **${name}** first (${dimKind(top.dimension)}). Ask “what should I learn next?” for concrete resources.`;
+    const top = patterns.find((i) => i.dimension !== "stage") ?? null;
+    if (top) {
+      return `I’d practice **${insightDisplayName(top)}** first (${dimKind(top.dimension)}). Ask “what should I learn next?” for concrete resources.`;
+    }
+    const stageName = stageLabel(patterns[0]!.label);
+    return `Most of these stopped at ${stageName}, so matching your CV to the posting is the first thing to fix. Ask “what should I learn next?” for concrete resources.`;
   }
   if (possible.length) {
-    const top = possible[0];
-    const name = top.dimension === "stage" ? stageLabel(top.label) : top.label;
-    return `Keep an eye on **${name}** (${dimKind(top.dimension)}) — it showed up twice. Add interview notes so a clearer pattern can form.`;
+    const top = possible.find((i) => i.dimension !== "stage") ?? possible[0]!;
+    if (top.dimension === "stage" && possible.every((i) => i.dimension === "stage")) {
+      const stageName = stageLabel(top.label);
+      return `Most of these stopped at ${stageName}, so matching your CV to the posting is the first thing to fix. Add interview notes so a clearer skill pattern can form.`;
+    }
+    return `Keep an eye on **${insightDisplayName(top)}** (${dimKind(top.dimension)}) — it showed up twice. Add interview notes so a clearer pattern can form.`;
   }
   if (progress.length) {
     return `You already have progress on other applications — keep tracking rejections and notes so shared themes can show up.`;

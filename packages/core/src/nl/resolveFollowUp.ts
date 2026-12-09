@@ -1,6 +1,7 @@
 import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
+import { parsePeriod } from "../period.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
@@ -20,13 +21,6 @@ function decide(
   followUps?: RouteDecision["followUps"],
 ): RouteDecision {
   return { agent, intent, args, confidence: 1, source: "context", reason, followUps };
-}
-
-function parsePeriod(t: string): string | null {
-  if (/\b(?:all history|all time|entire history)\b/i.test(t)) return "all history";
-  if (/\b(?:last|past) 30 days\b/i.test(t)) return "last 30 days";
-  if (/\b(?:last week|(?:last|past) 7 days)\b/i.test(t)) return "last week";
-  return null;
 }
 
 function ordinalIndex(t: string, n: number): number | null {
@@ -56,7 +50,7 @@ function looksLikeTopicChange(text: string, companies: string[]): boolean {
   const t = text.trim();
   if (t.length < 12) return false;
   if (
-    /^(and |what about|how about|the |yes|sure|ok|make it|rewrite|why\b|which ones|show me|details|more |only |anything |last |all time|use all history|stay with|do it|go ahead|ja bitte)/i.test(
+    /^(and |what about|how about|und |the |yes|yep|sure|ok|make it|make my cv|rewrite|ok rewrite|why\b|which ones|show me|details|more |only |anything |last |this |the month|the week|all time|overall|use all history|stay with|do it|go ahead|ja bitte|can you tell me|something i can|search online|how many stages)/i.test(
       t,
     )
   ) {
@@ -85,10 +79,28 @@ export function resolveFollowUp(
   const t = normalizeText(raw);
   const company = findCompanyMention(raw, companies);
 
-  // Learning scope chips / typed period switch ("Use all history for tips", "Stay with last week…").
+  // Learning scope chips / elliptical period switch ("Use all history for tips", "and for the month?").
   if (focus.lastAgent === "learningCoach") {
+    const onlineGap = raw.match(
+      /(?:search online for|find courses? for|online (?:courses?|resources?) for)\s+(.+?)(?:\?|$)/i,
+    );
+    if (onlineGap) {
+      const gap = onlineGap[1]!.trim().replace(/[.?]$/, "");
+      return {
+        decision: decide("learningCoach", "search_online", "resolved from context: search online for gap", {
+          gap: gap || focus.lastLearningGapLabels[0] || "",
+        }),
+        note: `resolved from context: search online for ${gap || "last gap"}`,
+      };
+    }
     const learnPeriod = parsePeriod(raw);
-    if (learnPeriod && (/\b(for )?tips\b/i.test(raw) || /\buse all history\b|\bstay with\b/i.test(raw))) {
+    if (
+      learnPeriod &&
+      (/\b(for )?tips\b/i.test(raw) ||
+        /\buse all history\b|\bstay with\b/i.test(raw) ||
+        /\b(?:and|what about|how about|und)\b/i.test(raw) ||
+        raw.trim().length < 40)
+    ) {
       return {
         decision: decide("learningCoach", "recommend", "resolved from context: learning scope period", {
           period: learnPeriod,
@@ -121,8 +133,10 @@ export function resolveFollowUp(
   }
 
   // Affirm last offered chip / handoff (draft only — never send).
-  if (/^(yes|yep|yeah|sure|ok|okay|go ahead|do it|yes do it|please do|ja|ja bitte)([.!\s]|$)/i.test(raw)) {
-    if (focus.lastOffer?.to && focus.lastOffer.intent) {
+  const bareAffirm = /^(yes|yep|yeah|sure|ok|okay|go ahead|do it|yes do it|please do|ja|ja bitte)([.!\s,]|$)/i.test(raw);
+  const affirmWithAction = /^(yep|yes|yeah|sure|ok|okay)[,!]?\s+(send|use|take|keep)\b/i.test(raw);
+  if ((bareAffirm || affirmWithAction) && focus.lastOffer) {
+    if (focus.lastOffer.to && focus.lastOffer.intent) {
       return {
         decision: decide(focus.lastOffer.to, focus.lastOffer.intent, "resolved from context: accepted offer", {
           ...focus.lastOffer.args,
@@ -131,7 +145,7 @@ export function resolveFollowUp(
         note: `resolved from context: accepted offer “${focus.lastOffer.label}”`,
       };
     }
-    if (focus.lastOffer?.value) {
+    if (focus.lastOffer.value) {
       // Chip that submits a full phrase — route that value instead.
       return {
         decision: decide(focus.lastAgent, focus.lastIntent || "general", "resolved from context: accepted chip", {
@@ -141,11 +155,31 @@ export function resolveFollowUp(
         note: `resolved from context: accepted chip “${focus.lastOffer.label}”`,
       };
     }
+  }
+  // Bare “ok” / “yes” with no offer — don’t swallow “ok rewrite it then”.
+  if (bareAffirm && !affirmWithAction && /^(yes|yep|yeah|sure|ok|okay|go ahead|do it|yes do it|please do|ja|ja bitte)[.!\s,]*$/i.test(raw)) {
     return null;
   }
 
+  // Learning format filter / “something I can watch instead” (before draft “shorter”).
+  if (
+    focus.lastAgent === "learningCoach" &&
+    (/\b(video|videos|shorter|kurz|kurzvideo)\b/i.test(t) ||
+      /\bwatch instead\b|\bsomething i can watch\b|\bprefer videos?\b/i.test(t))
+  ) {
+    return {
+      decision: decide("learningCoach", "recommend", "resolved from context: format filter", {
+        format: "video",
+      }),
+      note: "resolved from context: learning format video",
+    };
+  }
+
   // Rewrite / style the last draft.
-  if (/\b(make it shorter|make it longer|more casual|more formal|rewrite( it)?|shorter|longer|casual|formal)\b/i.test(t)) {
+  if (
+    (focus.lastAgent === "writer" || focus.lastAgent === "optimizer" || focus.lastDraftRef) &&
+    /\b(make it shorter|make it longer|more casual|more formal|rewrite( it)?|shorter|longer|casual|formal)\b/i.test(t)
+  ) {
     const style = /\bshorter\b/i.test(t)
       ? "shorter"
       : /\blonger\b/i.test(t)
@@ -182,16 +216,34 @@ export function resolveFollowUp(
     };
   }
 
-  // Period / industry / role filters on the same graph or list intent.
+  // Interview process / stages after talking about a company (before generic “what about” filters).
+  if (
+    focus.lastCompany &&
+    /\b(their )?interview process\b|\bhow (do|does) (they|the) interview\b|\bwhat about .{0,24}interview\b|\bhow many stages\b|\bstages do they\b|\binterview stages\b/i.test(
+      t,
+    )
+  ) {
+    return {
+      decision: decide("interviewCoach", "legacy", "resolved from context: interview prep for focused company", {
+        company: focus.lastCompany,
+      }),
+      note: `resolved from context: interview prep for ${focus.lastCompany}`,
+    };
+  }
+
+  // Period / industry / role filters on the same graph or list intent (incl. elliptical EN/DE).
   const period = parsePeriod(raw);
   const industryHint = inferIndustry(raw);
   const roleHint = /\bonly\b/i.test(t) ? inferRoleFamily(raw) : null;
+  const ellipticalPeriod =
+    Boolean(period) &&
+    /^(?:and|what about|how about|und)\b/i.test(raw.trim());
   if (
-    (period || industryHint || (roleHint && roleHint.id !== "rf_other") || /\bwhat about\b|\band (for|about)\b/i.test(t)) &&
+    (period || industryHint || (roleHint && roleHint.id !== "rf_other") || /\bwhat about\b|\band (for|about)\b|\bund\b/i.test(t)) &&
     (focus.lastGraphKind || focus.lastAgent === "manager" || focus.lastAgent === "tracker" || focus.lastAgent === "jobScout")
   ) {
-    // Company swap: "and for SAP?" / "what about Zalando?"
-    if (company && /\b(and|what about|how about|for)\b/i.test(t) && !industryHint) {
+    // Company swap: "and for SAP?" / "what about Zalando?" (not a bare period follow-up).
+    if (company && /\b(and|what about|how about|for)\b/i.test(t) && !industryHint && !ellipticalPeriod) {
       const agent = focus.lastAgent!;
       const intent = focus.lastIntent || "legacy";
       return {
@@ -211,7 +263,7 @@ export function resolveFollowUp(
         note: `resolved from context: tracker list ${period}`,
       };
     }
-    if (focus.lastGraphKind || (focus.lastAgent === "manager" && (period || industryHint))) {
+    if (focus.lastGraphKind || (focus.lastAgent === "manager" && (period || industryHint || ellipticalPeriod))) {
       const args: Record<string, unknown> = {
         graphKind: focus.lastGraphKind ?? "whatWentWrong",
         ...(period ? { period } : focus.lastPeriod ? { period: focus.lastPeriod } : {}),
@@ -225,13 +277,21 @@ export function resolveFollowUp(
     }
   }
 
-  // Learning format filter.
-  if (focus.lastAgent === "learningCoach" && /\b(video|videos|shorter|kurz|kurzvideo)\b/i.test(t)) {
+  // CV tips for “this role” / “that one” after Job Scout list or company focus.
+  if (
+    (focus.lastAgent === "jobScout" || focus.lastListItems.length > 0 || focus.lastCompany) &&
+    /\b(tweak|improve|strengthen|make).{0,24}\bcv\b|\bcv for (this|that) role\b|\bwhat to tweak on my cv\b/i.test(t)
+  ) {
+    const company =
+      focus.lastCompany ||
+      focus.lastListItems[0]?.company ||
+      undefined;
     return {
-      decision: decide("learningCoach", "recommend", "resolved from context: format filter", {
-        format: "video",
+      decision: decide("jobScout", "cv_tips", "resolved from context: CV tips for focused role", {
+        ...(company ? { company } : {}),
+        ...(focus.lastListItems[0]?.ref ? { jobRef: focus.lastListItems[0].ref } : {}),
       }),
-      note: "resolved from context: learning format video",
+      note: `resolved from context: CV tips${company ? ` for ${company}` : ""}`,
     };
   }
 

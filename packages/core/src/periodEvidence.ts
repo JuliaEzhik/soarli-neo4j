@@ -4,6 +4,7 @@
  */
 import { skillId, stableId } from "./agents/ids.ts";
 import { classifyRejectionStage } from "./agents/rejectionStage.ts";
+import { userFacingAppNotes } from "./applicationNotes.ts";
 import type { ComputedInsight, RejectionEvidenceRow } from "./graph/insights.ts";
 import { computeInsightsForPeriod } from "./graph/insights.ts";
 import { rejectionStageToGraph, stageId } from "./graph/stages.ts";
@@ -24,7 +25,7 @@ function completedSteps(app: Application) {
 
 function noteCount(app: Application): number {
   let n = 0;
-  if (app.notes?.trim()) n += 1;
+  if (userFacingAppNotes(app)) n += 1;
   for (const step of app.interview_steps ?? []) {
     if (step.notes?.trim()) n += 1;
     if (step.interview_notes?.trim()) n += 1;

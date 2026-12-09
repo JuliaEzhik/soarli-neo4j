@@ -71,14 +71,16 @@ describe("Learning Coach catalog", () => {
     expect(mit!.weaknessIds.length).toBe(2);
     const qId = skillId("Quantifying impact", "communication");
     const tId = skillId("Tailoring to the job", "communication");
-    expect(mit!.whyByGap[qId]).toMatch(/^For Quantifying impact:/);
-    expect(mit!.whyByGap[qId]).not.toMatch(/For Tailoring to the job:/);
-    expect(mit!.whyByGap[tId]).toMatch(/^For Tailoring to the job:/);
+    expect(mit!.whyByGap[qId]).toBeTruthy();
+    expect(mit!.whyByGap[tId]).toBeTruthy();
+    expect(mit!.whyByGap[qId]).not.toMatch(/^For Quantifying impact:/);
+    expect(mit!.whyByGap[tId]).not.toMatch(/^For Tailoring to the job:/);
+    expect(mit!.whyByGap[qId]).not.toMatch(/Addresses/);
     expect(mit!.whyByGap[tId]).not.toMatch(/Addresses/);
     const groups = groupByWeakness(rows, matches);
     const quant = groups.find((g) => g.weakness.label === "Quantifying impact");
     const mitUnderQuant = quant?.resources.find((r) => r.resource.id === "mit-resumes");
-    expect(mitUnderQuant?.why).toMatch(/^For Quantifying impact:/);
+    expect(mitUnderQuant?.why).toBe(mit!.whyByGap[qId]);
     expect(mitUnderQuant?.why).not.toMatch(/Addresses/);
   });
 

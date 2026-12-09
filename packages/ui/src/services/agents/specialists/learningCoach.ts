@@ -8,6 +8,7 @@ import {
   computePeriodInsightsFromApplications,
   deriveTipPreferences,
   differentTipsIntro,
+  exhaustedTipsMessage,
   feedbackAck,
   feedbackFormatChips,
   feedbackRatingChips,
@@ -15,13 +16,15 @@ import {
   formatLearningPlanMarkdown,
   isAnswerScopeFresh,
   isFinalLearningFeedback,
+  learningSearchNeedTag,
   parsePeriodFromText,
   planFormats,
   planResourceIds,
-  REJECTION_STAGE_LABEL,
+  REJECTION_STAGE_SHORT,
   rejectedInScope,
   scopeHasThinRejectionData,
   scopePeriodLabel,
+  scopeWeaknessesToApplications,
   shouldAskTipFeedback,
   stableId,
   syncLearningFeedback,
@@ -46,6 +49,7 @@ import {
   type WeaknessDoc,
   type WrongTopicContext,
 } from "@soarli/core";
+import { CloudDeclined, searchLearningResources } from "../../cloud.ts";
 import type { AgentContext } from "../context.ts";
 import { learnNextFromGraph } from "../graphReads.ts";
 
@@ -156,12 +160,18 @@ async function graphRowsForPlan(ctx: AgentContext): Promise<GraphLearnRow[]> {
   if (!ctx.graph) return [];
   try {
     const fromGraph = await learnNextFromGraph(ctx.graph, ctx.uid);
-    return fromGraph.map((g, i) => ({
-      gapId: `graph_insight_${i}`,
-      label: g.insight.slice(0, 80) || `Insight ${i + 1}`,
-      level: g.level,
-      count: g.level === "pattern" ? 3 : g.level === "possible_pattern" ? 2 : 1,
-    }));
+    const rows: GraphLearnRow[] = [];
+    fromGraph.forEach((g, i) => {
+      const count = Number(g.evidenceCount);
+      if (!Number.isFinite(count) || count < 1) return;
+      rows.push({
+        gapId: `graph_insight_${i}`,
+        label: g.insight.slice(0, 80) || `Insight ${i + 1}`,
+        level: g.level,
+        count,
+      });
+    });
+    return rows;
   } catch {
     return [];
   }
@@ -177,15 +187,70 @@ async function ratedPlanIds(ctx: AgentContext): Promise<string[]> {
   return [...new Set([...fromFocus, ...stored.map((d) => d.planId)])];
 }
 
+function topSearchGap(plan: LearningPlan): { label: string; origin: string; stage?: string } | null {
+  const lead =
+    plan.startHere.find((i) => i.gap.label) ||
+    plan.items.find((i) => i.level === "pattern" || i.level === "possible_pattern") ||
+    plan.items.find((i) => i.resources.length > 0) ||
+    plan.items[0];
+  if (!lead?.gap.label) return null;
+  const stage = lead.gap.applications.map((a) => a.stage).find(Boolean);
+  return { label: lead.gap.label, origin: lead.gap.origin, stage };
+}
+
 function actionChoices(plan: LearningPlan): Array<{ label: string; value: string }> {
-  const choices = [{ label: "Review my rejections", value: "Review my rejections" }];
+  const periodLabel = plan.scope ? scopePeriodLabel(plan.scope) : null;
+  const reviewValue = periodLabel
+    ? `Review my rejections for ${periodLabel}`
+    : "Review my rejections";
+  const choices = [{ label: "Review my rejections", value: reviewValue }];
   const companies = [
     ...new Set(plan.items.flatMap((i) => i.gap.applications.map((a) => a.company).filter(Boolean))),
   ];
   if (companies[0]) {
     choices.push({ label: `Open ${companies[0]}`, value: `Open ${companies[0]}` });
   }
+  const searchGap = topSearchGap(plan);
+  if (searchGap) {
+    choices.push({
+      label: `Search online for ${searchGap.label}`,
+      value: `Search online for ${searchGap.label}`,
+    });
+  }
   return choices;
+}
+
+function parseSearchGapFromText(text: string): string | null {
+  const m = text.match(
+    /(?:search online for|find courses? for|online (?:courses?|resources?) for)\s+(.+?)(?:\?|$)/i,
+  );
+  const raw = m?.[1]?.trim().replace(/[.?]$/, "") || "";
+  return raw || null;
+}
+
+function formatOnlineSearchAnswer(
+  gaps: string[],
+  result: { text: string; sources: Array<{ uri: string; title: string }> },
+): string {
+  const label = gaps.map((g) => `**${g}**`).join(", ");
+  const lines = [
+    `Online finds for ${label} (Google Search; you approved this query):`,
+    "",
+  ];
+  const seen = new Set<string>();
+  for (const s of result.sources.slice(0, 5)) {
+    if (!s.uri || seen.has(s.uri)) continue;
+    seen.add(s.uri);
+    const title = s.title || s.uri;
+    lines.push(`- [${title}](${s.uri})`);
+  }
+  if (seen.size === 0 && result.text.trim()) {
+    lines.push(result.text.trim().slice(0, 1200));
+  } else if (seen.size === 0) {
+    lines.push("No web sources came back. The on-device catalog tips above still apply.");
+  }
+  lines.push("", "_Already on device:_ keep the catalog tips from the previous answer — these links are extras.");
+  return lines.join("\n");
 }
 
 function gapMeta(plan: LearningPlan): { gapIds: string[]; gapLabels: string[] } {
@@ -231,27 +296,51 @@ function resolveLearningScope(req: AgentRequest, ctx: AgentContext): { scope: An
   };
 }
 
-function thinScopePreface(ctx: AgentContext, scope: AnswerScope): string {
-  const rejected = rejectedInScope(ctx.applications, scope);
-  const allRejected = ctx.applications.filter((a) => a.status === "rejected").length;
+function emptyScopeMessage(scope: AnswerScope): string {
   const label = scopePeriodLabel(scope);
-  if (!rejected.length) {
-    return `${label} has no rejections yet, so I don’t have period-specific gaps. Want tips based on all your applications (${allRejected} rejection${allRejected === 1 ? "" : "s"})?`;
+  if (scope.period === "last week") {
+    return `${label} has no rejections, so there’s nothing to learn from this week yet.`;
   }
-  const app = rejected[0]!;
-  const stage = classifyRejectionStage(app);
-  const stageBit = REJECTION_STAGE_LABEL[stage].replace(/^Rejected\s+/i, "");
-  return `${label} has only ${rejected.length} rejection (${app.company_name} — ${app.vacancy_title}, ${stageBit}), so these are general tips for that stage. Want tips based on all your applications (${allRejected} rejection${allRejected === 1 ? "" : "s"})?`;
+  if (scope.period === "last 30 days") {
+    return `${label} has no rejections, so there’s nothing to learn from this period yet.`;
+  }
+  return `${label} has no rejections, so there’s nothing to learn from this period yet.`;
 }
 
-function thinScopeChips(scope: AnswerScope): Array<{ label: string; value: string }> {
-  return [
+function thinScopeChips(
+  ctx: AgentContext,
+  scope: AnswerScope,
+  empty: boolean,
+): Array<{ label: string; value: string }> {
+  const chips: Array<{ label: string; value: string }> = [
     { label: "Use all history", value: "Use all history for tips" },
-    {
-      label: `Stay with ${scopePeriodLabel(scope).toLowerCase()}`,
-      value: `Stay with ${scopePeriodLabel(scope).toLowerCase()} for tips`,
-    },
   ];
+  if (empty) {
+    const month = buildAnswerScope({
+      apps: ctx.applications,
+      period: "last 30 days",
+      now: ctx.now.getTime(),
+      source: "learning",
+    });
+    if (scope.period !== "last 30 days" && month.rejectionIds.length > 0) {
+      chips.push({ label: "Last 30 days", value: "What should I learn next? (Last 30 days)" });
+    }
+    return chips;
+  }
+  chips.push({
+    label: `Stay with ${scopePeriodLabel(scope).toLowerCase()}`,
+    value: `Stay with ${scopePeriodLabel(scope).toLowerCase()} for tips`,
+  });
+  return chips;
+}
+
+function themeDimensionRank(dimension: string): number {
+  if (dimension === "gap") return 0;
+  if (dimension === "topic") return 1;
+  if (dimension === "roleFamily") return 2;
+  if (dimension === "industry") return 3;
+  if (dimension === "stage") return 4;
+  return 5;
 }
 
 async function buildRecommendResult(
@@ -292,19 +381,22 @@ async function buildRecommendResult(
       scopeIndustry: scope.industry ?? null,
     });
 
-  // Prefer weaknesses evidenced by applications inside the scope when we have ids.
+  // Gaps must be evidenced by applications in this scope (map jobId → application). Never use legacy refs.
   const scopeAppIds = new Set(scope.rejectionIds.length ? scope.rejectionIds : scope.applicationIds);
-  const scopedWeaknesses =
-    scope.period === "all history" && !scope.industry
-      ? weaknesses
-      : weaknesses.filter((w) => {
-          const ids = [
-            ...(w.evidence ?? []).map((e) => e.applicationId),
-            ...(w.refs ?? []),
-          ].filter(Boolean);
-          if (!ids.length) return scopeHasThinRejectionData(scope); // keep stage templates when thin
-          return ids.some((id) => scopeAppIds.has(id));
-        });
+  const useAllHistory = scope.period === "all history" && !scope.industry;
+  let scopedWeaknesses = useAllHistory
+    ? weaknesses
+    : scopeWeaknessesToApplications(weaknesses, scopeAppIds, ctx.applications);
+
+  // One rejection, no evidenced gaps → stage-template tips for that application only.
+  if (!useAllHistory && scopedRejected.length === 1 && scopedWeaknesses.length === 0) {
+    const onlyId = scopedRejected[0]!.id;
+    scopedWeaknesses = scopeWeaknessesToApplications(
+      weaknesses.filter((w) => (w.evidence ?? []).some((e) => e.origin === "stage_template")),
+      new Set([onlyId]),
+      ctx.applications,
+    );
+  }
 
   let introNote = opts.introNote;
   if (!introNote) {
@@ -320,10 +412,10 @@ async function buildRecommendResult(
     }
   }
 
-  const thin = !opts.acceptThin && !screen && scopeHasThinRejectionData(scope);
-
-  const planWeaknesses =
-    scopedWeaknesses.length > 0 ? scopedWeaknesses : thin ? weaknesses : scopedWeaknesses;
+  const emptyPeriod = !useAllHistory && rejectedCount === 0;
+  const thin = !opts.acceptThin && !screen && !emptyPeriod && scopeHasThinRejectionData(scope);
+  // Never leak all-history gaps into a thinner period.
+  const planWeaknesses = emptyPeriod ? [] : scopedWeaknesses;
 
   const periodInsights = computePeriodInsightsFromApplications(
     ctx.uid,
@@ -333,11 +425,17 @@ async function buildRecommendResult(
   );
   const sortedThemes = [...periodInsights.insights].sort((a, b) => {
     const rank = (l: string) => (l === "pattern" ? 0 : l === "possible_pattern" ? 1 : 2);
-    return rank(a.level) - rank(b.level) || b.evidenceCount - a.evidenceCount;
+    return (
+      rank(a.level) - rank(b.level) ||
+      themeDimensionRank(a.dimension) - themeDimensionRank(b.dimension) ||
+      b.evidenceCount - a.evidenceCount
+    );
   });
-  const topTheme = sortedThemes[0];
+  const topTheme =
+    sortedThemes.find((t) => t.dimension !== "stage") ??
+    sortedThemes[0];
   const strongestTheme: ScopeThemeFinding | null =
-    topTheme && (topTheme.level === "pattern" || topTheme.level === "possible_pattern")
+    !emptyPeriod && topTheme && (topTheme.level === "pattern" || topTheme.level === "possible_pattern")
       ? {
           label: topTheme.label,
           dimension: topTheme.dimension,
@@ -350,7 +448,7 @@ async function buildRecommendResult(
   const rejectionExamples = scopedRejected.slice(0, 3).map((a) => ({
     company: a.company_name || "Unknown company",
     role: a.vacancy_title || "role",
-    stage: REJECTION_STAGE_LABEL[classifyRejectionStage(a)].replace(/^Rejected\s+/i, ""),
+    stage: REJECTION_STAGE_SHORT[classifyRejectionStage(a)],
   }));
 
   const defaultNote =
@@ -358,20 +456,28 @@ async function buildRecommendResult(
       ? "No recent period in this chat — using all history."
       : undefined;
 
-  const plan = buildLearningPlan({
-    weaknesses: planWeaknesses,
-    rejectedCount,
-    graphRows: scope.period === "all history" ? graphRows : [],
-    forChat: !screen,
-    maxResourcesPerGap: screen ? 4 : 2,
-    maxResourcesTotal: screen ? Number.POSITIVE_INFINITY : 5,
-    preferences,
-    excludeResourceIds: opts.excludeResourceIds,
-    introNote: introNote || defaultNote,
-    scope,
-    rejectionExamples,
-    strongestTheme,
-  });
+  const plan = emptyPeriod
+    ? buildLearningPlan({
+        weaknesses: [],
+        rejectedCount: 0,
+        forChat: !screen,
+        introNote: emptyScopeMessage(scope),
+        scope,
+      })
+    : buildLearningPlan({
+        weaknesses: planWeaknesses,
+        rejectedCount,
+        graphRows: useAllHistory ? graphRows : [],
+        forChat: !screen,
+        maxResourcesPerGap: screen ? 4 : 2,
+        maxResourcesTotal: screen ? Number.POSITIVE_INFINITY : 5,
+        preferences,
+        excludeResourceIds: opts.excludeResourceIds,
+        introNote: introNote || defaultNote,
+        scope,
+        rejectionExamples,
+        strongestTheme,
+      });
 
   const matches: MatchedResource[] = plan.uniqueResources.map((u) => ({
     resource: u.resource,
@@ -382,12 +488,13 @@ async function buildRecommendResult(
   }));
   const stored = matches.length ? await storeMatches(ctx, matches) : [];
   const groups = toGroups(plan);
-  let text = formatLearningPlanMarkdown(plan, { forChat: !screen });
+  let text = emptyPeriod
+    ? emptyScopeMessage(scope)
+    : formatLearningPlanMarkdown(plan, { forChat: !screen });
 
-  const scopeChoiceChips = thin ? thinScopeChips(scope) : [];
-  if (thin) {
-    text = `${thinScopePreface(ctx, scope)}\n\n${text}`;
-  }
+  // Chips only — EvidenceSummary already says "one data point" / empty once in the plan text.
+  const scopeChoiceChips =
+    emptyPeriod || thin ? thinScopeChips(ctx, scope, emptyPeriod) : [];
 
   const ask =
     plan.uniqueResources.length > 0 &&
@@ -582,16 +689,31 @@ async function feedback(req: AgentRequest, ctx: AgentContext): Promise<Result> {
       intent: "feedback",
       preferences,
       excludeResourceIds: resourceIds,
-      introNote: differentTipsIntro(gapLabels.length ? gapLabels : tipDoc.gapLabels, parsed.reason),
       skipRatedCheck: true,
       scope: focusScope ?? undefined,
       acceptThin: true,
     });
     next.stored = [...stored, ...next.stored];
-    if (!next.data.plan.uniqueResources.length) {
-      const label = gapLabels[0] || tipDoc.gapLabels[0] || "these gaps";
+    const freshLabels = next.data.plan.items
+      .filter((i) => i.resources.length && i.gap.origin !== "stage_template")
+      .map((i) => i.gap.label);
+    if (freshLabels.length) {
+      next.data.plan.introNote = differentTipsIntro(freshLabels, parsed.reason);
+    } else if (next.data.plan.otherTips?.length || next.data.plan.uniqueResources.length) {
+      next.data.plan.introNote = "Here are other tips from this scope:";
+    }
+    next.text = formatLearningPlanMarkdown(next.data.plan, { forChat: true });
+    if (shouldAskTipFeedback(next.data.plan, await ratedPlanIds(ctx))) {
+      next.text = appendFeedbackQuestion(next.text);
+    }
+    if (!next.data.plan.uniqueResources.length && !next.data.plan.otherTips?.length) {
+      const labels = next.data.plan.exhaustedLabels?.length
+        ? next.data.plan.exhaustedLabels
+        : gapLabels.length
+          ? gapLabels
+          : tipDoc.gapLabels;
       next.text = [
-        next.data.plan.stateNote || `I've shown all the tips I have for ${label}.`,
+        exhaustedTipsMessage(labels.length ? labels : ["these gaps"]),
         "You can review your rejections or add interview notes for more signal.",
       ].join("\n\n");
       next.choices = [
@@ -659,11 +781,77 @@ async function feedback(req: AgentRequest, ctx: AgentContext): Promise<Result> {
   };
 }
 
+async function searchOnline(req: AgentRequest, ctx: AgentContext): Promise<Result> {
+  const focus = ctx.legacy?.runtime?.conversationFocus;
+  const fromArgs = typeof req.args?.gap === "string" ? req.args.gap.trim() : "";
+  const fromText = parseSearchGapFromText(String(req.text ?? ""));
+  const fromFocus = focus?.lastLearningGapLabels?.[0] ?? "";
+  const gapLabel = fromArgs || fromText || fromFocus;
+  if (!gapLabel) {
+    return {
+      agent: "learningCoach",
+      intent: "search_online",
+      ok: true,
+      text: "Tell me which skill to search for — for example “Search online for dbt” — or ask what to learn next first.",
+      data: emptyData(buildLearningPlan({ weaknesses: [], rejectedCount: 0 })),
+      engine: "rules",
+      where: "LOCAL",
+      stored: [],
+      choices: [{ label: "What should I learn next?", value: "What should I learn next?" }],
+    };
+  }
+
+  const weaknesses = await ctx.store.list<WeaknessDoc>("weaknesses", { limit: 50 }).catch(() => [] as WeaknessDoc[]);
+  const match =
+    weaknesses.find((w) => w.label.toLowerCase() === gapLabel.toLowerCase()) ||
+    weaknesses.find((w) => w.label.toLowerCase().includes(gapLabel.toLowerCase()) || gapLabel.toLowerCase().includes(w.label.toLowerCase()));
+  const needTag = learningSearchNeedTag({
+    origin: match?.evidence?.[0]?.origin,
+    stage: match?.evidence?.[0]?.stage,
+  });
+
+  const empty = emptyData(buildLearningPlan({ weaknesses: [], rejectedCount: 0 }));
+  try {
+    const grounded = await searchLearningResources(ctx.app, { gaps: [gapLabel], needTag });
+    return {
+      agent: "learningCoach",
+      intent: "search_online",
+      ok: true,
+      text: formatOnlineSearchAnswer([gapLabel], grounded),
+      data: empty,
+      engine: "cloud",
+      where: "CLOUD",
+      stored: [],
+      choices: [
+        { label: "What should I learn next?", value: "What should I learn next?" },
+        { label: "Review my rejections", value: "Review my rejections" },
+      ],
+    };
+  } catch (e) {
+    const note =
+      e instanceof CloudDeclined
+        ? "Cloud declined — nothing was sent. The on-device catalog tips still apply."
+        : `Online search failed (${e instanceof Error ? e.message : String(e)}). The on-device catalog tips still apply.`;
+    return {
+      agent: "learningCoach",
+      intent: "search_online",
+      ok: true,
+      text: note,
+      data: empty,
+      engine: "rules",
+      where: "LOCAL",
+      stored: [],
+      choices: [{ label: "What should I learn next?", value: "What should I learn next?" }],
+    };
+  }
+}
+
 export const learningCoachAgent: Agent<AgentContext> = {
   meta: AGENT_META.learningCoach,
   async run(req, ctx) {
     if (req.intent === "recommend") return recommend(req, ctx);
     if (req.intent === "feedback") return feedback(req, ctx);
+    if (req.intent === "search_online") return searchOnline(req, ctx);
     return {
       agent: "learningCoach",
       intent: req.intent,
