@@ -4254,3 +4254,97 @@ body.jw-assistant-focus-open {
   grid-template-columns: 1fr 1fr auto;
   gap: 0.4rem;
 }
+
+/* Coach (Interview Coach, Optimizer) */
+.jw-coach-card {
+  display: grid;
+  gap: 0.6rem;
+}
+.jw-coach-card h3 {
+  margin: 0;
+}
+.jw-coach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.jw-coach-kind {
+  display: flex;
+  gap: 0.9rem;
+  font-size: 0.9rem;
+}
+.jw-coach-row select {
+  max-width: 22rem;
+}
+.jw-coach-text {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.jw-coach-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.jw-coach-insights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.jw-coach-insights li {
+  padding: 0.5rem 0.65rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: white;
+}
+.jw-coach-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.05rem 0.4rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  margin-right: 0.3rem;
+}
+.jw-coach-insights [data-kind="went_well"] .jw-coach-badge {
+  background: color-mix(in srgb, #4caf50 35%, white);
+}
+.jw-coach-insights [data-kind="weak_answer"] .jw-coach-badge,
+.jw-coach-insights [data-kind="rejection"] .jw-coach-badge {
+  background: color-mix(in srgb, #ff7a90 40%, white);
+}
+.jw-coach-insights [data-kind="suggestion"] .jw-coach-badge {
+  background: color-mix(in srgb, var(--signal, #ffd84d) 60%, white);
+}
+.jw-coach-quote {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-style: italic;
+  color: #555;
+}
+.jw-coach-patterns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+}
+.jw-coach-pattern h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+.jw-coach-pattern ul {
+  margin: 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.jw-coach-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+}

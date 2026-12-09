@@ -4,6 +4,7 @@ import { AgentsProvider } from "../state/AgentsProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { useSoarliData } from "../state/useSoarliData.ts";
 import { queueSoarliAsk, SoarliAssistantView } from "./assistant/SoarliAssistantView.tsx";
+import { CoachView } from "./agents/CoachView.tsx";
 import { TopMatchesView } from "./agents/TopMatchesView.tsx";
 import { AIStatus } from "./AIStatus.tsx";
 import { AuthPanel, type DemoCredentials } from "./AuthPanel.tsx";
@@ -41,6 +42,7 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
       label: `My applications${activeApps ? ` (${activeApps})` : ""}`,
       short: activeApps ? `Apps (${activeApps})` : "Apps",
     },
+    { id: "coach", label: "Coach", short: "Coach" },
     { id: "soarli", label: "Soarli", short: "Soarli" },
     { id: "settings", label: "Settings", short: "Settings" },
   ];
@@ -112,6 +114,7 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
         {tab === "tracker" && (
           <TrackerView applications={data.applications} jobsById={data.jobsById} onAskSoarli={askSoarli} />
         )}
+        {tab === "coach" && <CoachView applications={data.applications} onAskSoarli={askSoarli} />}
         {/* Keep Soarli mounted after first visit so composer draft + chat survive tab switches. */}
         {keepSoarli ? (
           <div hidden={tab !== "soarli"}>

@@ -8,3 +8,4 @@ export * from "./jobScout.ts";
 export * from "./tracker.ts";
 export * from "./followUp.ts";
 export * from "./writer.ts";
+export * from "./interviewCoach.ts";
