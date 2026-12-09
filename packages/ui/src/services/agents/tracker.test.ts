@@ -14,7 +14,8 @@ function setup(apps: Application[]) {
     app: {} as SoarliContext,
     uid: "u1",
     jobs: [{ id: "j1", company: "Kranich Delivery (demo)", title: "Senior Data Analyst", url: "https://x/j1" } as never],
-    applications: apps,
+    // Clone so in-memory graph sync updates don't leak archived flags across tests.
+    applications: apps.map((a) => ({ ...a, interview_steps: [...(a.interview_steps ?? [])] })),
     feeds: [],
     store: new MemoryAgentStore(),
     now: new Date("2026-12-09T10:00:00Z"),
