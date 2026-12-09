@@ -9,7 +9,7 @@ export interface Dismissal {
   at: number;
 }
 
-/** Everything personal. Lives only in IndexedDB / chrome.storage.local. */
+/** Everything personal. Lives only in IndexedDB / chrome.storage.local, keyed by Auth uid. */
 export interface LocalProfile {
   cvText: string;
   cvFileName: string;
@@ -42,22 +42,48 @@ export const EMPTY_PROFILE: LocalProfile = {
   boardJobIds: [],
 };
 
-const PROFILE_KEY = "profile";
+/** Legacy unscoped key (pre multi-account). Migrated into profile:{uid} on first load. */
+const LEGACY_PROFILE_KEY = "profile";
 
-export async function loadProfile(local: LocalStore): Promise<LocalProfile> {
-  const p = await local.get<LocalProfile>(PROFILE_KEY);
+export function profileKey(uid: string): string {
+  return `profile:${uid}`;
+}
+
+export function analysisKey(uid: string, jobId: string): string {
+  return `analysis:${uid}:${jobId}`;
+}
+
+export async function loadProfile(local: LocalStore, uid: string): Promise<LocalProfile> {
+  if (!uid) return { ...EMPTY_PROFILE, prefs: normalizePreferences(undefined) };
+  const key = profileKey(uid);
+  let p = await local.get<LocalProfile>(key);
+  if (!p) {
+    // One-time copy so an existing CV isn't lost after the per-user key change.
+    const legacy = await local.get<LocalProfile>(LEGACY_PROFILE_KEY);
+    if (legacy) {
+      p = legacy;
+      await local.set(key, legacy);
+    }
+  }
   return { ...EMPTY_PROFILE, ...(p ?? {}), prefs: normalizePreferences(p?.prefs) };
 }
 
-export async function saveProfile(local: LocalStore, profile: LocalProfile): Promise<void> {
-  await local.set(PROFILE_KEY, profile);
+export async function saveProfile(local: LocalStore, uid: string, profile: LocalProfile): Promise<void> {
+  if (!uid) return;
+  await local.set(profileKey(uid), profile);
 }
 
-export async function loadAnalysis(local: LocalStore, jobId: string, cvHash: string): Promise<Analysis | null> {
-  const a = await local.get<Analysis>(`analysis:${jobId}`);
+export async function loadAnalysis(local: LocalStore, uid: string, jobId: string, cvHash: string): Promise<Analysis | null> {
+  if (!uid) return null;
+  let a = await local.get<Analysis>(analysisKey(uid, jobId));
+  if (!a) {
+    // Legacy unscoped cache (same browser, older builds).
+    a = await local.get<Analysis>(`analysis:${jobId}`);
+  }
   return a && a.cvHash === cvHash ? a : null;
 }
 
-export async function saveAnalysis(local: LocalStore, analysis: Analysis): Promise<void> {
-  await local.set(`analysis:${analysis.jobId}`, analysis);
+export async function saveAnalysis(local: LocalStore, uid: string, analysis: Analysis): Promise<void> {
+  if (!uid) return;
+  await local.set(analysisKey(uid, analysis.jobId), analysis);
 }

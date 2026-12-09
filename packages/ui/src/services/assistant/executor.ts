@@ -368,12 +368,12 @@ export async function executeAssistantAction(input: ExecInput): Promise<ExecOutp
       };
       const ranked: { job: Job; score: number; missing: string; summary: string; engine: string }[] = [];
       for (const job of board) {
-        const cached = await loadAnalysis(ctx.services.local, job.id, hash);
+        const cached = await loadAnalysis(ctx.services.local, user.uid, job.id, hash);
         const analysis =
           cached ??
           (await (async () => {
             const next = await analyzeJob(job, analyzeCtx);
-            await saveAnalysis(ctx.services.local, next);
+            await saveAnalysis(ctx.services.local, user.uid, next);
             return next;
           })());
         ranked.push({

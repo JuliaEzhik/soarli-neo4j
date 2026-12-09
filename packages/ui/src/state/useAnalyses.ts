@@ -19,7 +19,8 @@ export interface AnalysesControls {
  */
 export function useAnalyses(jobs: Job[]): AnalysesControls {
   const ctx = useSoarli();
-  const { profile, profileReady, services, runner, cfg, online, device } = ctx;
+  const { profile, profileReady, services, runner, cfg, online, device, user } = ctx;
+  const uid = user?.uid ?? "";
   const hash = useMemo(() => cvHash(profile.cvText, profile.prefs), [profile.cvText, profile.prefs]);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
   const [running, setRunning] = useState(false);
@@ -32,8 +33,8 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
   const busyRef = useRef(false);
   const hashRef = useRef(hash);
   hashRef.current = hash;
-  const live = useRef({ profile, cfg, online, runner, local: services.local });
-  live.current = { profile, cfg, online, runner, local: services.local };
+  const live = useRef({ profile, cfg, online, runner, local: services.local, uid });
+  live.current = { profile, cfg, online, runner, local: services.local, uid };
   const analysesRef = useRef(analyses);
   analysesRef.current = analyses;
 
@@ -67,10 +68,10 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
     setPaused(false);
     busyRef.current = false;
     setRunning(false);
-  }, [hash, nanoReady]);
+  }, [hash, nanoReady, uid]);
 
   useEffect(() => {
-    if (!profileReady || pausedRef.current) return;
+    if (!profileReady || !uid || pausedRef.current) return;
     const myGen = gen.current;
     const todo = jobs.filter((j) => !queued.current.has(j.id) && !analysesRef.current[j.id]);
     todo.forEach((j) => queued.current.add(j.id));
@@ -79,7 +80,7 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
     (async () => {
       const misses: Job[] = [];
       for (const j of todo) {
-        const cached = await loadAnalysis(live.current.local, j.id, hash);
+        const cached = await loadAnalysis(live.current.local, live.current.uid, j.id, hash);
         if (gen.current !== myGen || pausedRef.current) return;
         const stale = cached && nanoReady && cached.fitEngine === "rules" && live.current.profile.cvText.length > 50;
         if (cached && !stale) setAnalyses((a) => ({ ...a, [j.id]: cached }));
@@ -93,7 +94,7 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
         while (queue.current.length && gen.current === myGen && !pausedRef.current) {
           const job = queue.current.shift()!;
           if (analysesRef.current[job.id]) continue;
-          const { profile: p, cfg: c, online: o, runner: r, local } = live.current;
+          const { profile: p, cfg: c, online: o, runner: r, local, uid: u } = live.current;
           const analysis = await analyzeJob(job, {
             cvText: p.cvText,
             prefs: p.prefs,
@@ -106,7 +107,7 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
           });
           if (gen.current !== myGen || pausedRef.current) break;
           if (analysis.cvHash !== hashRef.current) continue;
-          await saveAnalysis(local, analysis);
+          await saveAnalysis(local, u, analysis);
           setAnalyses((a) => ({ ...a, [job.id]: analysis }));
         }
       } finally {
@@ -116,7 +117,7 @@ export function useAnalyses(jobs: Job[]): AnalysesControls {
         }
       }
     })();
-  }, [jobs, hash, nanoReady, profileReady, kick]);
+  }, [jobs, hash, nanoReady, profileReady, kick, uid]);
 
   const pending = jobs.filter((j) => !analyses[j.id]).length;
   return { analyses, pending, running, paused, stop, run };

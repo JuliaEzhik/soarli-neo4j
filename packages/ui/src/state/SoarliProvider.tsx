@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { PrivacyModal } from "../components/PrivacyModal.tsx";
 import { ToastHost, type ToastItem } from "../components/Toast.tsx";
 import { loadRoutingConfig, type Services } from "../services/firebase.ts";
+import { clearRuns } from "../services/agents/traceLog.ts";
 import { EMPTY_PROFILE, loadProfile, saveProfile, type LocalProfile } from "../services/profile.ts";
 import { deviceStatus, FirebaseRunner, type DeviceStatus } from "../services/runner.ts";
 
@@ -49,10 +50,35 @@ export function SoarliProvider({ services, children }: { services: Services; chi
   const [pending, setPending] = useState<{ preview: CloudPreview; resolve: (ok: boolean) => void } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const initStarted = useRef(false);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   useEffect(() => onAuthStateChanged(services.auth, (u) => (setUser(u), setAuthReady(true))), [services.auth]);
+
+  // Local CV / prefs / dismissals are per Auth uid — reload (or clear) whenever the signed-in user changes.
   useEffect(() => {
-    loadProfile(services.local).then((p) => (setProfile(p), setProfileReady(true)));
+    let alive = true;
+    setProfileReady(false);
+    clearRuns();
+    const uid = user?.uid;
+    if (!uid) {
+      setProfile(EMPTY_PROFILE);
+      profileRef.current = EMPTY_PROFILE;
+      setProfileReady(true);
+      return;
+    }
+    loadProfile(services.local, uid).then((p) => {
+      if (!alive) return;
+      profileRef.current = p;
+      setProfile(p);
+      setProfileReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [services.local, user?.uid]);
+
+  useEffect(() => {
     loadRoutingConfig(services.rc).then(setCfg);
   }, [services]);
 
@@ -87,18 +113,17 @@ export function SoarliProvider({ services, children }: { services: Services; chi
     window.addEventListener("pointerdown", onFirst, { once: true });
     return () => window.removeEventListener("pointerdown", onFirst);
   }, [enableDevice]);
-
-  const profileRef = useRef(profile);
-  profileRef.current = profile;
   const updateProfile = useCallback(
     async (patch: Partial<LocalProfile> | ((p: LocalProfile) => LocalProfile)) => {
+      const uid = user?.uid;
+      if (!uid) return;
       const prev = profileRef.current;
       const next = typeof patch === "function" ? patch(prev) : { ...prev, ...patch };
       profileRef.current = next;
       setProfile(next);
-      await saveProfile(services.local, next);
+      await saveProfile(services.local, uid, next);
     },
-    [services.local],
+    [services.local, user?.uid],
   );
 
   const registry = useMemo(() => createDefaultRegistry(profile.customSources), [profile.customSources]);

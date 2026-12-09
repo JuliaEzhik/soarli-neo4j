@@ -48,11 +48,11 @@ const MAX_SCORED = 40;
 
 async function analysisFor(job: Job, ctx: AgentContext, hash: string): Promise<Analysis> {
   const { profile, cfg, services } = ctx.app;
-  const cached = await loadAnalysis(services.local, job.id, hash);
+  const cached = await loadAnalysis(services.local, ctx.uid, job.id, hash);
   if (cached) return cached;
   // Rules only here: the feed's on-device queue upgrades these to Gemini Nano in the background.
   const a = await analyzeJob(job, { cvText: profile.cvText, prefs: profile.prefs, runner: null, cfg, online: ctx.app.online });
-  await saveAnalysis(services.local, a);
+  await saveAnalysis(services.local, ctx.uid, a);
   return a;
 }
 

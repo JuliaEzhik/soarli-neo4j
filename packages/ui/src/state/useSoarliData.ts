@@ -14,7 +14,9 @@ import {
 import { useSoarli } from "./SoarliProvider.tsx";
 
 const DEMO_SEEDS = seedJobs as DemoJobSeed[];
-const DEMO_FRESHEN_KEY = "soarli:demoJobs:freshenedDay";
+function demoFreshenKey(uid: string): string {
+  return `soarli:demoJobs:freshenedDay:${uid}`;
+}
 
 function localDayKey(now = new Date()): string {
   return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
@@ -66,7 +68,7 @@ export function useSoarliData() {
     let cancelled = false;
     const day = localDayKey();
     try {
-      if (localStorage.getItem(DEMO_FRESHEN_KEY) === day) return;
+      if (localStorage.getItem(demoFreshenKey(uid)) === day) return;
     } catch {
       /* ignore */
     }
@@ -76,7 +78,7 @@ export function useSoarliData() {
         if (cancelled) return;
         await restoreDemoBoard();
         try {
-          localStorage.setItem(DEMO_FRESHEN_KEY, day);
+          localStorage.setItem(demoFreshenKey(uid), day);
         } catch {
           /* ignore */
         }
@@ -106,7 +108,7 @@ export function useSoarliData() {
     const { created, refreshed } = await seedPublicJobs(services.db, uid, DEMO_SEEDS);
     await restoreDemoBoard();
     try {
-      localStorage.setItem(DEMO_FRESHEN_KEY, localDayKey());
+      localStorage.setItem(demoFreshenKey(uid), localDayKey());
     } catch {
       /* ignore */
     }

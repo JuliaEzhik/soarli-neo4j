@@ -1,4 +1,4 @@
-import { createUserWithEmailAndPassword, signInAnonymously, signInWithEmailAndPassword } from "firebase/auth";
+import { createUserWithEmailAndPassword, signInAnonymously, signInWithEmailAndPassword, type Auth } from "firebase/auth";
 import { useState } from "react";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { BrandMark } from "./BrandMark.tsx";
@@ -6,6 +6,38 @@ import { BrandMark } from "./BrandMark.tsx";
 export interface DemoCredentials {
   email: string;
   password: string;
+}
+
+/** Sign in as the demo user; create the account in the Auth emulator if it isn't there yet. */
+export async function signInDemoAccount(auth: Auth, email: string, password: string): Promise<void> {
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    return;
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? "";
+    // Emulator (and some Firebase versions) use user-not-found; others collapse to invalid-credential.
+    if (!/user-not-found|invalid-credential|wrong-password|invalid-email/.test(code)) throw e;
+  }
+  try {
+    await createUserWithEmailAndPassword(auth, email, password);
+  } catch (e2) {
+    const code = (e2 as { code?: string }).code ?? "";
+    if (code.includes("email-already-in-use")) {
+      await signInWithEmailAndPassword(auth, email, password);
+      return;
+    }
+    throw e2;
+  }
+}
+
+function friendlyAuthError(e: unknown): string {
+  const code = (e as { code?: string }).code ?? "";
+  if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) {
+    return "Wrong email or password. For the demo account, click “Use the demo account” (it creates the user in the local Auth emulator if needed).";
+  }
+  if (code.includes("email-already-in-use")) return "That email already has an account. Sign in instead.";
+  if (code.includes("weak-password")) return "Use at least 6 characters.";
+  return e instanceof Error ? e.message : String(e);
 }
 
 export function AuthPanel({ demo }: { demo?: DemoCredentials }) {
@@ -22,18 +54,7 @@ export function AuthPanel({ demo }: { demo?: DemoCredentials }) {
     try {
       await fn();
     } catch (e) {
-      const code = (e as { code?: string }).code ?? "";
-      setErr(
-        code.includes("invalid-credential") || code.includes("wrong-password")
-          ? "Wrong email or password."
-          : code.includes("email-already-in-use")
-            ? "That email already has an account. Sign in instead."
-            : code.includes("weak-password")
-              ? "Use at least 6 characters."
-              : e instanceof Error
-                ? e.message
-                : String(e),
-      );
+      setErr(friendlyAuthError(e));
     } finally {
       setBusy(false);
     }
@@ -81,8 +102,8 @@ export function AuthPanel({ demo }: { demo?: DemoCredentials }) {
           </div>
         </form>
         <div className="jw-auth-alt">
-          {demo?.email && (
-            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => run(() => signInWithEmailAndPassword(services.auth, demo.email, demo.password))}>
+          {demo?.email && demo.password && (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => run(() => signInDemoAccount(services.auth, demo.email, demo.password))}>
               Use the demo account
             </button>
           )}
@@ -90,6 +111,7 @@ export function AuthPanel({ demo }: { demo?: DemoCredentials }) {
             Continue as guest
           </button>
         </div>
+        {demo?.email ? <p className="field-hint jw-auth-demo-hint">Demo: {demo.email} (created automatically in the local Auth emulator)</p> : null}
       </section>
     </div>
   );

@@ -4501,3 +4501,8 @@ body.jw-assistant-focus-open {
   margin: 0.15rem 0 0;
   font-size: 0.88rem;
 }
+
+.jw-auth-demo-hint {
+  margin: 0.75rem 0 0;
+  text-align: center;
+}
