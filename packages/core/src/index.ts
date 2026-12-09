@@ -19,3 +19,4 @@ export * from "./sources/platforms.ts";
 export * from "./sources/registry.ts";
 export * from "./sources/seedFeeds.ts";
 export * from "./sources/manual.ts";
+export * from "./agents/index.ts";
