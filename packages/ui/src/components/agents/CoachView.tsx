@@ -1,7 +1,8 @@
-import type { Application, InterviewInsightDoc, PatternRow } from "@soarli/core";
+import type { Application, InterviewInsightDoc, Job, PatternRow } from "@soarli/core";
 import { useCallback, useEffect, useState } from "react";
 import type { CoachData, CoachPatterns } from "../../services/agents/specialists/interviewCoach.ts";
 import { useAgents } from "../../state/AgentsProvider.tsx";
+import { ImproveReplyCard } from "./ImproveReplyCard.tsx";
 
 const KIND_LABEL: Record<InterviewInsightDoc["kind"], string> = { went_well: "Went well", weak_answer: "Weak answer", suggestion: "Next time" };
 
@@ -158,16 +159,17 @@ export function InterviewNotesCard({ applications, onAskSoarli }: { applications
   );
 }
 
-export function CoachView({ applications, onAskSoarli }: { applications: Application[]; onAskSoarli: (text: string) => void }) {
+export function CoachView({ applications, jobs, onAskSoarli }: { applications: Application[]; jobs: Job[]; onAskSoarli: (text: string) => void }) {
   return (
     <section className="jw-agent-screen" aria-label="Coach">
       <header className="jw-agent-screen-head">
         <div>
-          <p className="jw-tracker-kicker">Interview Coach</p>
+          <p className="jw-tracker-kicker">Interview Coach · Optimizer</p>
           <h2>Coach</h2>
-          <p className="field-hint">Learn from every interview and rejection. Nothing here leaves your device except to your own private store.</p>
+          <p className="field-hint">Learn from every interview, rejection and reply. Analysed on this device; results go only to your own private store.</p>
         </div>
       </header>
+      <ImproveReplyCard applications={applications} jobs={jobs} />
       <InterviewNotesCard applications={applications} onAskSoarli={onAskSoarli} />
     </section>
   );

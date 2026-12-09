@@ -9,3 +9,4 @@ export * from "./tracker.ts";
 export * from "./followUp.ts";
 export * from "./writer.ts";
 export * from "./interviewCoach.ts";
+export * from "./optimizer.ts";

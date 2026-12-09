@@ -98,6 +98,7 @@ export interface ReplyEvaluationDoc extends BaseDoc {
   improvedEngine: AgentEngine;
   /** Gap ids detected in this reply (e.g. gap_no-metrics-in-answers, sk_sql). */
   gapIds: string[];
+  gapLabels: string[];
   wordCount: number;
   /** The reply itself (the user's own text, private to the user). */
   text: string;

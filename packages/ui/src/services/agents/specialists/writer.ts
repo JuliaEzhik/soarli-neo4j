@@ -4,12 +4,9 @@ import {
   displayCompany,
   displayTitle,
   DRAFT_LABEL,
-  extractSkills,
-  findCompanyMention,
   guardInventedNumbers,
   learnStyle,
   NUMBER_PLACEHOLDER,
-  sameCompany,
   sharedSkills,
   stableId,
   templateDraft,
@@ -20,18 +17,17 @@ import {
   type AgentEngine,
   type AgentRequest,
   type AgentResult,
-  type Application,
   type DraftDoc,
   type DraftInput,
   type DraftKind,
   type FollowUpDoc,
-  type Job,
   type ReplyEvaluationDoc,
   type Where,
 } from "@soarli/core";
 import { anonymizedProfile, CloudDeclined, cloudWriterDraft } from "../../cloud.ts";
 import type { AgentContext } from "../context.ts";
 import { putCompany } from "../persist.ts";
+import { resolveJobTarget, stripDemo } from "../target.ts";
 
 export interface WriterData {
   kind: DraftKind;
@@ -44,59 +40,6 @@ export interface WriterData {
 type Result = AgentResult<WriterData | null>;
 
 const KINDS: readonly DraftKind[] = ["cover_letter", "recruiter_reply", "follow_up_email", "application_answer"];
-
-interface Target {
-  title: string;
-  company: string;
-  description: string;
-  skills: string[];
-  contactName?: string;
-  app: Application | null;
-  job: Job | null;
-}
-
-function strip(company: string): string {
-  return company.replace(/\s*\(demo\)\s*$/i, "").trim();
-}
-
-function fromApp(app: Application, job: Job | null): Target {
-  return {
-    title: app.vacancy_title,
-    company: app.company_name,
-    description: app.job_description || job?.description || "",
-    skills: app.required_skills.length ? app.required_skills : extractSkills(app.job_description || job?.description || ""),
-    contactName: app.card?.hrContact?.name || undefined,
-    app,
-    job,
-  };
-}
-
-function fromJob(job: Job): Target {
-  return { title: job.title, company: job.company, description: job.description ?? "", skills: extractSkills(job.description ?? ""), app: null, job };
-}
-
-/** Which application / job the draft is for: explicit ids first, then the company named in the request. */
-function resolve(req: AgentRequest, ctx: AgentContext): Target | null {
-  const a = req.args;
-  const active = ctx.applications.filter((x) => !x.archived);
-  if (typeof a.applicationId === "string") {
-    const app = ctx.applications.find((x) => x.id === a.applicationId);
-    if (app) return fromApp(app, ctx.jobs.find((j) => j.id === app.jobId) ?? null);
-  }
-  if (typeof a.jobId === "string") {
-    const app = active.find((x) => x.jobId === a.jobId);
-    const job = ctx.jobs.find((j) => j.id === a.jobId) ?? null;
-    if (app) return fromApp(app, job);
-    if (job) return fromJob(job);
-  }
-  const company =
-    typeof a.company === "string" ? a.company : findCompanyMention(req.text, [...active.map((x) => x.company_name), ...ctx.jobs.map((j) => strip(j.company))]);
-  if (!company) return null;
-  const app = active.filter((x) => sameCompany(company, x.company_name)).sort((x, y) => y.updated_at.localeCompare(x.updated_at))[0];
-  if (app) return fromApp(app, ctx.jobs.find((j) => j.id === app.jobId) ?? null);
-  const job = ctx.jobs.find((j) => sameCompany(company, strip(j.company)));
-  return job ? fromJob(job) : null;
-}
 
 async function userStyle(ctx: AgentContext) {
   const evals = await ctx.store.list<ReplyEvaluationDoc>("replyEvaluations", { limit: 10 }).catch(() => []);
@@ -120,13 +63,13 @@ function askWhich(req: AgentRequest, kind: DraftKind, ctx: AgentContext): Result
     engine: "none",
     where: "LOCAL",
     stored: [],
-    choices: recent.map((a) => ({ label: `${a.vacancy_title} at ${strip(a.company_name)}`, value: `${verb} ${strip(a.company_name)}` })),
+    choices: recent.map((a) => ({ label: `${a.vacancy_title} at ${stripDemo(a.company_name)}`, value: `${verb} ${stripDemo(a.company_name)}` })),
   };
 }
 
 export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<Result> {
   const kind = (KINDS as readonly string[]).includes(req.intent) ? (req.intent as DraftKind) : "recruiter_reply";
-  const target = resolve(req, ctx);
+  const target = resolveJobTarget(req, ctx);
   if (!target) return askWhich(req, kind, ctx);
 
   const { profile } = ctx.app;
@@ -205,7 +148,7 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
   if (fu?.action === "wait") note = [note, `Follow-up suggests sending this on **${fu.dueOn}**, not yet — keep it for then.`].filter(Boolean).join(" ");
   const head = `${note ? `${note}\n\n` : ""}Draft ${DRAFT_LABEL[kind]} for **${displayTitle(target.title)}** at ${displayCompany(target.company)} — written by ${by}:`;
 
-  const choices = engine !== "cloud" && ctx.app.online ? [{ label: "Rewrite with cloud Gemini (asks first)", value: `Draft the ${DRAFT_LABEL[kind]} for ${strip(target.company)} with cloud Gemini` }] : [];
+  const choices = engine !== "cloud" && ctx.app.online ? [{ label: "Rewrite with cloud Gemini (asks first)", value: `Draft the ${DRAFT_LABEL[kind]} for ${stripDemo(target.company)} with cloud Gemini` }] : [];
   return {
     agent: "writer",
     intent: kind,

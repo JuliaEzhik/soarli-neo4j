@@ -77,6 +77,10 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
     return decide("writer", RE.followUp.test(firstLine) ? "follow_up_email" : /\bquestion\b/i.test(firstLine) ? "application_answer" : "recruiter_reply", 0.85, "draft a reply to pasted text", withCompany);
   }
 
+  if (RE.evalVerb.test(firstLine) && RE.replyNoun.test(firstLine) && !/\b(cv|resume)\b/i.test(firstLine)) {
+    return decide("optimizer", "evaluate", 0.85, "evaluate pasted text", withCompany);
+  }
+
   if (looksLikePastedLetter(t)) {
     const rejection = RE.rejectionEmail.test(t);
     return decide(

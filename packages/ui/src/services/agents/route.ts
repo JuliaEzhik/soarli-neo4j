@@ -37,7 +37,7 @@ export async function routeRequest(text: string, ctx: AgentContext): Promise<{ d
   if (hasPendingTrackerFlow(ctx.legacy?.runtime)) {
     return { decision: { agent: "tracker", intent: "legacy", args: {}, confidence: 1, source: "sticky", reason: "continuing a multi-step tracker flow" }, rules };
   }
-  if (looksLikePastedRecruitingEmail(text) && rules.agent !== "writer") {
+  if (looksLikePastedRecruitingEmail(text) && rules.agent !== "writer" && rules.agent !== "optimizer") {
     const decision: RouteDecision =
       rules.agent === "tracker" ? { ...rules, source: "sticky" } : { agent: "tracker", intent: "legacy", args: rules.args, confidence: 0.9, source: "sticky", reason: "pasted recruiting email" };
     return { decision, rules };
