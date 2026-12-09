@@ -22,7 +22,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p packages/core && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/extension && tsc -p functions",
     "seed": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/seed.ts",
-    "ingest:local": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/ingest-local.ts"
+    "ingest:local": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/ingest-local.ts",
+    "verify:resources": "node --experimental-strip-types --no-warnings scripts/verify-resources.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

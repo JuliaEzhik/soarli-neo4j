@@ -1,0 +1,436 @@
+{
+  "sqlbolt": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://sqlbolt.com/",
+    "pageTitle": "SQLBolt - Learn SQL - Introduction to SQL",
+    "checkedAt": "2026-12-09T14:57:59.875Z"
+  },
+  "mode-sql": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.thoughtspot.com/sql-tutorial",
+    "pageTitle": "ThoughtSpot SQL Tutorial | ThoughtSpot",
+    "checkedAt": "2026-12-09T14:57:59.905Z"
+  },
+  "pg-window": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.postgresql.org/docs/current/tutorial-window.html",
+    "pageTitle": "PostgreSQL: Documentation: 19: 3.5. Window Functions",
+    "checkedAt": "2026-12-09T14:57:59.906Z"
+  },
+  "pg-tutorial": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.postgresql.org/docs/current/tutorial.html",
+    "pageTitle": "PostgreSQL: Documentation: 19: Part I. Tutorial",
+    "checkedAt": "2026-12-09T14:57:59.906Z"
+  },
+  "py-tutorial": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.python.org/3/tutorial/",
+    "pageTitle": "The Python Tutorial &#8212; Python 3.15.3 documentation",
+    "checkedAt": "2026-12-09T14:57:59.907Z"
+  },
+  "kaggle-python": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.kaggle.com/learn/python",
+    "pageTitle": "Learn Python Tutorials | Kaggle",
+    "checkedAt": "2026-12-09T14:57:59.907Z"
+  },
+  "kaggle-pandas": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.kaggle.com/learn/pandas",
+    "pageTitle": "Learn Pandas Tutorials | Kaggle",
+    "checkedAt": "2026-12-09T14:58:00.595Z"
+  },
+  "pandas-10min": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://pandas.pydata.org/docs/user_guide/10min.html",
+    "pageTitle": "10 minutes to pandas &#8212; pandas 3.1.2 documentation",
+    "checkedAt": "2026-12-09T14:58:00.596Z"
+  },
+  "r4ds": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://r4ds.hadley.nz/",
+    "pageTitle": "R for Data Science (2e)",
+    "checkedAt": "2026-12-09T14:58:00.597Z"
+  },
+  "tableau-training": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.tableau.com/learn/training",
+    "pageTitle": "Free Training Videos -",
+    "checkedAt": "2026-12-09T14:58:00.598Z"
+  },
+  "ms-powerbi": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://learn.microsoft.com/en-us/training/powerplatform/power-bi",
+    "pageTitle": "Training for Power BI | Microsoft Learn",
+    "checkedAt": "2026-12-09T14:58:00.600Z"
+  },
+  "looker-docs": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.cloud.google.com/looker/docs",
+    "pageTitle": "Looker documentation &nbsp;|&nbsp; Google Cloud Documentation",
+    "checkedAt": "2026-12-09T14:58:00.601Z"
+  },
+  "metabase-learn": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.metabase.com/learn",
+    "pageTitle": "Learn Metabase",
+    "checkedAt": "2026-12-09T14:58:02.013Z"
+  },
+  "swd-blog": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.storytellingwithdata.com/blog",
+    "pageTitle": "improve your graphs, charts and data visualizations",
+    "checkedAt": "2026-12-09T14:58:02.013Z"
+  },
+  "dbt-fundamentals": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://learn.getdbt.com/courses/dbt-fundamentals",
+    "pageTitle": "dbt Learn",
+    "checkedAt": "2026-12-09T14:58:02.014Z"
+  },
+  "dbt-tests": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.getdbt.com/docs/build/data-tests",
+    "pageTitle": "Add data tests to your DAG | dbt Developer Hub",
+    "checkedAt": "2026-12-09T14:58:02.014Z"
+  },
+  "airflow-fundamentals": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://airflow.apache.org/docs/apache-airflow/stable/tutorial/fundamentals.html",
+    "pageTitle": "Airflow 101: Building Your First Workflow &mdash; Airflow 3.4.0 Documentation",
+    "checkedAt": "2026-12-09T14:58:02.015Z"
+  },
+  "de-zoomcamp": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://github.com/DataTalksClub/data-engineering-zoomcamp",
+    "pageTitle": "GitHub - DataTalksClub/data-engineering-zoomcamp: Data Engineering Zoomcamp is a free 9-week course on building production-ready data pipelines. Join the course here 👇🏼 · GitHub",
+    "checkedAt": "2026-12-09T14:58:02.015Z"
+  },
+  "spark-quickstart": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://spark.apache.org/docs/latest/quick-start.html",
+    "pageTitle": "Quick Start - Spark 4.3.0 Documentation",
+    "checkedAt": "2026-12-09T14:58:02.741Z"
+  },
+  "kafka-quickstart": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://kafka.apache.org/quickstart/",
+    "pageTitle": "Quickstart | Apache Kafka",
+    "checkedAt": "2026-12-09T14:58:02.743Z"
+  },
+  "bq-quickstarts": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.cloud.google.com/bigquery/docs/introduction",
+    "pageTitle": "BigQuery overview &nbsp;|&nbsp; Google Cloud Documentation",
+    "checkedAt": "2026-12-09T14:58:02.744Z"
+  },
+  "snowflake-tutorials": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.snowflake.com/en/learn-tutorials",
+    "pageTitle": "Tutorials to get started with Snowflake | Snowflake Documentation",
+    "checkedAt": "2026-12-09T14:58:02.745Z"
+  },
+  "gcp-skills-boost": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.skills.google/",
+    "pageTitle": "Google Skills",
+    "checkedAt": "2026-12-09T14:58:02.747Z"
+  },
+  "aws-skill-builder": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://skillbuilder.aws/",
+    "pageTitle": "AWS Skill Builder",
+    "checkedAt": "2026-12-09T14:58:02.748Z"
+  },
+  "ms-azure": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://learn.microsoft.com/en-us/training/azure/",
+    "pageTitle": "Training for Azure | Microsoft Learn",
+    "checkedAt": "2026-12-09T14:58:06.101Z"
+  },
+  "docker-get-started": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.docker.com/learn/",
+    "pageTitle": "Docker Learn",
+    "checkedAt": "2026-12-09T14:58:06.101Z"
+  },
+  "k8s-basics": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://kubernetes.io/docs/tutorials/kubernetes-basics/",
+    "pageTitle": "Learn Kubernetes Basics | Kubernetes",
+    "checkedAt": "2026-12-09T14:58:06.101Z"
+  },
+  "terraform-tutorials": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://developer.hashicorp.com/terraform/tutorials",
+    "pageTitle": "Tutorials | Terraform | HashiCorp Developer",
+    "checkedAt": "2026-12-09T14:58:06.102Z"
+  },
+  "pro-git": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://git-scm.com/book/en/v2",
+    "pageTitle": "Git",
+    "checkedAt": "2026-12-09T14:58:06.102Z"
+  },
+  "excel-support": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://support.microsoft.com/en-us/excel/",
+    "pageTitle": "Excel help &amp; learning | Microsoft Support",
+    "checkedAt": "2026-12-09T14:58:06.102Z"
+  },
+  "seeing-theory": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://seeing-theory.brown.edu/",
+    "pageTitle": "Seeing Theory",
+    "checkedAt": "2026-12-09T14:58:06.407Z"
+  },
+  "udacity-ab": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.udacity.com/course/ab-testing--ud257",
+    "pageTitle": "Introduction to A/B Testing | Udacity",
+    "checkedAt": "2026-12-09T14:58:06.408Z"
+  },
+  "evan-miller-ab": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.evanmiller.org/how-not-to-run-an-ab-test.html",
+    "pageTitle": "How Not To Run an A/B Test – Evan Miller",
+    "checkedAt": "2026-12-09T14:58:06.408Z"
+  },
+  "google-mlcc": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://developers.google.com/machine-learning/crash-course",
+    "pageTitle": "Machine Learning &nbsp;|&nbsp; Google for Developers",
+    "checkedAt": "2026-12-09T14:58:06.409Z"
+  },
+  "kaggle-intro-ml": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.kaggle.com/learn/intro-to-machine-learning",
+    "pageTitle": "Learn Intro to Machine Learning Tutorials | Kaggle",
+    "checkedAt": "2026-12-09T14:58:06.409Z"
+  },
+  "kimball-dimensional": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/",
+    "pageTitle": "Dimensional Modeling Techniques - Kimball Group",
+    "checkedAt": "2026-12-09T14:58:06.409Z"
+  },
+  "amplitude-academy": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://academy.amplitude.com/",
+    "pageTitle": "Amplitude Academy | Resources to help power your product growth",
+    "checkedAt": "2026-12-09T14:58:07.784Z"
+  },
+  "ts-handbook": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.typescriptlang.org/docs/handbook/intro.html",
+    "pageTitle": "TypeScript: Handbook - The TypeScript Handbook",
+    "checkedAt": "2026-12-09T14:58:07.785Z"
+  },
+  "javascript-info": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://javascript.info/",
+    "pageTitle": "The Modern JavaScript Tutorial",
+    "checkedAt": "2026-12-09T14:58:07.786Z"
+  },
+  "react-learn": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://react.dev/learn",
+    "pageTitle": "Quick Start – React",
+    "checkedAt": "2026-12-09T14:58:07.786Z"
+  },
+  "node-learn": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://nodejs.org/learn/getting-started/introduction-to-nodejs",
+    "pageTitle": "Introduction to Node.js | Node.js Learn",
+    "checkedAt": "2026-12-09T14:58:07.786Z"
+  },
+  "dev-java": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://dev.java/learn/",
+    "pageTitle": "General Tutorials - Dev.java",
+    "checkedAt": "2026-12-09T14:58:07.786Z"
+  },
+  "go-tour": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://go.dev/tour/",
+    "pageTitle": "A Tour of Go",
+    "checkedAt": "2026-12-09T14:58:09.878Z"
+  },
+  "scala-tour": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://docs.scala-lang.org/tour/tour-of-scala.html",
+    "pageTitle": "Introduction | Tour of Scala | Scala Documentation",
+    "checkedAt": "2026-12-09T14:58:09.883Z"
+  },
+  "scrum-guide": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://scrumguides.org/scrum-guide.html",
+    "pageTitle": "Scrum Guide | Scrum Guides",
+    "checkedAt": "2026-12-09T14:58:09.884Z"
+  },
+  "atlassian-stakeholders": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.atlassian.com/team-playbook/plays/stakeholder-communications-plan",
+    "pageTitle": "Stakeholder Project Communication: Atlassian Plays | Atlassian",
+    "checkedAt": "2026-12-09T14:58:09.885Z"
+  },
+  "dw-learn-german": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://learngerman.dw.com/en/learn-german/s-9528",
+    "pageTitle": "LEARN GERMAN",
+    "checkedAt": "2026-12-09T14:58:09.885Z"
+  },
+  "mit-star": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://capd.mit.edu/resources/the-star-method-for-behavioral-interviews/",
+    "pageTitle": "Using the STAR method for your next behavioral interview (worksheet included) &#8211; Career Advising &amp; Professional Development | MIT",
+    "checkedAt": "2026-12-09T14:58:09.886Z"
+  },
+  "prospects-competency": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.prospects.ac.uk/careers-advice/interview-tips/competency-based-interviews/",
+    "pageTitle": "Competency-based interviews: How to prepare and example answers | Prospects.ac.uk",
+    "checkedAt": "2026-12-09T14:58:10.481Z"
+  },
+  "harvard-resume": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://careerservices.fas.harvard.edu/resources/create-a-strong-resume/",
+    "pageTitle": "Harvard College Guide to Creating a Strong Resume &#8211; Harvard FAS | Mignone Center for Career Success",
+    "checkedAt": "2026-12-09T14:58:10.482Z"
+  },
+  "mit-resumes": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://capd.mit.edu/resources/resumes/",
+    "pageTitle": "Resumes &#8211; Career Advising &amp; Professional Development | MIT",
+    "checkedAt": "2026-12-09T14:58:10.483Z"
+  },
+  "plain-language": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://digital.gov/guides/plain-language",
+    "pageTitle": "Plain language guide series | Digital.gov",
+    "checkedAt": "2026-12-09T14:58:10.483Z"
+  },
+  "hemingway": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://hemingwayapp.com/",
+    "pageTitle": "Hemingway Editor",
+    "checkedAt": "2026-12-09T14:58:10.483Z"
+  },
+  "kalzumeus-salary": {
+    "ok": true,
+    "status": 206,
+    "finalUrl": "https://www.kalzumeus.com/2012/01/23/salary-negotiation/",
+    "pageTitle": "Salary Negotiation: Make More Money, Be More Valued | Kalzumeus Software",
+    "checkedAt": "2026-12-09T14:58:10.483Z"
+  },
+  "mckinsey-interviewing": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.mckinsey.com/careers/interviewing",
+    "pageTitle": "Interviewing at McKinsey | Tips and Resources | Careers | McKinsey &amp; Company",
+    "checkedAt": "2026-12-09T14:58:11.281Z"
+  },
+  "caseinterview": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://caseinterview.com/",
+    "pageTitle": "Case Interview",
+    "checkedAt": "2026-12-09T14:58:11.282Z"
+  },
+  "prospects-prepare": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.prospects.ac.uk/careers-advice/interview-tips/how-to-prepare-for-an-interview/",
+    "pageTitle": "How to prepare for an interview | Prospects.ac.uk",
+    "checkedAt": "2026-12-09T14:58:11.282Z"
+  },
+  "hbr-common-questions": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://hbr.org/2021/11/10-common-job-interview-questions-and-how-to-answer-them",
+    "pageTitle": "10 Common Job Interview Questions and How to Answer Them",
+    "checkedAt": "2026-12-09T14:58:11.283Z"
+  },
+  "system-design-primer": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://github.com/donnemartin/system-design-primer",
+    "pageTitle": "GitHub - donnemartin/system-design-primer: Learn how to design large-scale systems. Prep for the system design interview. Includes Anki flashcards. · GitHub",
+    "checkedAt": "2026-12-09T14:58:11.283Z"
+  },
+  "prospects-cover-letters": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/",
+    "pageTitle": "How to write a cover letter | Transform your job search | Prospects.ac.uk",
+    "checkedAt": "2026-12-09T14:58:11.283Z"
+  },
+  "hbr-cover-letter": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://hbr.org/2022/05/how-to-write-a-cover-letter-that-sounds-like-you-and-gets-noticed",
+    "pageTitle": "How to Write a Cover Letter That Sounds Like You (and Gets Noticed)",
+    "checkedAt": "2026-12-09T14:58:11.972Z"
+  },
+  "harvard-cover-letter": {
+    "ok": true,
+    "status": 200,
+    "finalUrl": "https://careerservices.fas.harvard.edu/channels/create-a-resume-cv-or-cover-letter/",
+    "pageTitle": "Create a Resume/CV or Cover Letter &#8211; Harvard FAS | Mignone Center for Career Success",
+    "checkedAt": "2026-12-09T14:58:11.972Z"
+  }
+}

@@ -64,12 +64,38 @@ Each application also keeps the job card and the date you applied. Tracker data 
 
 ## Architecture
 
+Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It classifies the intent (Gemini Nano on-device, with a rule-based fallback), routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context only through stored data (Firestore emulator now; the Relate graph later).
+
+```mermaid
+flowchart TB
+  User([You]) --> Manager["Soarli (Manager)<br/>route · orchestrate · compose"]
+  Manager --> Scout["Job Scout"]
+  Manager --> Tracker["Tracker"]
+  Manager --> Follow["Follow-up"]
+  Manager --> Interview["Interview Coach"]
+  Manager --> Writer["Writer"]
+  Manager --> Learn["Learning Coach"]
+  Manager --> Opt["Optimizer"]
+  Scout & Tracker & Follow & Interview & Writer & Learn & Opt --> Store[("Shared store<br/>Firestore emulator<br/>companies · skills · weaknesses ·<br/>cvWeaknesses · interviewInsights ·<br/>rejectionReasons · replyEvaluations ·<br/>learningResources · followUps · drafts · agentRuns")]
+  Store -. later .-> Graph[(Relate graph)]
+```
+
+| Specialist | What it does |
+|---|---|
+| **Job Scout** | Ranks jobs for your CV; CV tips that only reword what’s already there (never invents experience). |
+| **Tracker** | My applications: statuses, dates, CV version, documents; **archive** instead of delete; duplicate/repost warnings. |
+| **Follow-up** | Finds stale applications and proposes when/how to follow up; drafting goes back via the Manager to the Writer. |
+| **Interview Coach** | Analyses interview notes / rejection emails into quoted insights and patterns. |
+| **Writer** | Cover letters, recruiter replies, follow-up emails, form answers in your style. |
+| **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses (prefer free providers). |
+| **Optimizer** | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps. |
+
 ```mermaid
 flowchart LR
   subgraph Device["Your device (Chrome 139+)"]
     direction TB
     UI["packages/ui<br/>React UI (web + side panel)"]
-    Core["packages/core<br/>privacyRouter · parsing · scoring · schemas · tracker"]
+    Core["packages/core<br/>privacyRouter · agents · parsing · scoring"]
     Nano["Gemini Nano<br/>(Prompt API)"]
     Local[("IndexedDB / chrome.storage.local<br/>CV · preferences · analyses · dismissals")]
     UI --> Core
@@ -77,15 +103,14 @@ flowchart LR
     UI --- Local
   end
 
-  subgraph Firebase["Firebase project"]
+  subgraph Firebase["Firebase (local: Emulator Suite)"]
     direction TB
     AIL["Firebase AI Logic<br/>(Gemini Developer API)"]
-    FS[("Cloud Firestore<br/>jobs/ · feeds/ · users/{uid}/applications")]
+    FS[("Cloud Firestore<br/>jobs/ · feeds/ · users/{uid}/…")]
     RC["Remote Config<br/>routing thresholds · models · ingest interval"]
     AC["App Check"]
     Auth["Auth"]
     Fn["Cloud Function ingestJobs<br/>(hourly, ≥ 60 min)"]
-    Host["Hosting<br/>web app + extension zip"]
   end
 
   Feeds["Greenhouse · Lever · Personio · RSS"]

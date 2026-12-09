@@ -3,6 +3,7 @@ import type { AgentContext } from "./context.ts";
 import { followUpAgent } from "./specialists/followUp.ts";
 import { interviewCoachAgent } from "./specialists/interviewCoach.ts";
 import { jobScoutAgent } from "./specialists/jobScout.ts";
+import { learningCoachAgent } from "./specialists/learningCoach.ts";
 import { optimizerAgent } from "./specialists/optimizer.ts";
 import { trackerAgent } from "./specialists/tracker.ts";
 import { writerAgent } from "./specialists/writer.ts";
@@ -16,5 +17,6 @@ export const AGENT_REGISTRY: AgentRegistry = {
   followUp: followUpAgent,
   interviewCoach: interviewCoachAgent,
   writer: writerAgent,
+  learningCoach: learningCoachAgent,
   optimizer: optimizerAgent,
 };
