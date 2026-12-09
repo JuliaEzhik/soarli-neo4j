@@ -1,7 +1,7 @@
 import type { AgentCollection, GapKind, WeaknessDoc } from "./model.ts";
 import type { AgentEngine, AgentId } from "./types.ts";
 
-/** Shared data store. Specialists share context only through it (Firestore now, the Relate graph later). */
+/** Shared data store. Specialists share context through Firestore docs; Relate is mirrored via graph/sync. */
 export interface AgentStore {
   put<T extends { id: string }>(collection: AgentCollection, doc: T): Promise<void>;
   get<T>(collection: AgentCollection, id: string): Promise<T | null>;

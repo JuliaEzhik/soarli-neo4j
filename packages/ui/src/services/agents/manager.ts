@@ -14,6 +14,7 @@ import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import type { AssistantChoiceOption, AssistantMessage } from "../assistant/types.ts";
 import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
+import { mirrorApplicationsToGraph } from "./graphMirror.ts";
 import { routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
 import { appendRun } from "./traceLog.ts";
@@ -180,6 +181,38 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     reply = { ...reply, rich: { kind: "choices", choices: [...prev, ...resultChoices, ...offered] } };
   }
   steps.push({ agent: "manager", action: "compose", ok: true, ms: Math.round(performance.now() - tCompose), engine: "none", note: results.length > 1 ? `combined ${results.length} specialists` : undefined });
+
+  // Idempotent Relate mirror (Part D). No-op until ctx.graph is opened (WASM OPFS / Node).
+  const touchedGraph =
+    ctx.graph &&
+    results.some((r) => r.ok && (r.agent === "tracker" || r.agent === "interviewCoach" || r.agent === "jobScout" || r.agent === "optimizer"));
+  if (touchedGraph) {
+    const tGraph = performance.now();
+    try {
+      const mirror = await mirrorApplicationsToGraph(ctx);
+      steps.push({
+        agent: "manager",
+        action: "wrote to graph",
+        ok: true,
+        ms: Math.round(performance.now() - tGraph),
+        engine: "rules",
+        where: "LOCAL",
+        note: mirror
+          ? `${mirror.applications} apps → Relate · ${mirror.insights.length} insight(s) · ${mirror.wrote.slice(0, 6).join(", ")}`
+          : undefined,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      steps.push({
+        agent: "manager",
+        action: "wrote to graph",
+        ok: false,
+        ms: Math.round(performance.now() - tGraph),
+        engine: "none",
+        note: msg.slice(0, 120),
+      });
+    }
+  }
 
   const run: AgentRun = {
     id: runId,

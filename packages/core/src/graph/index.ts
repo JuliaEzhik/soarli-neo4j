@@ -8,6 +8,8 @@ export * from "./schema.ts";
 export * from "./evidence.ts";
 export * from "./stageTips.ts";
 export * from "./insights.ts";
+export * from "./taxonomy.ts";
+export * from "./sync.ts";
 export * from "./merge.ts";
 export * from "./queries.ts";
 export * from "./session.ts";

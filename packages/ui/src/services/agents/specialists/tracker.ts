@@ -32,8 +32,13 @@ function result(req: AgentRequest, text: string, data: TrackerData, extra: Parti
   return { agent: "tracker", intent: req.intent, ok: true, text, data, engine: "rules", where: "LOCAL", stored: [], ...extra };
 }
 
-function write(ctx: AgentContext, app: Application): Promise<void> {
-  return ctx.writeApplication ? ctx.writeApplication(app) : saveApplication(ctx.app.services.db, ctx.uid, app);
+async function write(ctx: AgentContext, app: Application): Promise<void> {
+  if (ctx.writeApplication) await ctx.writeApplication(app);
+  else await saveApplication(ctx.app.services.db, ctx.uid, app);
+  // Keep the in-memory list current so Relate sync in the same Manager turn sees the write.
+  const i = ctx.applications.findIndex((a) => a.id === app.id);
+  if (i >= 0) ctx.applications[i] = app;
+  else ctx.applications.push(app);
 }
 
 function label(a: Application): string {

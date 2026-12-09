@@ -26,7 +26,8 @@
     "verify:resources": "node --experimental-strip-types --no-warnings scripts/verify-resources.ts",
     "graph:schema": "node --experimental-strip-types --no-warnings scripts/graph-schema.ts",
     "graph:smoke": "node --experimental-strip-types --no-warnings scripts/graph-smoke.ts",
-    "graph:insights": "node --experimental-strip-types --no-warnings scripts/graph-insights-smoke.ts"
+    "graph:insights": "node --experimental-strip-types --no-warnings scripts/graph-insights-smoke.ts",
+    "graph:sync": "node --experimental-strip-types --no-warnings scripts/graph-sync-smoke.ts"
   },
   "devDependencies": {
     "@relate/relate": "1.6.0",
