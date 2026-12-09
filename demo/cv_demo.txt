@@ -1,0 +1,32 @@
+Mira Beispiel
+Senior Data & Product Analyst · Berlin, Germany
+mira.beispiel@example.com · +49 30 0000 0000 · linkedin.com/in/mira-beispiel-demo
+(Fictional demo CV for the Soarli project. Not a real person.)
+
+SUMMARY
+Data & product analyst with 7 years of experience turning messy event data into decisions.
+Expert SQL on BigQuery, Python (pandas), dbt and Airflow pipelines, data quality ownership,
+KPI dashboards in Looker and statistics for experimentation. English C2, German B1.
+
+EXPERIENCE
+2022 – present  Senior Data Analyst, Lindenpark Mobility GmbH (fictional), Berlin
+- Owned the BigQuery + dbt model layer for 40+ KPI dashboards used by ops and finance.
+- Built Airflow pipelines with data quality checks; cut broken-dashboard incidents by 70%.
+- Designed pricing analyses and statistical tests for a two-sided delivery marketplace pilot.
+
+2019 – 2022  Data Analyst, Spreewald Commerce AG (fictional), Berlin
+- SQL and Python reporting for e-commerce funnels; Looker explores for 120 users.
+- Introduced Git-based review for analytics code; trained 6 analysts in SQL.
+
+2018 – 2019  Junior BI Analyst, Elbe Insights (fictional), Hamburg
+- Excel and Power BI reporting, stakeholder requests, data cleaning in Python.
+
+SKILLS
+SQL, BigQuery, Python, pandas, dbt, Airflow, Looker, Power BI, statistics, data modeling,
+data quality, KPI dashboards, Git, GCP, stakeholder management
+
+EDUCATION
+M.Sc. Economics, Universität Beispielstadt (fictional), 2018
+
+LANGUAGES
+English (C2), German (B1), Spanish (A2)

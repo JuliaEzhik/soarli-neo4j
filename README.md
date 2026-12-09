@@ -1,0 +1,243 @@
+# Soarli — a private-by-default AI job copilot
+
+Soarli finds new jobs from official company feeds and scores each one against your CV **on your device** with Gemini Nano. It only uses the cloud for work that needs it (company research with Google Search, comparing many jobs, interview prep), and **you see exactly what the cloud gets before anything is sent**.
+
+It's one Firebase project with two clients that share the same UI package:
+
+- **Web app** (Firebase Hosting): live "New positions" feed, "My applications" tracker, Settings, and a minimal Employer page.
+- **Chrome extension** (Manifest V3 side panel): everything above, plus **Analyze this page** for a job post you're viewing (LinkedIn, XING, StepStone, any careers page). The page is read only when you click.
+
+Built for the Firebase **#BuildHybridAI** hackathon (2026) with the [Firebase AI Logic Web SDK hybrid inference](https://firebase.google.com/docs/ai-logic/hybrid/get-started).
+
+## What it does
+
+**Live "New positions" feed.** Firestore `onSnapshot` on `jobs/`, newest first, with a "new" badge and a toast when a job arrives. Jobs come from:
+
+- An hourly scheduled Cloud Function (`functions/src/ingest/`) that polls official public feeds. The interval is read from Remote Config, defaults to 60 minutes, and is clamped so it never runs more often. Supported feeds:
+  - Greenhouse (`boards-api.greenhouse.io/v1/boards/{company}/jobs?content=true`)
+  - Lever (`api.lever.co/v0/postings/{company}?mode=json`)
+  - Personio (`{company}.jobs.personio.de/xml`)
+  - any RSS or Atom feed you add
+- A starter list of German tech companies (N26, GetYourGuide, Contentful, Celonis, Trade Republic, ResearchGate, FINN, Personio and more), plus fictional demo jobs in `demo/jobs_seed.json`.
+- Your own actions: paste a link or a job description, or use "Analyze this page" in the extension.
+- Employers posting through the Employer page.
+
+**LinkedIn and XING are never polled or scraped.** Jobs from them enter only when you act. The Bundesagentur für Arbeit Jobsuche API is not used.
+
+**Job card.** It follows the Telegram post format line by line:
+
+```text
+💼 Senior Product Analyst – Logistics            ← links to the post
+**Kranich Delivery** · Berlin
+Posted ~5 min ago. Senior track fits: SQL, BigQuery, Python. English role.
+🧩 Missing: A/B testing at marketplace scale
+✍️ CV tip: Lead with the delivery-reliability KPI work …
+👤 HR contact: Jana Vogel – Senior Talent Acquisition Partner – linkedin.com/in/…   (only if it's on the post)
+💬 LinkedIn message: “Hi Jana, …”  [Copy]        (written on-device, in the posting's language)
+🎯 Match: 82% LOCAL
+📝 Application form
+Apply yourself on the platform. We never submit applications for you.
+[✅ Applied]  [❌ Not for me]
+```
+
+- **✅ Applied** moves the job into **My applications** with status Applied and today's date.
+- **❌ Not for me** hides the job and asks for an optional one-line reason. The reason stays on your device and feeds into future on-device matching.
+- The 👤 HR contact line only appears if the name is literally in the posting text. A first name alone is accepted only together with a LinkedIn profile URL. The model's output is checked against the source text, so no person is ever invented.
+
+**My applications.** This is a React port of the Memoway applications tracker, with the same structure, classes, statuses, roadmap and interview steps:
+
+- The list, filters and stats.
+- A detail form.
+- The status/interview roadmap with an **Add** menu (Change status or Add step).
+- The interview-step modal with "When it's scheduled", "After the interview" and "Follow-up tasks".
+
+Each application also keeps the job card and the date you applied. Tracker data is stored in Firestore under your user (`users/{uid}/applications`).
+
+**Your CV and preferences never leave the device.** That covers the CV, salary floor, visa status and dealbreakers, which live in IndexedDB (web) or `chrome.storage.local` (extension), never in Firestore. The Firestore rules also reject `cvText`/`prefs` fields.
+
+**Employer side (minimal).** One form: company, title, job description, salary band, location, contract type and application form URL.
+
+- Publishing writes to `jobs/`, and the job appears live in candidate feeds.
+- **JD quality hints** run in the cloud and check clarity and inclusive language.
+- **No AI ranking of candidates** (that's an EU AI Act high-risk use).
+- Optional **Direct apply**: candidates send only what they choose (a note, a contact line, optionally their CV), and the employer sees the applications in arrival order.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Device["Your device (Chrome 139+)"]
+    direction TB
+    UI["packages/ui<br/>React UI (web + side panel)"]
+    Core["packages/core<br/>privacyRouter · parsing · scoring · schemas · tracker"]
+    Nano["Gemini Nano<br/>(Prompt API)"]
+    Local[("IndexedDB / chrome.storage.local<br/>CV · preferences · analyses · dismissals")]
+    UI --> Core
+    Core -- "ONLY_ON_DEVICE / PREFER_ON_DEVICE" --> Nano
+    UI --- Local
+  end
+
+  subgraph Firebase["Firebase project"]
+    direction TB
+    AIL["Firebase AI Logic<br/>(Gemini Developer API)"]
+    FS[("Cloud Firestore<br/>jobs/ · feeds/ · users/{uid}/applications")]
+    RC["Remote Config<br/>routing thresholds · models · ingest interval"]
+    AC["App Check"]
+    Auth["Auth"]
+    Fn["Cloud Function ingestJobs<br/>(hourly, ≥ 60 min)"]
+    Host["Hosting<br/>web app + extension zip"]
+  end
+
+  Feeds["Greenhouse · Lever · Personio · RSS"]
+  Search["Grounding with Google Search"]
+
+  Core -- "anonymized profile, after the privacy preview" --> AIL
+  AIL --> Search
+  UI <-- "onSnapshot" --> FS
+  UI --> RC
+  UI --> Auth
+  AC -. protects .-> AIL
+  Fn --> Feeds
+  Fn --> FS
+  Fn --> RC
+```
+
+## Hybrid routing
+
+All routing lives in `packages/core/src/privacyRouter.ts` (the `ROUTES` table). Every AI result carries a **LOCAL** or **CLOUD** badge based on which model *actually* answered (`response.inferenceSource`), not on which one was requested.
+
+| Task | Where | Notes |
+|---|---|---|
+| Parse JD → JSON | `PREFER_ON_DEVICE`, JSON schema | On-device `responseConstraint` / cloud `responseSchema`. Cloud fallback only after a one-time opt-in, and only the public posting text. Without opt-in: `ONLY_ON_DEVICE`, then local rules. |
+| Fit + gaps | on-device only | `ONLY_ON_DEVICE`. A result that comes back from the cloud is discarded. Without Nano: deterministic local scoring. |
+| Dealbreakers | on-device only | Pure rules in `dealbreakers.ts`: salary floor, contract, visa, German level, city/remote. |
+| CV import | local | pdf.js text extraction in the browser, then Gemini Nano extracts the profile facts. |
+| Draft LinkedIn message | on-device first | Written alongside fit. "Redraft in cloud" uses only the anonymized profile. |
+| Company research | cloud | Grounding with Google Search. Sends the company and role only. Sources and Search suggestions are shown. |
+| Compare 10+ jobs / interview prep chat | cloud | Anonymized profile only. |
+| Employer JD quality / inclusive language | cloud | No candidate data involved. |
+
+Before **any** cloud call, `buildCloudPreview()` builds the exact prompt and the UI shows **"This is all the cloud sees"**. Nothing is sent unless you approve. `findLeaks()`/`assertCloudSafe()` block a request that would include an email, phone number, URL, your name, a verbatim CV line, your salary floor or your visa status.
+
+**Offline:** parsing, fit and dealbreakers keep working (Gemini Nano, or local rules), and cloud buttons explain that they need a connection.
+
+**Remote Config** (`remoteconfig.template.json`) holds the thresholds:
+
+- `maxOnDeviceJdChars`
+- `fitExcerptChars`, which accounts for the 9,216-token on-device limit
+- `minMatchScore`
+- `ingestIntervalMinutes`, which is clamped to at least 60
+- `cloudModel` (default `gemini-3.5-flash-lite`)
+- `researchModel` (default `gemini-3.8-flash`, used for grounding)
+
+## Chrome setup for Gemini Nano
+
+1. Use **Chrome 139+** on desktop (Windows 10/11, macOS 13+, Linux or ChromeOS on a Chromebook Plus). You need at least 22 GB of free disk space and either a GPU with more than 4 GB of VRAM or 16 GB of RAM with 4+ CPU cores.
+2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled**, and relaunch.
+3. Open the app and click anywhere. The SDK may only start the model download after a user gesture (`initializeDeviceModel`). The header pill changes from "Enable Gemini Nano" to "Downloading Nano …%" and then "Gemini Nano ready".
+4. To check: `chrome://on-device-internals` → Model Status. In DevTools, `await LanguageModel.availability()` should return `"available"`.
+
+Without Nano, every on-device task falls back to deterministic local rules, which are still labelled **LOCAL**.
+
+## Running locally
+
+```bash
+npm install --legacy-peer-deps          # npm 10 workspace peer bug; plain install may fail
+cp .env.example .env.local              # placeholder values are enough for the emulators
+npm run dev:local                       # Firebase Emulator Suite + web app on http://localhost:5173
+npm test                                # unit tests (core + ingest)
+npm run typecheck
+```
+
+`dev:local` runs the Auth, Firestore and Functions emulators (project `soarli-neo4j-local`, Emulator UI on http://127.0.0.1:4000) and connects the app to them when `VITE_USE_EMULATORS=true`. The Firestore emulator needs Java 21 (`brew install openjdk@21`).
+
+**Your own Firebase project** (optional, instead of the emulators):
+
+```bash
+npx -y firebase-tools@latest login
+npx -y firebase-tools@latest use --add                    # pick your project
+npx -y firebase-tools@latest init ailogic                 # provisions Firebase AI Logic (Gemini Developer API)
+npx -y firebase-tools@latest apps:sdkconfig WEB           # copy the values into .env.local, set VITE_USE_EMULATORS=false
+npx -y firebase-tools@latest deploy --only firestore,remoteconfig
+```
+
+In the Firebase console:
+
+- **Authentication:** enable Email/Password and Anonymous.
+- **App Check:**
+  - Hosted web app: create a reCAPTCHA Enterprise score key for your Hosting domains (`gcloud recaptcha keys create --web --integration-type=score --domains=…`), register it for the web app under *App Check → Apps*, and set it as `VITE_RECAPTCHA_ENTERPRISE_KEY`.
+  - Local dev and the extension: add a debug token under *App Check → Apps → Manage debug tokens* and set it as `VITE_APPCHECK_DEBUG_TOKEN` in `.env.local`. It is gitignored; never commit it. Production web builds and the public extension zip don't include it.
+  - Enforce App Check for **Firebase AI Logic**.
+
+**Seed the demo** (creates the demo user, company feeds and fictional jobs):
+
+```bash
+npm run seed                # add what's missing
+npm run seed -- --fresh     # re-date demo jobs to "just now" before recording
+```
+
+**Ingest:**
+
+- **Locally:** run `npm run ingest:local` while the emulators are up. It's the same code as the scheduled `ingestJobs` function, writing as the demo user, and it also respects the 60-minute minimum.
+- **Your own project on the Blaze plan:** deploying `ingestJobs` with `firebase deploy --only functions` runs it every 60 minutes in `europe-west3`.
+
+**Chrome extension:**
+
+```bash
+npm run build                # builds web + extension, zips the extension into apps/web/dist
+```
+
+Then load it in Chrome:
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** → `apps/extension/dist`.
+3. Pin Soarli, open a job post, click the Soarli icon (or press `Alt+Shift+J`), then **This page → Analyze this page**.
+
+The extension asks for these permissions:
+
+- `activeTab`: read the current tab only after you click the icon or press the shortcut.
+- `scripting`: required by Chrome to run the one-off text capture under `activeTab`.
+- `sidePanel`: the UI.
+- `storage`: your CV and preferences, kept on the device.
+
+There are no host permissions and no content scripts, so it reads nothing in the background.
+
+The extension uses `firebase/auth/web-extension` and the App Check debug provider, because MV3 doesn't allow loading the reCAPTCHA script. Your local build (`apps/extension/dist`) uses `VITE_APPCHECK_DEBUG_TOKEN` from `.env.local`. The downloadable zip has no token; on first run it logs a generated debug token in the side panel console, which the project owner registers in App Check.
+
+## Demo credentials
+
+The sign-in screen has **Use the demo account** when `VITE_DEMO_EMAIL`/`VITE_DEMO_PASSWORD` are set in `.env.local`. `npm run seed` creates that user in the Auth emulator.
+
+**Continue as guest** (anonymous auth) also works. The demo CV is fictional: `demo/cv_demo.txt` ("Mira Beispiel"). Use **Settings → Use demo CV**.
+
+## Repository layout
+
+```text
+apps/web          Vite + React web app (Firebase Hosting)
+apps/extension    MV3 side panel extension (same UI)
+packages/core     Pure TypeScript: privacyRouter, parsing, scoring, dealbreakers, schemas, prompts, tracker model, JobSource plugins
+packages/ui       Shared React UI, Firebase services, FirebaseRunner (AI Logic hybrid), Memoway tracker port
+functions         Scheduled ingest (Cloud Functions v2)
+scripts           seed, local ingest, icon generator
+demo              Fictional CV and demo jobs
+```
+
+**Adding a job source** doesn't touch the feed, card or tracker. You either register a `JobSource` (`id`, `name`, `icon`, `fetchNewJobs()`, `parseJob()`) in `packages/core/src/sources/registry.ts`, or add a platform in **Settings → Job platforms** (name, icon, domains).
+
+## Built during the contest
+
+Everything in this repository was written during the #BuildHybridAI contest period (November 2026):
+
+- the monorepo and Firebase setup
+- `packages/core` (privacy router, schemas, local parsing/scoring fallbacks, source plugins, tracker model) and its tests
+- the shared UI
+- the AI Logic hybrid runner
+- the extension
+- the ingest function
+- the seed scripts
+
+The applications tracker's *design* (structure, labels and CSS) is reused from my earlier project Memoway and was ported to React and Firestore during the contest.
+
+## License
+
+[Apache-2.0](LICENSE)

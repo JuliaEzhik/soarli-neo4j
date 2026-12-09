@@ -1,0 +1,5 @@
+{
+  "projects": {
+    "default": "soarli-neo4j-local"
+  }
+}

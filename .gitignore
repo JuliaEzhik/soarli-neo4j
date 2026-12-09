@@ -1,0 +1,26 @@
+node_modules/
+dist/
+lib/
+.env
+.env.*
+!.env.example
+*.local
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+database-debug.log
+.DS_Store
+coverage/
+apps/extension/release/
+
+# Secrets / service accounts — never commit
+*serviceAccount*.json
+*service-account*.json
+*-firebase-adminsdk*.json
+**/credentials*.json
+**/secrets*.json
+google-services.json
+GoogleService-Info.plist
+

@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "maxOnDeviceJdChars": {
+      "defaultValue": { "value": "12000" },
+      "description": "Job descriptions longer than this are parsed in the cloud (public text only, after opt-in).",
+      "valueType": "NUMBER"
+    },
+    "fitExcerptChars": {
+      "defaultValue": { "value": "3500" },
+      "description": "Characters of the job description given to Gemini Nano for fit scoring (9,216-token on-device limit).",
+      "valueType": "NUMBER"
+    },
+    "minMatchScore": {
+      "defaultValue": { "value": "55" },
+      "description": "Jobs below this local match score are moved to 'filtered out'.",
+      "valueType": "NUMBER"
+    },
+    "triageMinScore": {
+      "defaultValue": { "value": "40" },
+      "description": "Feed jobs whose local-rules score is below this are not sent to Gemini Nano.",
+      "valueType": "NUMBER"
+    },
+    "ingestIntervalMinutes": {
+      "defaultValue": { "value": "60" },
+      "description": "Feed polling interval. Clamped to at least 60 minutes in code.",
+      "valueType": "NUMBER"
+    },
+    "cloudModel": {
+      "defaultValue": { "value": "gemini-3.5-flash-lite" },
+      "description": "Cloud model for hybrid fallback and cloud-only tasks.",
+      "valueType": "STRING"
+    },
+    "researchModel": {
+      "defaultValue": { "value": "gemini-3.8-flash" },
+      "description": "Cloud model used with Grounding with Google Search.",
+      "valueType": "STRING"
+    }
+  }
+}

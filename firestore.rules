@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// Public: job postings and company feeds. Private: everything under users/{uid}.
+// The CV and preferences are never written to Firestore (they live in IndexedDB / chrome.storage.local).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validJob(d) {
+      return d.keys().hasAll(['id', 'sourceId', 'title', 'company', 'location', 'url', 'description', 'postedAt'])
+        && str(d.title, 200) && d.title.size() > 0
+        && str(d.company, 160)
+        && str(d.location, 160)
+        && str(d.url, 2000)
+        && str(d.description, 40000)
+        && d.postedAt is number
+        && !('cvText' in d) && !('prefs' in d);
+    }
+
+    // Written by the ingest function (Admin SDK bypasses rules), by employers, and by the demo seed / local ingest.
+    match /jobs/{jobId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.postedBy in ['employer', 'seed', 'ingest']
+        && request.resource.data.id == jobId
+        && validJob(request.resource.data);
+      allow update: if signedIn() && validJob(request.resource.data) && (
+        // Owner can edit their own posts.
+        (resource.data.createdBy == request.auth.uid && request.resource.data.createdBy == request.auth.uid)
+        // Demo seed refresh: any signed-in demo/seed runner may bump postedAt (and claim ownership).
+        || (resource.data.postedBy == 'seed'
+          && request.resource.data.postedBy == 'seed'
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['postedAt', 'createdAt', 'createdBy']))
+      );
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      // Optional "Direct apply": only what the candidate approved. Readable by the poster and the sender.
+      match /directApplications/{appId} {
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/jobs/$(jobId)).data.get('directApply', false) == true
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'note', 'contact', 'cvText', 'createdAt'])
+          && str(request.resource.data.note, 2000)
+          && str(request.resource.data.contact, 200)
+          && str(request.resource.data.cvText, 20000);
+        allow read: if signedIn() && (
+          resource.data.uid == request.auth.uid
+          || get(/databases/$(database)/documents/jobs/$(jobId)).data.createdBy == request.auth.uid
+        );
+      }
+    }
+
+    match /feeds/{feedId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.addedBy == request.auth.uid
+        && (request.resource.data.subscribers == [request.auth.uid] || request.resource.data.subscribers == [])
+        && request.resource.data.type in ['greenhouse', 'lever', 'personio', 'rss']
+        && str(request.resource.data.company, 120)
+        && (!('token' in request.resource.data) || str(request.resource.data.token, 120))
+        && (!('url' in request.resource.data) || (str(request.resource.data.url, 1000) && request.resource.data.url.matches('https?://.*')));
+      // Users may only add or remove themselves from `subscribers`.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subscribers'])
+        && request.resource.data.subscribers.toSet().difference(resource.data.subscribers.toSet()).hasOnly([request.auth.uid])
+        && resource.data.subscribers.toSet().difference(request.resource.data.subscribers.toSet()).hasOnly([request.auth.uid]);
+    }
+
+    // meta/ingest is written by the Cloud Function only; meta/ingestLocal by scripts/ingest-local.ts.
+    match /meta/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && docId == 'ingestLocal' && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /users/{uid} {
+      allow read, write: if isUser(uid);
+
+      match /applications/{appId} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid)
+          && !('cvText' in request.resource.data)
+          && !('prefs' in request.resource.data)
+          && str(request.resource.data.company_name, 200)
+          && str(request.resource.data.vacancy_title, 300);
+      }
+
+      match /jobs/{jobId} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid) && validJob(request.resource.data);
+      }
+    }
+  }
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "seed-linkedin-product-analyst-logistics",
+    "sourceId": "linkedin",
+    "title": "Senior / Staff Product Analyst – Logistics, Service",
+    "company": "Kranich Delivery (demo)",
+    "location": "Berlin, Germany",
+    "url": "https://www.linkedin.com/jobs/view/4000000001/",
+    "applyUrl": "https://careers.example.com/kranich/product-analyst-logistics/apply",
+    "postedMinutesAgo": 5,
+    "description": "About the role\nWe are looking for a Senior / Staff Product Analyst for our Logistics and Service domain in Berlin. This is a permanent, full-time position. English is our working language; German is a plus but not required.\n\nWhat you'll do\n• Own metrics and KPI dashboards for delivery reliability and customer service.\n• Write expert SQL on BigQuery and Python for deep dives.\n• Design and evaluate A/B tests for our marketplace (required).\n• Own data quality of core logistics data pipelines.\n\nWhat you bring\n• 5+ years in product analytics or marketplace analytics (required).\n• Expert SQL, Python, statistics.\n• Tableau or Looker (or similar) (required).\n• Experience with dbt is a plus.\n\nSalary: €80,000 – €98,000 per year.\nYour contact: Jana Vogel, Senior Talent Acquisition Partner – https://www.linkedin.com/in/jana-vogel-demo/"
+  },
+  {
+    "id": "seed-xing-analytics-engineer",
+    "sourceId": "xing",
+    "title": "Analytics Engineer (m/w/d) – dbt & BigQuery",
+    "company": "Spreeblick Energy (demo)",
+    "location": "Berlin",
+    "url": "https://www.xing.com/jobs/berlin-analytics-engineer-400000002",
+    "postedMinutesAgo": 25,
+    "description": "Wir suchen ab sofort eine:n Analytics Engineer (m/w/d) in Berlin, unbefristet in Vollzeit, hybrid (2 Tage im Büro).\n\nDeine Aufgaben\n• Du entwickelst unser dbt-Modell auf BigQuery weiter.\n• Du baust Airflow-Pipelines und sorgst für Datenqualität.\n• Du unterstützt Analyst:innen mit sauberen Datenmodellen.\n\nDein Profil\n• 4+ Jahre Erfahrung mit SQL, dbt und Python.\n• Erfahrung mit GCP und Terraform ist ein Plus.\n• Gute Deutschkenntnisse (B2) und Englisch.\n\nGehalt: 70.000 – 85.000 € brutto/Jahr."
+  },
+  {
+    "id": "seed-greenhouse-data-analyst-fixed-term",
+    "sourceId": "greenhouse",
+    "title": "Data Analyst – Parental Leave Cover (12 months)",
+    "company": "Havelberg Payments (demo)",
+    "location": "Berlin, Germany",
+    "url": "https://boards.greenhouse.io/example/jobs/4000000003",
+    "applyUrl": "https://boards.greenhouse.io/example/jobs/4000000003#app",
+    "postedMinutesAgo": 50,
+    "description": "This is a fixed-term contract (12 months, parental leave cover). Join our risk analytics team.\n\nResponsibilities\n• Build Looker dashboards for fraud KPIs.\n• SQL on Snowflake, Python for ad-hoc analyses.\n• Statistics for anomaly detection.\n\nRequirements\n• 3+ years as a data analyst.\n• SQL, Python, Looker.\n• English fluent."
+  },
+  {
+    "id": "seed-personio-bi-lead-german",
+    "sourceId": "personio",
+    "title": "Teamlead Business Intelligence (m/w/d)",
+    "company": "Isar Versicherung (demo)",
+    "location": "Munich",
+    "url": "https://example.jobs.personio.de/job/4000000004",
+    "postedMinutesAgo": 90,
+    "description": "Für unser BI-Team in München suchen wir eine Teamleitung Business Intelligence, unbefristet.\n\nDeine Aufgaben\n• Führung eines Teams von 5 BI-Analyst:innen.\n• Weiterentwicklung unserer Power BI Landschaft und des Data Warehouse.\n• Abstimmung mit Fachbereichen und Vorstand.\n\nDein Profil\n• Mehrjährige Führungserfahrung im BI-Umfeld.\n• SQL, Power BI, Data Modeling.\n• Verhandlungssichere Deutschkenntnisse (C1) sind Voraussetzung.\n\nAnsprechpartnerin: Petra Lindner, HR Business Partner"
+  },
+  {
+    "id": "seed-lever-marketing-analyst-low-salary",
+    "sourceId": "lever",
+    "title": "Marketing Data Analyst",
+    "company": "Kiezkaffee (demo)",
+    "location": "Berlin, Germany",
+    "url": "https://jobs.lever.co/example/4000000005",
+    "applyUrl": "https://jobs.lever.co/example/4000000005/apply",
+    "postedMinutesAgo": 140,
+    "description": "Join our growth team as a Marketing Data Analyst. Permanent, full-time, Berlin office.\n\nYou will build marketing attribution reports in SQL and Python, maintain Metabase dashboards and support campaign A/B testing.\n\nRequirements: 2+ years with SQL, Excel, Metabase or similar, basic statistics. English required.\n\nSalary range: 45,000 – 52,000 EUR."
+  },
+  {
+    "id": "seed-linkedin-senior-data-analyst-remote",
+    "sourceId": "linkedin",
+    "title": "Senior Data Analyst – Marketplace Pricing",
+    "company": "Wattwagen Mobility (demo)",
+    "location": "Remote (Germany)",
+    "url": "https://www.linkedin.com/jobs/view/4000000006/",
+    "applyUrl": "https://careers.example.com/wattwagen/senior-data-analyst/apply",
+    "postedMinutesAgo": 200,
+    "description": "Fully remote in Germany, permanent contract.\n\nWe're hiring a Senior Data Analyst for marketplace pricing. You'll own pricing experiments, build data models in dbt on BigQuery, orchestrate with Airflow and present to leadership.\n\nMust have: 5+ years SQL & Python, statistics and experimentation (A/B testing), stakeholder management.\nNice to have: Looker, GCP, marketplace experience.\n\nEnglish-speaking team. Salary €78k–€92k + equity."
+  },
+  {
+    "id": "seed-stepstone-data-engineer-hamburg",
+    "sourceId": "stepstone",
+    "title": "Data Engineer (Spark, Kafka) – Hamburg",
+    "company": "Alster Logistik (demo)",
+    "location": "Hamburg",
+    "url": "https://www.stepstone.de/stellenangebote--Data-Engineer-Hamburg-Alster-Logistik--4000000007-inline.html",
+    "postedMinutesAgo": 320,
+    "description": "Data Engineer in Hamburg, on-site 4 days a week, permanent.\n\nTasks: streaming pipelines with Kafka and Spark on AWS, Kubernetes deployments, Terraform.\nProfile: 3+ years data engineering, Scala or Python, Spark, Kafka, AWS. Good German (B2) and English.\n\nSalary: 72,000 – 88,000 EUR."
+  },
+  {
+    "id": "seed-employer-product-analyst-growth",
+    "sourceId": "employer",
+    "title": "Product Analyst – Growth",
+    "company": "Tempelhof Health (demo)",
+    "location": "Berlin, Germany",
+    "url": "https://careers.example.com/tempelhof/product-analyst-growth",
+    "applyUrl": "https://careers.example.com/tempelhof/product-analyst-growth/apply",
+    "postedMinutesAgo": 480,
+    "contractType": "permanent",
+    "salaryText": "€68,000 – €80,000",
+    "directApply": true,
+    "description": "Tempelhof Health is hiring a Product Analyst for our growth squad (permanent, hybrid in Berlin, English).\n\nYou will define product metrics, analyse funnels with SQL and Python, run A/B tests with product managers and build Looker dashboards.\n\nWe look for 3+ years in product analytics, strong SQL, statistics and clear communication. Experience with Amplitude or Mixpanel is a plus.\n\nSalary band: €68,000 – €80,000."
+  }
+]

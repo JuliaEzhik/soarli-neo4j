@@ -1,0 +1,10 @@
+export { AppShell, type ExtraTab } from "./components/AppShell.tsx";
+export { AuthPanel, type DemoCredentials } from "./components/AuthPanel.tsx";
+export { WhereBadge } from "./components/Badge.tsx";
+export { DealbreakerLine, JobCard, JobCardBody } from "./components/JobCard.tsx";
+export { AddJobModal } from "./components/AddJobModal.tsx";
+export { initFirebase, loadRoutingConfig, type InitOptions, type Platform, type Services } from "./services/firebase.ts";
+export { chromeStorageStore, indexedDbStore, type LocalStore } from "./services/localStore.ts";
+export { createApplicationDoc, saveUserJob } from "./services/data.ts";
+export { loadAnalysis, saveAnalysis } from "./services/profile.ts";
+export { SoarliProvider, useSoarli, type SoarliContext } from "./state/SoarliProvider.tsx";

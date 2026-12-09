@@ -1,0 +1,31 @@
+{
+  "name": "soarli",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Private-by-default AI job copilot: hybrid on-device Gemini Nano + cloud Gemini via Firebase AI Logic.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @soarli/web",
+    "dev:local": "npx -y concurrently -k -n emulators,web -c blue,green \"npm run emulators\" \"npm run wait:emulators && npm run dev\"",
+    "emulators": "mkdir -p /tmp/soarli-neo4j-empty-gcloud && JAVA_HOME=\"${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}\" PATH=\"${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}/bin:$PATH\" CLOUDSDK_CONFIG=/tmp/soarli-neo4j-empty-gcloud GOOGLE_APPLICATION_CREDENTIALS= GCLOUD_PROJECT=soarli-neo4j-local GOOGLE_CLOUD_PROJECT=soarli-neo4j-local FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 npx -y firebase-tools@latest emulators:start --only auth,firestore,functions --project soarli-neo4j-local",
+    "wait:emulators": "npx -y wait-on tcp:9099 tcp:8085 tcp:5001 http-get://127.0.0.1:4000",
+    "dev:extension": "npm run dev -w @soarli/extension",
+    "build": "npm run build -w @soarli/web && npm run build -w @soarli/extension && npm run package:extension",
+    "package:extension": "VITE_APPCHECK_DEBUG_TOKEN= npm run build -w @soarli/extension -- --outDir release && cd apps/extension/release && rm -f ../../web/dist/soarli-extension.zip && zip -qr ../../web/dist/soarli-extension.zip .",
+    "build:functions": "npm --prefix functions run build",
+    "icons": "node scripts/make-icons.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/extension && tsc -p functions",
+    "seed": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/seed.ts",
+    "ingest:local": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/ingest-local.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  }
+}
