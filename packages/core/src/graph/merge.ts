@@ -327,6 +327,40 @@ RETURN s.id AS stepId, n.id AS noteId
   };
 }
 
+export function linkNoteMentions(
+  noteId: string,
+  targetId: string,
+  targetLabel: "Topic" | "Skill" | "Weakness",
+): GraphStatement {
+  return {
+    name: "link.mentions",
+    cypher: `
+MATCH (n:Note {id: $noteId})
+MATCH (t:${targetLabel} {id: $targetId})
+MERGE (n)-[:MENTIONS]->(t)
+RETURN n.id AS noteId, t.id AS targetId
+`,
+    params: { noteId, targetId },
+  };
+}
+
+export function linkRejectionPointsTo(
+  rejectionId: string,
+  targetId: string,
+  targetLabel: "Topic" | "Skill" | "Weakness",
+): GraphStatement {
+  return {
+    name: "link.pointsTo",
+    cypher: `
+MATCH (r:Rejection {id: $rejectionId})
+MATCH (t:${targetLabel} {id: $targetId})
+MERGE (r)-[:POINTS_TO]->(t)
+RETURN r.id AS rejectionId, t.id AS targetId
+`,
+    params: { rejectionId, targetId },
+  };
+}
+
 export function linkApplicationEndedWith(applicationId: string, rejectionId: string): GraphStatement {
   return {
     name: "link.endedWith",
@@ -380,6 +414,49 @@ SET r.source = $source
 RETURN a.id AS applicationId, g.id AS gapId
 `,
     params: { applicationId, gapId, source },
+  };
+}
+
+export function linkInsightSupportedBy(insightId: string, evidenceId: string, evidenceLabel: "Rejection" | "Note" | "Reply"): GraphStatement {
+  return {
+    name: "link.insightSupportedBy",
+    cypher: `
+MATCH (i:Insight {id: $insightId})
+MATCH (e:${evidenceLabel} {id: $evidenceId})
+MERGE (i)-[:SUPPORTED_BY]->(e)
+RETURN i.id AS insightId, e.id AS evidenceId
+`,
+    params: { insightId, evidenceId },
+  };
+}
+
+export function linkInsightAbout(
+  insightId: string,
+  aboutId: string,
+  aboutLabel: "Skill" | "Weakness" | "Topic" | "Stage" | "Industry" | "RoleFamily",
+): GraphStatement {
+  return {
+    name: "link.insightAbout",
+    cypher: `
+MATCH (i:Insight {id: $insightId})
+MATCH (a:${aboutLabel} {id: $aboutId})
+MERGE (i)-[:ABOUT]->(a)
+RETURN i.id AS insightId, a.id AS aboutId
+`,
+    params: { insightId, aboutId },
+  };
+}
+
+/** Remove Insights that are only evidenced by this user's rejections (safe recompute). */
+export function deleteUserInsights(userId: string): GraphStatement {
+  return {
+    name: "insight.deleteForUser",
+    cypher: `
+MATCH (u:User {id: $userId})-[:APPLIED_TO]->(:Application)-[:ENDED_WITH]->(:Rejection)<-[:SUPPORTED_BY]-(i:Insight)
+DETACH DELETE i
+RETURN count(*) AS deleted
+`,
+    params: { userId },
   };
 }
 

@@ -6,6 +6,8 @@ export * from "./types.ts";
 export * from "./stages.ts";
 export * from "./schema.ts";
 export * from "./evidence.ts";
+export * from "./stageTips.ts";
+export * from "./insights.ts";
 export * from "./merge.ts";
 export * from "./queries.ts";
 export * from "./session.ts";
