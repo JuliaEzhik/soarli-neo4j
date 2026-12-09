@@ -30,6 +30,7 @@ const RE = {
   replyNoun: /\b(reply|answer|cover letter|motivation letter|anschreiben|e-?mail|message|response|letter)\b/i,
   progress: /\b(reply|answer|writing) (scores?|progress)\b|\bhow am i improving\b|\bmy scores? over time\b|\brecurring weakness/i,
   learn: /\b(learn|learning|courses?|tutorials?|study|upskill|resources?|what should i (learn|study|practi[cs]e)|improve my skills|close (my|the) gaps?|weiterbild)/i,
+  whereToFocus: /\bwhere should i focus\b|\bwhere to focus\b|\bwhich (industry|role|sector)s?\b.*\b(focus|priorit|better)\b|\bdepriorit/i,
   interviewNotes: /\binterview notes?\b|\bnotes from (my|the) interview\b|\banaly[sz]e\b.*\b(interview|rejection|notes|feedback)\b|\brejection (patterns?|reasons?)\b|why (do|did|am) i (keep )?(get(ting)?|being) rejected|\bwhat went (wrong|well)\b|\binterview feedback\b|\bpatterns? in my (interviews|rejections)\b|\blearn from (this |my )?rejection\b|\bwhy was i rejected\b|\brejection coach\b/i,
   notesNarrative: /\bi (struggled|blanked|rambled|froze|stumbled|hesitated|felt|was nervous|nailed|forgot|couldn'?t answer|didn'?t know)\b|\bwent (really )?(well|badly|great)\b|\bshould have (said|mentioned|prepared)\b|\bnext time i\b/i,
   interviewPrep: /\b(prep|prepare|brief)\b.*\binterview\b|\binterview prep\b/i,
@@ -128,6 +129,7 @@ export function routeByRules(text: string, hints: RouteHints = {}): RouteDecisio
   if (RE.interviewNotes.test(t)) return decide("interviewCoach", t.length > 140 ? "analyze_notes" : "patterns", 0.85, "interview notes / rejection patterns", { ...withCompany, ...(t.length > 140 ? { text: t } : {}) });
   if (t.length > 140 && RE.notesNarrative.test(t)) return decide("interviewCoach", "analyze_notes", 0.8, "pasted interview notes", { ...withCompany, text: t });
   if (RE.interviewPrep.test(t)) return decide("interviewCoach", "legacy", 0.8, "interview prep");
+  if (RE.whereToFocus.test(t)) return decide("manager", "general", 0.85, "stage reach / where to focus (graph)");
   if (RE.learn.test(t)) return decide("learningCoach", "recommend", 0.8, "learning resources");
   if (RE.topMatches.test(t)) {
     return company

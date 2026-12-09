@@ -13,6 +13,7 @@ import {
   type WeaknessDoc,
 } from "@soarli/core";
 import type { AgentContext } from "../context.ts";
+import { learnNextFromGraph, levelLabel } from "../graphReads.ts";
 
 export interface LearnGroup {
   skillId: string;
@@ -32,8 +33,17 @@ export interface LearnGroup {
   }>;
 }
 
+export interface PatternLearnGroup {
+  insight: string;
+  level: string;
+  levelLabel: string;
+  courses: Array<{ title: string; provider: string; url: string; free: boolean }>;
+}
+
 export interface LearningCoachData {
   groups: LearnGroup[];
+  /** Courses grouped under graph Patterns / Possible patterns (Part F). */
+  patternGroups: PatternLearnGroup[];
   weaknessCount: number;
   resourceCount: number;
 }
@@ -93,30 +103,57 @@ async function recommend(_req: AgentRequest, ctx: AgentContext): Promise<Result>
   const groups = toGroups(weaknesses, matches);
   const stored = matches.length ? await storeMatches(ctx, matches) : [];
 
+  let patternGroups: PatternLearnGroup[] = [];
+  if (ctx.graph) {
+    try {
+      const fromGraph = await learnNextFromGraph(ctx.graph, ctx.uid);
+      patternGroups = fromGraph.map((g) => ({
+        insight: g.insight,
+        level: g.level,
+        levelLabel: levelLabel(g.level),
+        courses: g.courses,
+      }));
+    } catch {
+      patternGroups = [];
+    }
+  }
+
+  const weaknessMd = formatRecommendationMarkdown(
+    groups.map((g) => ({
+      weakness: {
+        id: g.skillId,
+        uid: ctx.uid,
+        createdAt: 0,
+        source: "learningCoach",
+        engine: "rules",
+        skillId: g.skillId,
+        label: g.label,
+        kind: g.kind,
+        reportedBy: g.reportedBy,
+        occurrences: g.occurrences,
+        lastSeenAt: 0,
+        refs: [],
+      },
+      resources: matches.filter((m) => m.weaknessIds.includes(g.skillId)),
+    })),
+  );
+  const patternMd = patternGroups.length
+    ? [
+        "### From your local graph patterns",
+        ...patternGroups.flatMap((g) => [
+          `**${g.levelLabel}** — ${g.insight}`,
+          ...g.courses.map((c) => `- [${c.title}](${c.url})${c.provider ? ` · ${c.provider}` : ""}`),
+          "",
+        ]),
+      ].join("\n")
+    : "";
+
   return {
     agent: "learningCoach",
     intent: "recommend",
     ok: true,
-    text: formatRecommendationMarkdown(
-      groups.map((g) => ({
-        weakness: {
-          id: g.skillId,
-          uid: ctx.uid,
-          createdAt: 0,
-          source: "learningCoach",
-          engine: "rules",
-          skillId: g.skillId,
-          label: g.label,
-          kind: g.kind,
-          reportedBy: g.reportedBy,
-          occurrences: g.occurrences,
-          lastSeenAt: 0,
-          refs: [],
-        },
-        resources: matches.filter((m) => m.weaknessIds.includes(g.skillId)),
-      })),
-    ),
-    data: { groups, weaknessCount: weaknesses.length, resourceCount: matches.length },
+    text: [patternMd, weaknessMd].filter(Boolean).join("\n\n") || "No learning matches yet.",
+    data: { groups, patternGroups, weaknessCount: weaknesses.length, resourceCount: matches.length },
     engine: "rules",
     where: "LOCAL",
     stored,
@@ -132,7 +169,7 @@ export const learningCoachAgent: Agent<AgentContext> = {
       intent: req.intent,
       ok: false,
       text: `Learning Coach doesn’t handle “${req.intent}”. Ask what to learn next.`,
-      data: { groups: [], weaknessCount: 0, resourceCount: 0 },
+      data: { groups: [], patternGroups: [], weaknessCount: 0, resourceCount: 0 },
       engine: "none",
       where: "LOCAL",
       stored: [],

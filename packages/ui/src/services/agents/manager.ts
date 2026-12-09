@@ -14,6 +14,7 @@ import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import type { AssistantChoiceOption, AssistantMessage } from "../assistant/types.ts";
 import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
+import { detectGraphRead, readGraphForChat } from "./graphReads.ts";
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
 import { routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
@@ -115,6 +116,38 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     note: rules ? routeNote(decision, rules) : `${decision.source} → ${decision.agent}/${decision.intent}`,
   });
 
+  // Part E/F: evidence-grounded graph answers (Manager reads Relate before specialists invent).
+  let graphText: string | null = null;
+  const graphKind = detectGraphRead(req.text);
+  if (ctx.graph && graphKind && graphKind !== "alreadyApplied") {
+    const tGraph = performance.now();
+    try {
+      const read = await readGraphForChat(ctx, req.text, graphKind);
+      if (read) {
+        graphText = read.text;
+        steps.push({
+          agent: "manager",
+          action: "read from graph",
+          ok: true,
+          ms: Math.round(performance.now() - tGraph),
+          engine: "rules",
+          where: "LOCAL",
+          note: read.queryName,
+        });
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      steps.push({
+        agent: "manager",
+        action: "read from graph",
+        ok: false,
+        ms: Math.round(performance.now() - tGraph),
+        engine: "none",
+        note: msg.slice(0, 120),
+      });
+    }
+  }
+
   const results: AgentResult[] = [];
   let primary: AgentResult;
   try {
@@ -159,7 +192,34 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const agents: AgentId[] = ["manager", ...results.map((r) => r.agent).filter((a) => a !== "manager")];
   const runId = randomId("run");
   let reply: AssistantMessage;
-  if (legacy && results.length === 1) {
+  if (graphText && (graphKind === "whatWentWrong" || graphKind === "whereToFocus" || graphKind === "everythingForCompany")) {
+    // Prefer graph evidence for pattern / focus questions; keep specialist text only as secondary.
+    const specialist = results.map((r) => r.text).filter((t) => t.trim()).join("\n\n");
+    const useSpecialist =
+      graphKind === "whatWentWrong" && decision.agent === "interviewCoach" && specialist && !/don’t have enough|No stage-reach|Nothing connected/i.test(graphText);
+    reply = {
+      id: Math.random().toString(36).slice(2, 10),
+      role: "assistant",
+      text: useSpecialist ? `${graphText}\n\n---\n\n**Interview Coach**\n\n${specialist}` : graphText,
+      at: Date.now(),
+      status: "done",
+      rich: resultChoices.length || offered.length ? { kind: "choices", choices: [...resultChoices, ...offered] } : undefined,
+      agents,
+      runId,
+    };
+  } else if (graphText && graphKind === "whatToLearnNext") {
+    const parts = [graphText, ...results.map((r) => (r.agent === "learningCoach" ? r.text : `**${AGENT_META[r.agent].label}**\n\n${r.text}`)).filter((t) => t.trim())];
+    reply = {
+      id: Math.random().toString(36).slice(2, 10),
+      role: "assistant",
+      text: parts.join("\n\n---\n\n"),
+      at: Date.now(),
+      status: "done",
+      rich: resultChoices.length || offered.length ? { kind: "choices", choices: [...resultChoices, ...offered] } : undefined,
+      agents,
+      runId,
+    };
+  } else if (legacy && results.length === 1) {
     reply = { ...legacy.reply, agents, runId };
   } else {
     const parts = results.map((r, i) => (i === 0 ? r.text : `**${AGENT_META[r.agent].label}**\n\n${r.text}`)).filter((t) => t.trim());

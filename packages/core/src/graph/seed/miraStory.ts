@@ -246,7 +246,13 @@ RETURN c.id AS courseId, s.id AS skillId
  * Full Mira demo into an open Relate session (Node markdown store or browser OPFS).
  * Wipes existing nodes first so “Load demo data” is idempotent.
  */
-export async function loadMiraDemo(session: GraphSession): Promise<{ applications: number; insights: number }> {
+export async function loadMiraDemo(
+  session: GraphSession,
+  opts?: { userId?: string; userName?: string },
+): Promise<{ applications: number; insights: number }> {
+  const userId = opts?.userId ?? MIRA_USER_ID;
+  const userName = opts?.userName ?? MIRA_USER_NAME;
+
   await runOrThrow(session, {
     name: "seed.wipe",
     cypher: "MATCH (n) DETACH DELETE n RETURN count(*) AS deleted",
@@ -255,8 +261,8 @@ export async function loadMiraDemo(session: GraphSession): Promise<{ application
 
   const applications = buildMiraApplications();
   await syncUserApplications(session, {
-    userId: MIRA_USER_ID,
-    userName: MIRA_USER_NAME,
+    userId,
+    userName,
     applications,
     skills: miraSkills(),
     now: NOW,
@@ -304,7 +310,7 @@ MERGE (u)-[:WROTE]->(r)
 MERGE (r)-[:SHOWS]->(w)
 RETURN r.id AS id
 `,
-      params: { uid: MIRA_USER_ID, rid, wid: gapId },
+      params: { uid: userId, rid, wid: gapId },
     });
   }
 
@@ -323,8 +329,8 @@ RETURN count(*) AS n
   }).catch(() => undefined);
 
   const again = await syncUserApplications(session, {
-    userId: MIRA_USER_ID,
-    userName: MIRA_USER_NAME,
+    userId,
+    userName,
     applications,
     skills: miraSkills(),
     now: NOW,

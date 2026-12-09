@@ -602,7 +602,7 @@ function AiSection() {
 
 function LocalGraphSection() {
   const graph = useGraphOptional();
-  const { toast } = useSoarli();
+  const { toast, user, profile } = useSoarli();
   if (!graph) return null;
 
   const modeLabel =
@@ -636,7 +636,10 @@ function LocalGraphSection() {
             disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading"}
             onClick={async () => {
               try {
-                const r = await graph.loadDemo();
+                const r = await graph.loadDemo({
+                  userId: user?.uid,
+                  userName: (profile as { displayName?: string } | null)?.displayName || user?.email || "Mira Beispiel",
+                });
                 toast(`Loaded Mira demo: ${r.applications} applications, ${r.insights} insights.`, "success");
               } catch (e) {
                 toast(e instanceof Error ? e.message : "Could not load demo graph.", "error");

@@ -11,7 +11,7 @@ export interface GraphContextValue {
   graph: GraphSession | null;
   mode: GraphMode;
   busy: boolean;
-  loadDemo: () => Promise<{ applications: number; insights: number }>;
+  loadDemo: (opts?: { userId?: string; userName?: string }) => Promise<{ applications: number; insights: number }>;
   deleteGraph: () => Promise<void>;
 }
 
@@ -60,16 +60,18 @@ export function GraphProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const loadDemo = useCallback(async () => {
-    if (!browser || mode === "unavailable") throw new Error("Local graph is unavailable in this browser.");
-    setBusy(true);
-    try {
-      const result = await loadMiraDemo(browser);
-      return result;
-    } finally {
-      setBusy(false);
-    }
-  }, [browser, mode]);
+  const loadDemo = useCallback(
+    async (opts?: { userId?: string; userName?: string }) => {
+      if (!browser || mode === "unavailable") throw new Error("Local graph is unavailable in this browser.");
+      setBusy(true);
+      try {
+        return await loadMiraDemo(browser, opts);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [browser, mode],
+  );
 
   const deleteGraph = useCallback(async () => {
     if (!browser || mode === "unavailable") throw new Error("Local graph is unavailable in this browser.");

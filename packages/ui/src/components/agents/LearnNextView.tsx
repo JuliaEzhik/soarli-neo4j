@@ -52,9 +52,9 @@ export function LearnNextView({ onAskSoarli }: { onAskSoarli: (text: string) => 
 
       {error ? <p className="jw-agent-error">{error}</p> : null}
 
-      {data && !data.groups.length ? (
+      {data && !data.groups.length && !data.patternGroups?.length ? (
         <div className="panel empty-state">
-          <p>No weaknesses stored yet. Score jobs in Top matches, or open a rejected application and learn from it — then come back.</p>
+          <p>No weaknesses or graph patterns yet. Score jobs in Top matches, learn from a rejection, or load the Mira demo in Settings.</p>
           <div className="jw-match-actions">
             <button type="button" className="btn btn-sm" onClick={() => onAskSoarli("Show my top matches")}>
               Ask Soarli for top matches
@@ -64,6 +64,31 @@ export function LearnNextView({ onAskSoarli }: { onAskSoarli: (text: string) => 
       ) : null}
 
       <div className="jw-learn-list">
+        {data?.patternGroups?.map((g) => (
+          <section key={`${g.level}-${g.insight.slice(0, 40)}`} className="panel jw-learn-group" aria-label={g.insight}>
+            <header className="jw-learn-head">
+              <div>
+                <h3>
+                  <span className="jw-coach-badge">{g.levelLabel}</span> {g.insight}
+                </h3>
+                <p className="field-hint">Courses linked in your local graph (prefer skills that build on what you have).</p>
+              </div>
+            </header>
+            <ul className="jw-learn-resources">
+              {g.courses.map((r) => (
+                <li key={r.url}>
+                  <a href={r.url} target="_blank" rel="noopener noreferrer">
+                    <strong>{r.title}</strong>
+                  </a>
+                  <span className="field-hint">
+                    {r.provider}
+                    {r.free ? " · free" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         {data?.groups.map((g) => (
           <section key={g.skillId} className="panel jw-learn-group" aria-label={g.label}>
             <header className="jw-learn-head">
