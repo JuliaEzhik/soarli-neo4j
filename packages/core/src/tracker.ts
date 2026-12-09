@@ -71,6 +71,22 @@ export interface Application {
   interview_steps: InterviewStep[];
   created_at: string;
   updated_at: string;
+  /** Archived instead of deleted; hidden from the default tracker view. */
+  archived?: boolean;
+  archived_at?: string | null;
+  /** Which CV version was sent, e.g. "v3 – analytics focus". */
+  cv_version?: string;
+  /** Names/links of documents sent (cover letter, portfolio…). Never file contents. */
+  documents?: ApplicationDocument[];
+  /** Graph id of the company (companyId(company_name)). */
+  company_id?: string;
+}
+
+export interface ApplicationDocument {
+  name: string;
+  kind: "cv" | "cover_letter" | "portfolio" | "certificate" | "other";
+  url?: string;
+  added_at: string;
 }
 
 export function newId(): string {

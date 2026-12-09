@@ -4160,3 +4160,78 @@ body.jw-assistant-focus-open {
 .jw-trace-note {
   color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
+
+/* ---------- Agent screens (Top matches, Coach, Learn next) ---------- */
+.jw-agent-screen {
+  display: grid;
+  gap: 1rem;
+}
+.jw-agent-screen-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.jw-agent-screen-head h2 {
+  margin: 0.1rem 0 0.3rem;
+}
+.jw-agent-error {
+  color: #b42318;
+}
+.jw-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+.jw-match {
+  padding: 1rem 1.1rem;
+}
+.jw-match-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+.jw-match-title {
+  display: grid;
+  gap: 0.1rem;
+}
+.jw-match-title a {
+  color: inherit;
+}
+.jw-match-summary {
+  margin: 0.6rem 0 0;
+}
+.jw-match-tips-head {
+  margin: 0.75rem 0 0.3rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.jw-match-tips {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.jw-match-tip-kind {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.05rem 0.4rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  margin-right: 0.3rem;
+}
+.jw-match-tips [data-kind="missing"] .jw-match-tip-kind {
+  background: color-mix(in srgb, var(--signal, #ffd84d) 60%, white);
+}
+.jw-match-actions {
+  margin-top: 0.75rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

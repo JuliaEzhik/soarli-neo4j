@@ -42,10 +42,14 @@ export interface WeaknessReport {
   ref: string;
 }
 
-/** Upsert the shared weakness node (doc id = skillId) so every agent's report lands on the same node. */
+/**
+ * Upsert the shared weakness node (doc id = skillId) so every agent's report lands on the same node.
+ * Re-reporting the same ref (an agent re-run on the same job/note/reply) doesn't count twice.
+ */
 export function mergeWeakness(existing: WeaknessDoc | null, report: WeaknessReport, uid: string, now = Date.now()): WeaknessDoc {
+  const seen = existing?.refs.includes(report.ref) ?? false;
   const reportedBy = { ...(existing?.reportedBy ?? {}) };
-  reportedBy[report.agent] = (reportedBy[report.agent] ?? 0) + 1;
+  if (!seen) reportedBy[report.agent] = (reportedBy[report.agent] ?? 0) + 1;
   const refs = [...new Set([report.ref, ...(existing?.refs ?? [])])].slice(0, 20);
   return {
     id: report.skillId,
@@ -57,7 +61,7 @@ export function mergeWeakness(existing: WeaknessDoc | null, report: WeaknessRepo
     label: existing?.label ?? report.label,
     kind: report.kind,
     reportedBy,
-    occurrences: (existing?.occurrences ?? 0) + 1,
+    occurrences: (existing?.occurrences ?? 0) + (seen ? 0 : 1),
     lastSeenAt: now,
     refs,
   };

@@ -4,6 +4,7 @@ import { AgentsProvider } from "../state/AgentsProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { useSoarliData } from "../state/useSoarliData.ts";
 import { queueSoarliAsk, SoarliAssistantView } from "./assistant/SoarliAssistantView.tsx";
+import { TopMatchesView } from "./agents/TopMatchesView.tsx";
 import { AIStatus } from "./AIStatus.tsx";
 import { AuthPanel, type DemoCredentials } from "./AuthPanel.tsx";
 import { BrandMark } from "./BrandMark.tsx";
@@ -33,6 +34,7 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
   const tabs = [
     ...extraTabs.map((t) => ({ id: t.id, label: t.label, short: t.label })),
     { id: "feed", label: "New positions", short: "New" },
+    { id: "matches", label: "Top matches", short: "Top" },
     {
       id: "tracker",
       label: `My applications${data.applications.length ? ` (${data.applications.length})` : ""}`,
@@ -102,6 +104,9 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
         {extra?.render()}
         {tab === "feed" && (
           <FeedView jobs={data.jobs} applications={data.applications} newIds={data.newIds} onSeed={data.seed} onOpenSettings={() => setTab("settings")} />
+        )}
+        {tab === "matches" && (
+          <TopMatchesView jobsCount={data.jobs.length} onAskSoarli={askSoarli} onOpenSettings={() => setTab("settings")} />
         )}
         {tab === "tracker" && (
           <TrackerView applications={data.applications} jobsById={data.jobsById} onAskSoarli={askSoarli} />
