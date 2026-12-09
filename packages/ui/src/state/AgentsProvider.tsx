@@ -1,4 +1,4 @@
-import type { AgentStore, Application, Job } from "@soarli/core";
+import type { AgentStore, Application, GraphSession, Job } from "@soarli/core";
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
 import type { AgentContext } from "../services/agents/context.ts";
 import { FirestoreAgentStore } from "../services/agents/firestoreStore.ts";
@@ -24,18 +24,21 @@ export function AgentsProvider({
   jobs,
   applications,
   feeds,
+  graph,
   children,
 }: {
   jobs: Job[];
   applications: Application[];
   feeds: FeedDoc[];
+  /** Local Relate session when WASM OPFS (or memory fallback) is open. */
+  graph?: GraphSession | null;
   children: ReactNode;
 }) {
   const app = useSoarli();
   const uid = app.user?.uid ?? "anonymous";
   const store = useMemo(() => new FirestoreAgentStore(app.services.db, uid), [app.services.db, uid]);
-  const latest = useRef({ app, jobs, applications, feeds });
-  latest.current = { app, jobs, applications, feeds };
+  const latest = useRef({ app, jobs, applications, feeds, graph: graph ?? undefined });
+  latest.current = { app, jobs, applications, feeds, graph: graph ?? undefined };
 
   const dispatch = useCallback(
     (req: ManagerRequest, extra: Pick<AgentContext, "signal" | "legacy"> = {}) => {
@@ -47,6 +50,7 @@ export function AgentsProvider({
         applications: cur.applications,
         feeds: cur.feeds,
         store: store as AgentStore,
+        graph: cur.graph,
         now: new Date(),
         ...extra,
       };

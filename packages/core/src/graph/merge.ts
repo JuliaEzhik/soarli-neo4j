@@ -42,7 +42,8 @@ export function mergeSkill(p: { id: string; name: string; category?: string }): 
   };
 }
 
-export function mergeWeakness(p: { id: string; text: string; kind: "skill" | "communication" }): GraphStatement {
+/** Cypher MERGE for a Weakness node (not Firestore WeaknessDoc merge). */
+export function mergeWeaknessNode(p: { id: string; text: string; kind: "skill" | "communication" }): GraphStatement {
   return {
     name: "merge.weakness",
     cypher: `MERGE (w:Weakness {id: $id}) SET w.text = $text, w.kind = $kind RETURN w.id AS id`,
@@ -72,6 +73,7 @@ export function mergeApplication(p: {
   date?: string | null;
   cvVersion?: string | null;
   archived?: boolean;
+  name?: string;
 }): GraphStatement {
   return {
     name: "merge.application",
@@ -80,7 +82,8 @@ MERGE (a:Application {id: $id})
 SET a.status = $status,
     a.date = $date,
     a.cvVersion = $cvVersion,
-    a.archived = coalesce($archived, false)
+    a.archived = coalesce($archived, false),
+    a.name = coalesce($name, a.name, $id)
 RETURN a.id AS id
 `,
     params: {
@@ -89,23 +92,24 @@ RETURN a.id AS id
       date: p.date ?? null,
       cvVersion: p.cvVersion ?? null,
       archived: p.archived ?? false,
+      name: p.name ?? null,
     },
   };
 }
 
-export function mergeInterviewStep(p: { id: string; type: string; date?: string | null }): GraphStatement {
+export function mergeInterviewStep(p: { id: string; type: string; date?: string | null; name?: string }): GraphStatement {
   return {
     name: "merge.interviewStep",
-    cypher: `MERGE (s:InterviewStep {id: $id}) SET s.type = $type, s.date = $date RETURN s.id AS id`,
-    params: { id: p.id, type: p.type, date: p.date ?? null },
+    cypher: `MERGE (s:InterviewStep {id: $id}) SET s.type = $type, s.date = $date, s.name = coalesce($name, s.name, $id) RETURN s.id AS id`,
+    params: { id: p.id, type: p.type, date: p.date ?? null, name: p.name ?? null },
   };
 }
 
-export function mergeNote(p: { id: string; text: string }): GraphStatement {
+export function mergeNote(p: { id: string; text: string; name?: string }): GraphStatement {
   return {
     name: "merge.note",
-    cypher: `MERGE (n:Note {id: $id}) SET n.text = $text RETURN n.id AS id`,
-    params: { id: p.id, text: p.text },
+    cypher: `MERGE (n:Note {id: $id}) SET n.text = $text, n.name = coalesce($name, n.name, $id) RETURN n.id AS id`,
+    params: { id: p.id, text: p.text, name: p.name ?? null },
   };
 }
 
@@ -114,12 +118,15 @@ export function mergeRejection(p: {
   date: string;
   reasonText?: string;
   reasonKnown: boolean;
+  /** Unique label for markdown vault filenames (date alone collides). */
+  name?: string;
 }): GraphStatement {
   return {
     name: "merge.rejection",
     cypher: `
 MERGE (r:Rejection {id: $id})
-SET r.date = $date, r.reasonText = $reasonText, r.reasonKnown = $reasonKnown
+SET r.date = $date, r.reasonText = $reasonText, r.reasonKnown = $reasonKnown,
+    r.name = coalesce($name, r.name, $id)
 RETURN r.id AS id
 `,
     params: {
@@ -127,15 +134,16 @@ RETURN r.id AS id
       date: p.date,
       reasonText: p.reasonText ?? null,
       reasonKnown: p.reasonKnown,
+      name: p.name ?? null,
     },
   };
 }
 
-export function mergeReply(p: { id: string; type: string; score: number; date: string }): GraphStatement {
+export function mergeReply(p: { id: string; type: string; score: number; date: string; name?: string }): GraphStatement {
   return {
     name: "merge.reply",
-    cypher: `MERGE (r:Reply {id: $id}) SET r.type = $type, r.score = $score, r.date = $date RETURN r.id AS id`,
-    params: { id: p.id, type: p.type, score: p.score, date: p.date },
+    cypher: `MERGE (r:Reply {id: $id}) SET r.type = $type, r.score = $score, r.date = $date, r.name = coalesce($name, r.name, $id) RETURN r.id AS id`,
+    params: { id: p.id, type: p.type, score: p.score, date: p.date, name: p.name ?? null },
   };
 }
 

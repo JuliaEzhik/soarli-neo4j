@@ -1,6 +1,7 @@
 import { signOut } from "firebase/auth";
 import { useEffect, useState, type ReactNode } from "react";
 import { AgentsProvider } from "../state/AgentsProvider.tsx";
+import { GraphProvider, useGraph } from "../state/GraphProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { useSoarliData } from "../state/useSoarliData.ts";
 import { queueSoarliAsk, SoarliAssistantView } from "./assistant/SoarliAssistantView.tsx";
@@ -64,7 +65,57 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
   }
 
   return (
-    <AgentsProvider jobs={data.jobs} applications={data.applications} feeds={data.feeds}>
+    <GraphProvider>
+      <SignedInBody
+        data={data}
+        compact={compact}
+        onSignOut={onSignOut}
+        tab={tab}
+        setTab={setTab}
+        keepSoarli={keepSoarli}
+        soarliAsk={soarliAsk}
+        setSoarliAsk={setSoarliAsk}
+        askSoarli={askSoarli}
+        openSettings={openSettings}
+        tabs={tabs}
+        extra={extra}
+      />
+    </GraphProvider>
+  );
+}
+
+function SignedInBody({
+  data,
+  compact,
+  onSignOut,
+  tab,
+  setTab,
+  keepSoarli,
+  soarliAsk,
+  setSoarliAsk,
+  askSoarli,
+  openSettings,
+  tabs,
+  extra,
+}: {
+  data: ReturnType<typeof useSoarliData>;
+  compact: boolean;
+  onSignOut: () => void;
+  tab: string;
+  setTab: (id: string) => void;
+  keepSoarli: boolean;
+  soarliAsk: { id: string; text: string } | null;
+  setSoarliAsk: (v: { id: string; text: string } | null) => void;
+  askSoarli: (text: string) => void;
+  openSettings: () => void;
+  tabs: { id: string; label: string; short: string }[];
+  extra: ExtraTab | undefined;
+}) {
+  const { user } = useSoarli();
+  const { graph } = useGraph();
+
+  return (
+    <AgentsProvider jobs={data.jobs} applications={data.applications} feeds={data.feeds} graph={graph}>
     <div className={`jw-app${compact ? " is-compact" : ""}`}>
       <header className="jw-header">
         <div className="jw-brand">

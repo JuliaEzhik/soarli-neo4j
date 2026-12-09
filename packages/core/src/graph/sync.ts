@@ -31,7 +31,7 @@ import {
   mergeRoleFamily,
   mergeSkill,
   mergeUser,
-  mergeWeakness,
+  mergeWeaknessNode,
   wipeAllUserData,
 } from "./merge.ts";
 import { runAll, runOrThrow } from "./session.ts";
@@ -129,6 +129,7 @@ export function statementsForApplication(userId: string, app: Application, now: 
       date: app.applied_on,
       cvVersion: app.cv_version ?? null,
       archived: Boolean(app.archived),
+      name: `${app.company_name} — ${app.vacancy_title}`,
     }),
   );
   stmts.push(linkUserAppliedTo(userId, app.id));
@@ -144,7 +145,14 @@ export function statementsForApplication(userId: string, app: Application, now: 
   for (const step of steps) {
     const stId = `${app.id}_${step.id}`;
     const gStage = stepStage(step);
-    stmts.push(mergeInterviewStep({ id: stId, type: step.short_name || step.title || "Interview", date: step.scheduled_at?.slice(0, 10) ?? null }));
+    stmts.push(
+      mergeInterviewStep({
+        id: stId,
+        type: step.short_name || step.title || "Interview",
+        date: step.scheduled_at?.slice(0, 10) ?? null,
+        name: `${app.company_name} · ${step.short_name || step.title || "Interview"} · ${stId}`,
+      }),
+    );
     stmts.push(linkApplicationHasStep(app.id, stId));
     stmts.push(linkStepAtStage(stId, stageId(gStage)));
     stmts.push(linkApplicationReached(app.id, stageId(gStage)));
@@ -154,24 +162,26 @@ export function statementsForApplication(userId: string, app: Application, now: 
       step.interview_notes?.trim() ? { id: `${stId}_interview`, text: step.interview_notes.trim() } : null,
     ].filter(Boolean) as Array<{ id: string; text: string }>;
     for (const n of noteBits) {
-      stmts.push(mergeNote(n));
+      stmts.push(mergeNote({ ...n, name: `${app.company_name} · ${n.id}` }));
       stmts.push(linkStepHasNote(stId, n.id));
     }
   }
 
   if (app.notes?.trim()) {
     const nid = `${app.id}_app_notes`;
-    stmts.push(mergeNote({ id: nid, text: app.notes.trim() }));
+    stmts.push(mergeNote({ id: nid, text: app.notes.trim(), name: `${app.company_name} · application notes` }));
   }
 
   // Rejection node only for real rejections — never for no_response
   if (app.status === "rejected") {
     const rejId = stableId("rej", app.id);
     const rStage = rejectionStageToGraph(classifyRejectionStage(app));
+    const when = rejectionDate(app);
     stmts.push(
       mergeRejection({
         id: rejId,
-        date: rejectionDate(app),
+        date: when,
+        name: `${app.company_name} — ${app.vacancy_title} (${when})`,
         reasonText: undefined,
         reasonKnown: false,
       }),
@@ -247,7 +257,7 @@ export async function syncRevealedGap(
     await runOrThrow(session, mergeSkill({ id: gap.id, name: gap.text }));
     await runOrThrow(session, linkApplicationRevealedGap(applicationId, gap.id, "Skill", source));
   } else {
-    await runOrThrow(session, mergeWeakness({ id: gap.id, text: gap.text, kind: gap.kind }));
+    await runOrThrow(session, mergeWeaknessNode({ id: gap.id, text: gap.text, kind: gap.kind }));
     await runOrThrow(session, linkApplicationRevealedGap(applicationId, gap.id, "Weakness", source));
   }
 }

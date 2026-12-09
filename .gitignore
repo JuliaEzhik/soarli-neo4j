@@ -21,6 +21,8 @@ apps/extension/release/
 **/.relate.lock
 **/.relate.writer
 relate-store/.relate/
+# Copied by `npm run relate:copy-wasm` (optional; Vite also loads from node_modules).
+apps/web/public/relate/
 
 # Secrets / service accounts — never commit
 *serviceAccount*.json

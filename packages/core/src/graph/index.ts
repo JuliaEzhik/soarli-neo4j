@@ -14,3 +14,4 @@ export * from "./merge.ts";
 export * from "./queries.ts";
 export * from "./session.ts";
 export * from "./wasmBridge.ts";
+export * from "./seed/miraStory.ts";

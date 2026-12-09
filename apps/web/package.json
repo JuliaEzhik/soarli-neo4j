@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@relate/relate-wasm": "^1.6.0",
     "@soarli/core": "0.1.0",
     "@soarli/ui": "0.1.0",
     "firebase": "^13.4.0",

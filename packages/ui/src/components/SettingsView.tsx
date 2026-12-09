@@ -22,6 +22,7 @@ import { approveCloudParse } from "../services/cloud.ts";
 import { extractCvText } from "../services/cvImport.ts";
 import { addFeed, setFeedSubscription, type FeedDoc } from "../services/data.ts";
 import { EMPTY_PROFILE } from "../services/profile.ts";
+import { useGraphOptional } from "../state/GraphProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { WhereBadge } from "./Badge.tsx";
 
@@ -118,6 +119,7 @@ export function SettingsView({ feeds }: { feeds: FeedDoc[] }) {
       <CvSection />
       <PrefsSection />
       <AiSection />
+      <LocalGraphSection />
       <FeedsSection feeds={feeds} />
       <PlatformsSection />
       <DismissalsSection />
@@ -592,6 +594,73 @@ function AiSection() {
               Chrome extension: <a href="/soarli-extension.zip">download</a>, unzip, then load unpacked at chrome://extensions.
             </p>
           )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LocalGraphSection() {
+  const graph = useGraphOptional();
+  const { toast } = useSoarli();
+  if (!graph) return null;
+
+  const modeLabel =
+    graph.mode === "opfs"
+      ? "On this device (OPFS)"
+      : graph.mode === "memory"
+        ? "In-memory (lost on refresh)"
+        : graph.mode === "loading"
+          ? "Opening…"
+          : "Unavailable in this browser";
+
+  return (
+    <section className="panel jw-settings-section jw-prefs">
+      <header className="jw-prefs-head">
+        <p className="jw-prefs-kicker">Private</p>
+        <h2 className="panel-title">Local graph</h2>
+        <p className="panel-desc">
+          Relate shared memory stays in this browser only — never synced to Firestore. Agents mirror applications here so rejection patterns stay grounded in your data.
+        </p>
+      </header>
+
+      <div className="jw-pref-card jw-pref-card-wide" data-tone="blue">
+        <div className="jw-pref-card-head">
+          <h3 className="jw-pref-card-title">Storage</h3>
+          <p className="jw-pref-card-hint">{modeLabel}</p>
+        </div>
+        <div className="form-actions jw-pref-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading"}
+            onClick={async () => {
+              try {
+                const r = await graph.loadDemo();
+                toast(`Loaded Mira demo: ${r.applications} applications, ${r.insights} insights.`, "success");
+              } catch (e) {
+                toast(e instanceof Error ? e.message : "Could not load demo graph.", "error");
+              }
+            }}
+          >
+            {graph.busy ? "Working…" : "Load demo data"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={graph.busy || graph.mode === "unavailable" || graph.mode === "loading"}
+            onClick={async () => {
+              if (!confirm("Delete the local graph on this device? This does not touch Firestore applications.")) return;
+              try {
+                await graph.deleteGraph();
+                toast("Local graph deleted.", "success");
+              } catch (e) {
+                toast(e instanceof Error ? e.message : "Could not delete graph.", "error");
+              }
+            }}
+          >
+            Delete my graph
+          </button>
         </div>
       </div>
     </section>

@@ -7,6 +7,10 @@ export default defineConfig({
   envDir: "../..",
   base: "",
   plugins: [react(), tailwindcss()],
+  worker: { format: "es" },
+  optimizeDeps: {
+    exclude: ["@relate/relate-wasm"],
+  },
   resolve: {
     // MV3 forbids remotely hosted code; the web-extension Auth build doesn't load gapi/reCAPTCHA scripts.
     alias: [{ find: /^firebase\/auth$/, replacement: "firebase/auth/web-extension" }],
