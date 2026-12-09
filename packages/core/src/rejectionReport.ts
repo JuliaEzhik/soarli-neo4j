@@ -119,7 +119,7 @@ function shortPeriod(period: Period): string {
 }
 
 function quoteNotes(app: Application): string | null {
-  const notes = collectApplicationNotes(app).map(n => n.text.trim()).filter(Boolean);
+  const notes = collectApplicationNotes(app).map((n) => n.text.trim()).filter(Boolean);
   if (!notes.length) return null;
   const raw = notes[0];
   const clipped = raw.length > 150 ? `${raw.slice(0, 150)}…` : raw;

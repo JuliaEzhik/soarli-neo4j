@@ -103,8 +103,13 @@ describe("Manager", () => {
     const c = ctx({ applications: buildMiraApplications() });
     const week = await runManager({ text: "Review my rejections for Last week" }, c, ALL);
     expect(week.runtime?.conversationFocus?.lastPeriod).toBe("last week");
+    expect(week.runtime?.conversationFocus?.lastScope?.period).toBe("last week");
     expect(week.reply.text).toContain("**Last week**");
     expect(week.reply.text).not.toMatch(/Graph insights|\bMira\b|local graph/i);
+    const learnChip = week.reply.rich?.kind === "choices"
+      ? week.reply.rich.choices.find((x) => x.id === "learn-next")
+      : undefined;
+    expect(learnChip?.value).toMatch(/Last week/i);
 
     const follow = await runManager(
       { text: "and what about fintech?" },
@@ -120,6 +125,78 @@ describe("Manager", () => {
     expect(follow.runtime?.conversationFocus?.lastPeriod).toBe("last week");
     expect(follow.reply.text).toContain("**Last week**");
     expect(follow.reply.text).not.toMatch(/Graph insights|many of your rejections|\bMira\b|local graph/i);
+  });
+
+  it("passes last-week AnswerScope into What should I learn next?", async () => {
+    const c = ctx({ applications: buildMiraApplications() });
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, ALL);
+    const learn = await runManager(
+      { text: "What should I learn next? (Last week)" },
+      {
+        ...c,
+        legacy: {
+          runtime: { ...RUNTIME, conversationFocus: week.runtime?.conversationFocus ?? null },
+          recentMessages: [week.reply],
+        },
+      },
+      {
+        ...ALL,
+        learningCoach: learningCoachAgent,
+      },
+    );
+    expect(learn.reply.text).toMatch(/Last week has (only|no rejections)|I looked at your 1 rejection from last week/i);
+    expect(learn.reply.text).not.toMatch(/I looked at your 22 rejected applications/i);
+    expect(learn.runtime?.conversationFocus?.lastScope?.period).toBe("last week");
+  });
+
+  it("Use all history after a thin last-week learn switches scope", async () => {
+    const c = ctx({ applications: buildMiraApplications() });
+    const week = await runManager({ text: "Review my rejections for Last week" }, c, ALL);
+    const learn = await runManager(
+      { text: "What should I learn next? (Last week)" },
+      {
+        ...c,
+        legacy: {
+          runtime: { ...RUNTIME, conversationFocus: week.runtime?.conversationFocus ?? null },
+          recentMessages: [week.reply],
+        },
+      },
+      { ...ALL, learningCoach: learningCoachAgent },
+    );
+    const switched = await runManager(
+      { text: "Use all history for tips" },
+      {
+        ...c,
+        legacy: {
+          runtime: { ...RUNTIME, conversationFocus: learn.runtime?.conversationFocus ?? null },
+          recentMessages: [learn.reply],
+        },
+      },
+      { ...ALL, learningCoach: learningCoachAgent },
+    );
+    expect(switched.reply.text).toMatch(/All history|I looked at your \d+ rejected/i);
+    expect(switched.runtime?.conversationFocus?.lastScope?.period).toBe("all history");
+    expect(switched.reply.text).not.toMatch(/Addresses [“"]|Graph insights|\bMira\b|local graph/i);
+  });
+
+  it("typed what should I learn next after Last 30 days keeps that period", async () => {
+    const c = ctx({ applications: buildMiraApplications() });
+    const month = await runManager({ text: "Review my rejections for Last 30 days" }, c, ALL);
+    expect(month.runtime?.conversationFocus?.lastScope?.period).toBe("last 30 days");
+    const learn = await runManager(
+      { text: "what should I learn next?" },
+      {
+        ...c,
+        legacy: {
+          runtime: { ...RUNTIME, conversationFocus: month.runtime?.conversationFocus ?? null },
+          recentMessages: [month.reply],
+        },
+      },
+      { ...ALL, learningCoach: learningCoachAgent },
+    );
+    expect(learn.runtime?.conversationFocus?.lastScope?.period).toBe("last 30 days");
+    expect(learn.reply.text).toMatch(/Last 30 days|last 30 days/i);
+    expect(learn.reply.text).not.toMatch(/I looked at your 22 rejected applications/i);
   });
 
   it("uses the rule router when Gemini Nano is unavailable", async () => {

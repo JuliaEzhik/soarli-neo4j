@@ -1,4 +1,4 @@
-import type { Application, FeedConfig, Job } from "@soarli/core";
+import { migrateApplicationsNotes, type Application, type FeedConfig, type Job } from "@soarli/core";
 import {
   addDoc,
   arrayRemove,
@@ -19,6 +19,9 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
+
+/** Avoid re-saving the same migrated note on every snapshot. */
+const migratedNoteIds = new Set<string>();
 
 function millis(v: unknown, fallback = Date.now()): number {
   if (v instanceof Timestamp) return v.toMillis();
@@ -142,9 +145,16 @@ export async function setFeedSubscription(db: Firestore, uid: string, feedId: st
 }
 
 export function subscribeApplications(db: Firestore, uid: string, onApps: (apps: Application[]) => void) {
-  return onSnapshot(query(collection(db, "users", uid, "applications"), orderBy("created_at", "desc")), (snap) =>
-    onApps(snap.docs.map((d) => ({ ...(d.data() as Application), id: d.id }))),
-  );
+  return onSnapshot(query(collection(db, "users", uid, "applications"), orderBy("created_at", "desc")), (snap) => {
+    const raw = snap.docs.map((d) => ({ ...(d.data() as Application), id: d.id }));
+    const { apps, changed } = migrateApplicationsNotes(raw);
+    onApps(apps);
+    for (const app of changed) {
+      if (migratedNoteIds.has(`${uid}:${app.id}:${app.notes}`)) continue;
+      migratedNoteIds.add(`${uid}:${app.id}:${app.notes}`);
+      void saveApplication(db, uid, app);
+    }
+  });
 }
 
 export async function saveApplication(db: Firestore, uid: string, app: Application): Promise<void> {

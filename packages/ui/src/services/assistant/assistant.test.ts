@@ -169,6 +169,16 @@ describe("assistant parser", () => {
     if (act?.type === "CREATE_APPLICATION") {
       expect(act.company).toMatch(/Siemens/i);
       expect(act.role).toMatch(/Product Manager/i);
+      expect(act.notes).toBe("");
+      expect(act.sourceText).toMatch(/Siemens/);
+    }
+  });
+
+  it("does not store the create-application chat message as application notes", () => {
+    const act = planActionFromText("I just applied for a Product Manager position at Siemens.");
+    expect(act?.type).toBe("CREATE_APPLICATION");
+    if (act?.type === "CREATE_APPLICATION") {
+      expect(act.notes).toBe("");
     }
   });
 

@@ -55,7 +55,11 @@ function namedListItem(t: string, focus: ConversationFocus): (typeof focus.lastL
 function looksLikeTopicChange(text: string, companies: string[]): boolean {
   const t = text.trim();
   if (t.length < 12) return false;
-  if (/^(and |what about|how about|the |yes|sure|ok|make it|rewrite|why\b|which ones|show me|details|more |only |anything |last |all time|do it|go ahead|ja bitte)/i.test(t)) {
+  if (
+    /^(and |what about|how about|the |yes|sure|ok|make it|rewrite|why\b|which ones|show me|details|more |only |anything |last |all time|use all history|stay with|do it|go ahead|ja bitte)/i.test(
+      t,
+    )
+  ) {
     return false;
   }
   if (hardRoute(t, { companies })) return true;
@@ -80,6 +84,19 @@ export function resolveFollowUp(
 
   const t = normalizeText(raw);
   const company = findCompanyMention(raw, companies);
+
+  // Learning scope chips / typed period switch ("Use all history for tips", "Stay with last week…").
+  if (focus.lastAgent === "learningCoach") {
+    const learnPeriod = parsePeriod(raw);
+    if (learnPeriod && (/\b(for )?tips\b/i.test(raw) || /\buse all history\b|\bstay with\b/i.test(raw))) {
+      return {
+        decision: decide("learningCoach", "recommend", "resolved from context: learning scope period", {
+          period: learnPeriod,
+        }),
+        note: `resolved from context: learning scope ${learnPeriod}`,
+      };
+    }
+  }
 
   // Tip feedback after a learning answer (chips or typed). Only when a plan is in focus.
   if (focus.lastLearningPlanId && focus.pendingLearningFeedback) {

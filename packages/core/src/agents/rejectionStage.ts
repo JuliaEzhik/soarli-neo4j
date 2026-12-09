@@ -2,8 +2,9 @@
  * Infer where in the funnel a rejection happened from the application's own
  * roadmap (status history + interview steps + their notes) — not from a paste box.
  */
-import type { Application, InterviewStep } from "../tracker.ts";
+import { userFacingAppNotes } from "../applicationNotes.ts";
 import { extractSkills } from "../skills.ts";
+import type { Application, InterviewStep } from "../tracker.ts";
 
 export type RejectionStage = "cv_screen" | "hr_screen" | "technical" | "behavioural" | "unknown";
 
@@ -51,11 +52,13 @@ function decisiveStep(app: Application): InterviewStep | null {
  */
 export function classifyRejectionStage(app: Application): RejectionStage {
   if (app.status !== "rejected") return "unknown";
-  if (!app.interview_steps.length) {
-    const onlyApplied = app.status_history.every((e) => e.to_status === "applied" || e.to_status === "pre_applied" || e.to_status === "rejected");
-    return onlyApplied || app.status_history.every((e) => e.to_status !== "interviewing") ? "cv_screen" : "unknown";
+  const steps = app.interview_steps ?? [];
+  const history = app.status_history ?? [];
+  if (!steps.length) {
+    const onlyApplied = history.every((e) => e.to_status === "applied" || e.to_status === "pre_applied" || e.to_status === "rejected");
+    return onlyApplied || history.every((e) => e.to_status !== "interviewing") ? "cv_screen" : "unknown";
   }
-  const step = decisiveStep(app);
+  const step = decisiveStep({ ...app, interview_steps: steps });
   if (!step) return "unknown";
   return classifyStep(step) ?? "hr_screen";
 }
@@ -69,7 +72,9 @@ export interface ApplicationNoteChunk {
 /** All notes the user already typed into the tracker for this application. */
 export function collectApplicationNotes(app: Application): ApplicationNoteChunk[] {
   const out: ApplicationNoteChunk[] = [];
-  if (app.notes.trim()) out.push({ source: "application", label: "Application notes", text: app.notes.trim() });
+  // Chat create commands are events, not notes — never treat them as feedback.
+  const appNotes = userFacingAppNotes(app);
+  if (appNotes) out.push({ source: "application", label: "Application notes", text: appNotes });
   for (const e of app.status_history) {
     if (e.note.trim()) out.push({ source: "status", label: `Status → ${e.to_status}`, text: e.note.trim() });
   }

@@ -208,7 +208,7 @@ async function createTrackedApplication(
     company,
     role,
     appliedOn,
-    notes: sourceText,
+    notes: "",
     positionUrl: "",
   };
   const created = await executeAssistantAction({
@@ -379,7 +379,7 @@ async function createThenAddInterview(input: TurnInput, pending: PendingIntervie
     company,
     role,
     appliedOn,
-    notes: pending.sourceText,
+    notes: "",
     positionUrl: "",
   };
   const created = await executeAssistantAction({
@@ -816,7 +816,7 @@ function mergeCreateApplication(
     role: next.role.trim() || pending.role,
     positionUrl: next.positionUrl?.trim() || pending.positionUrl,
     appliedOn: next.appliedOn || pending.appliedOn,
-    notes: [pending.notes, next.notes].filter(Boolean).join("\n").trim(),
+    notes: next.notes?.trim() || pending.notes || "",
     sourceText: next.sourceText || pending.sourceText,
   };
 }
@@ -1731,7 +1731,7 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
         company,
         role,
         appliedOn,
-        notes: pending.sourceText,
+        notes: "",
         positionUrl: "",
       };
       const created = await executeAssistantAction({
@@ -2131,8 +2131,8 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
           ...pending,
           company,
           role,
-          sourceText: trimmed,
-          notes: [pending.notes, trimmed].filter(Boolean).join("\n"),
+          sourceText: [pending.sourceText, trimmed].filter(Boolean).join("\n"),
+          notes: pending.notes || "",
         };
       } else {
         // Unrelated free text — don't keep trapping the user in create flow.
@@ -2383,7 +2383,7 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
           company: "",
           role: trimmed,
           appliedOn: todayIso(),
-          notes: trimmed,
+          notes: "",
           positionUrl: "",
         },
       },

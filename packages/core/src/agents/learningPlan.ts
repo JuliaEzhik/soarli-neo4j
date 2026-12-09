@@ -2,6 +2,8 @@
  * Single evidence model for "What should I learn next?" (chat + Learn next screen).
  * Pure — no I/O. Graph rows (optional) merge into the same plan, never a second block.
  */
+import type { AnswerScope } from "../answerScope.ts";
+import { scopePeriodLabel } from "../answerScope.ts";
 import { insightLevelForEvidence } from "../graph/evidence.ts";
 import type { InsightLevel } from "../graph/types.ts";
 import { stableId } from "./ids.ts";
@@ -14,6 +16,15 @@ import {
   dominantOrigin,
   levelForWeakness,
 } from "./weaknessEvidence.ts";
+
+/** Strongest theme in the current AnswerScope (from period insights). */
+export interface ScopeThemeFinding {
+  label: string;
+  dimension: "stage" | "industry" | "roleFamily" | "topic" | "gap";
+  level: InsightLevel;
+  evidenceCount: number;
+  rejectionTotal: number;
+}
 
 export interface GapEvidence {
   gapId: string;
@@ -55,6 +66,14 @@ export interface LearningPlan {
   introNote?: string;
   /** Gaps where every verified tip was already shown/excluded. */
   exhaustedLabels?: string[];
+  /** Period / filter this plan was built for. */
+  scope?: AnswerScope | null;
+  /** One-line intro that matches the same scope as items. */
+  scopeIntro?: string;
+  /** Strongest in-scope theme (may lack catalogue resources). */
+  strongestTheme?: ScopeThemeFinding | null;
+  /** When a theme has no catalogue match. */
+  themeCatalogNote?: string;
 }
 
 export interface GraphLearnRow {
@@ -85,6 +104,12 @@ export interface BuildLearningPlanInput {
   excludeResourceIds?: string[];
   /** Prefixed to the markdown answer. */
   introNote?: string;
+  /** Conversation AnswerScope — intro, counts and ranking must match this. */
+  scope?: AnswerScope | null;
+  /** Named rejections for the intro (company — role). */
+  rejectionExamples?: Array<{ company: string; role: string; stage?: string }>;
+  /** Strongest recomputed theme inside the scope (optional). */
+  strongestTheme?: ScopeThemeFinding | null;
 }
 
 function levelRankValue(level: InsightLevel): number {
@@ -211,10 +236,57 @@ export function learningEmptyState(plan: Pick<LearningPlan, "rejectedCount" | "i
   if (!plan.items.length) {
     return "I looked at your rejected applications but don’t have a clear skill gap to recommend from yet. Add interview notes or run Top matches, then ask again.";
   }
+  const hasRepeat = plan.items.some((i) => i.level === "pattern" || i.level === "possible_pattern");
   if (plan.rejectedCount <= 1) {
     return "That’s one data point, so I can’t say why it happened yet. Here are a couple of short reads to start; add more applications or interview notes and I’ll tell you what repeats.";
   }
+  if (!hasRepeat) {
+    return "Nothing repeats enough yet across these rejections — here are tips matched to what I can see. Add interview notes and I’ll tell you what shows up more than once.";
+  }
   return "Here’s what repeats across your rejected applications, with resources matched to those gaps.";
+}
+
+function buildScopeIntro(
+  scope: AnswerScope | null | undefined,
+  rejectedCount: number,
+  examples: Array<{ company: string; role: string; stage?: string }> | undefined,
+): string | undefined {
+  if (!scope && rejectedCount <= 0) return undefined;
+  const period = scope ? scopePeriodLabel(scope) : "All history";
+  const named = (examples ?? [])
+    .slice(0, 3)
+    .map((e) => {
+      const stage = e.stage ? `, ${e.stage}` : "";
+      return `${e.company} — ${e.role}${stage}`;
+    })
+    .filter(Boolean);
+  if (scope && scope.period !== "all history") {
+    if (rejectedCount === 1 && named[0]) {
+      return `I looked at your 1 rejection from ${period.toLowerCase()} (${named[0]}).`;
+    }
+    if (rejectedCount > 0 && named.length) {
+      return `I looked at your ${rejectedCount} rejection${rejectedCount === 1 ? "" : "s"} from ${period.toLowerCase()} (${named.join("; ")}).`;
+    }
+    if (rejectedCount > 0) {
+      return `I looked at your ${rejectedCount} rejection${rejectedCount === 1 ? "" : "s"} from ${period.toLowerCase()}.`;
+    }
+    return `I looked at your rejections from ${period.toLowerCase()}.`;
+  }
+  if (rejectedCount > 0 && named.length) {
+    return `I looked at your ${rejectedCount} rejected application${rejectedCount === 1 ? "" : "s"} (${named.join("; ")}).`;
+  }
+  if (rejectedCount > 0) {
+    return `I looked at your ${rejectedCount} rejected application${rejectedCount === 1 ? "" : "s"}.`;
+  }
+  return undefined;
+}
+
+function dimKind(dimension: ScopeThemeFinding["dimension"]): string {
+  if (dimension === "roleFamily") return "type of role";
+  if (dimension === "industry") return "industry";
+  if (dimension === "stage") return "hiring stage";
+  if (dimension === "topic") return "topic";
+  return "skill gap";
 }
 
 function checkedAtFrom(checks: Record<string, ResourceCheck>, matches: MatchedResource[]): string {
@@ -308,13 +380,18 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
       return { gap, level, count, resources };
     })
     .filter((it) => it.gap.label)
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      // Pattern / possible pattern always beat stage-template observations in the same scope.
+      const aStage = a.gap.origin === "stage_template" ? 1 : 0;
+      const bStage = b.gap.origin === "stage_template" ? 1 : 0;
+      return (
         levelRankValue(a.level) - levelRankValue(b.level) ||
+        aStage - bStage ||
         b.count - a.count ||
         a.gap.label.localeCompare(b.gap.label) ||
-        a.gap.gapId.localeCompare(b.gap.gapId),
-    );
+        a.gap.gapId.localeCompare(b.gap.gapId)
+      );
+    });
 
   // Enrich why with application context (matchResources has catalogue-only sentences).
   for (const item of items) {
@@ -324,7 +401,17 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
     }
   }
 
-  const startHere = items.filter((it) => it.resources.length > 0).slice(0, forChat ? 2 : items.length);
+  const hasStrongGap = items.some((i) => i.level === "pattern" || i.level === "possible_pattern");
+  const startPool = items.filter((it) => {
+    if (!it.resources.length) return false;
+    // Stage-template gaps never override a Pattern/Possible pattern in the same scope.
+    if (hasStrongGap && it.gap.origin === "stage_template") return false;
+    return true;
+  });
+  const startHere = (startPool.length ? startPool : items.filter((it) => it.resources.length)).slice(
+    0,
+    forChat ? 2 : items.length,
+  );
 
   const checkedRaw = checkedAtFrom(checks ?? {}, matches);
   const finalResources = uniqueResources.filter((r) => allowedIds.has(r.resource.id));
@@ -349,9 +436,23 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
     stateNote = `${stateNote}\n\n${exhaustedTipsMessage(exhaustedLabels)}`.trim();
   }
 
+  const strongestTheme = input.strongestTheme ?? null;
+  let themeCatalogNote: string | undefined;
+  if (
+    strongestTheme &&
+    (strongestTheme.level === "pattern" || strongestTheme.level === "possible_pattern") &&
+    strongestTheme.dimension !== "gap" &&
+    !items.some((i) => i.level === "pattern" || i.level === "possible_pattern")
+  ) {
+    themeCatalogNote = `Your strongest theme in this scope is **${strongestTheme.label}** (${dimKind(strongestTheme.dimension)}) · ${levelLabelPlain(strongestTheme.level)} · ${strongestTheme.evidenceCount} of ${strongestTheme.rejectionTotal} rejections, but I don’t have a verified resource mapped to that theme yet — I won’t substitute unrelated CV tips.`;
+  }
+
+  const scopeIntro = buildScopeIntro(input.scope, input.rejectedCount, input.rejectionExamples);
+
   const planId = stableId(
     "plan",
     input.rejectedCount,
+    input.scope?.period ?? "all",
     ...items.map((i) => i.gap.gapId).sort(),
     ...finalResources.map((r) => r.resource.id).sort(),
   );
@@ -365,6 +466,10 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
     uniqueResources: finalResources,
     ...(input.introNote ? { introNote: input.introNote } : {}),
     ...(exhaustedLabels.length ? { exhaustedLabels } : {}),
+    ...(input.scope ? { scope: input.scope } : {}),
+    ...(scopeIntro ? { scopeIntro } : {}),
+    ...(strongestTheme ? { strongestTheme } : {}),
+    ...(themeCatalogNote ? { themeCatalogNote } : {}),
   };
   return plan;
 }
@@ -418,6 +523,73 @@ function headlineForGap(item: PlanItem): string {
   return gap.label;
 }
 
+/** Strip legacy “Addresses …:” prefixes; keep one clean why sentence. */
+export function cleanWhyText(why: string): string {
+  return why
+    .replace(/^Addresses [“"][^”"]+[”"]:?\s*/i, "")
+    .replace(/\bAddresses [“"][^”"]+[”"]:?\s*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Merge startHere items that share the same display headline (e.g. two CV stage gaps → one "Start here").
+ */
+export function mergeLeadGroups(items: PlanItem[]): Array<{
+  headline: string;
+  focus: string;
+  level: InsightLevel;
+  count: number;
+  origin: WeaknessEvidenceOrigin;
+  labels: string[];
+  resources: PlanItem["resources"];
+}> {
+  const groups: Array<{
+    key: string;
+    headline: string;
+    focus: string;
+    level: InsightLevel;
+    count: number;
+    origin: WeaknessEvidenceOrigin;
+    labels: string[];
+    resources: PlanItem["resources"];
+    seen: Set<string>;
+  }> = [];
+
+  for (const item of items) {
+    if (!item.resources.length) continue;
+    const headline = headlineForGap(item);
+    const focus = levelRankValue(item.level) <= 1 ? "Focus first" : "Start here";
+    const key = `${focus}\0${headline}\0${originWording(item.gap.origin)}`;
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = {
+        key,
+        headline,
+        focus,
+        level: item.level,
+        count: item.count,
+        origin: item.gap.origin,
+        labels: [item.gap.label],
+        resources: [],
+        seen: new Set(),
+      };
+      groups.push(g);
+    } else {
+      if (!g.labels.includes(item.gap.label)) g.labels.push(item.gap.label);
+      g.count = Math.max(g.count, item.count);
+      if (levelRankValue(item.level) < levelRankValue(g.level)) g.level = item.level;
+    }
+    for (const r of item.resources) {
+      if (g.seen.has(r.resource.id)) continue;
+      g.seen.add(r.resource.id);
+      g.resources.push({ ...r, why: cleanWhyText(r.why) });
+    }
+  }
+
+  return groups.map(({ key: _k, seen: _s, ...rest }) => rest);
+}
+
 /**
  * One markdown answer for chat (and Learn next copy). No "---", no developer terms,
  * no second empty-graph block. Dedupes resources across startHere gaps.
@@ -428,7 +600,7 @@ export function formatLearningPlanMarkdown(
 ): string {
   const forChat = opts.forChat ?? true;
   if (!plan.items.length || !plan.uniqueResources.length) {
-    const bits = [plan.introNote, plan.stateNote].filter(Boolean);
+    const bits = [plan.introNote, plan.scopeIntro, plan.stateNote].filter(Boolean);
     return bits.join("\n\n") || plan.stateNote;
   }
 
@@ -436,42 +608,56 @@ export function formatLearningPlanMarkdown(
   if (plan.introNote) {
     lines.push(plan.introNote, "");
   }
-  const apps = new Map<string, { company: string; stage?: string }>();
-  for (const it of plan.items) {
-    for (const a of it.gap.applications) {
-      if (a.id && a.company) apps.set(a.id, { company: a.company, stage: a.stage });
+  if (plan.scopeIntro) {
+    lines.push(plan.scopeIntro);
+  } else {
+    const apps = new Map<string, { company: string; stage?: string }>();
+    for (const it of plan.items) {
+      for (const a of it.gap.applications) {
+        if (a.id && a.company) apps.set(a.id, { company: a.company, stage: a.stage });
+      }
+    }
+    const appList = [...apps.values()];
+    if (plan.rejectedCount > 0 && appList.length) {
+      const named = appList
+        .slice(0, 3)
+        .map((a) => (a.stage ? `**${a.company}**, which stopped at **${a.stage}**` : `**${a.company}**`))
+        .join("; ");
+      lines.push(`I looked at your ${plan.rejectedCount} rejected application${plan.rejectedCount === 1 ? "" : "s"} — ${named}.`);
+    } else if (plan.rejectedCount > 0) {
+      lines.push(`I looked at your ${plan.rejectedCount} rejected application${plan.rejectedCount === 1 ? "" : "s"}.`);
     }
   }
-  const appList = [...apps.values()];
-  if (plan.rejectedCount > 0 && appList.length) {
-    const named = appList
-      .slice(0, 3)
-      .map((a) => (a.stage ? `**${a.company}**, which stopped at **${a.stage}**` : `**${a.company}**`))
-      .join("; ");
-    lines.push(`I looked at your ${plan.rejectedCount} rejected application${plan.rejectedCount === 1 ? "" : "s"} — ${named}.`);
-  } else if (plan.rejectedCount > 0) {
-    lines.push(`I looked at your ${plan.rejectedCount} rejected application${plan.rejectedCount === 1 ? "" : "s"}.`);
+  if (plan.strongestTheme && (plan.strongestTheme.level === "pattern" || plan.strongestTheme.level === "possible_pattern")) {
+    const t = plan.strongestTheme;
+    lines.push(
+      `Strongest in this scope: **${t.label}** (${dimKind(t.dimension)}) · ${levelLabelPlain(t.level)} · ${t.evidenceCount} of ${t.rejectionTotal} rejections.`,
+    );
+  }
+  if (plan.themeCatalogNote) {
+    lines.push(plan.themeCatalogNote);
   }
   lines.push(plan.stateNote, "");
 
   const shown = new Set<string>();
   const lead = (plan.startHere.length ? plan.startHere : plan.items).filter((i) => i.resources.length);
-  const leadSlice = forChat ? lead.slice(0, 2) : lead;
+  const leadSlice = forChat ? lead.slice(0, 4) : lead;
+  const groups = mergeLeadGroups(leadSlice).slice(0, forChat ? 2 : 20);
 
-  for (const item of leadSlice) {
-    const focus = levelRankValue(item.level) <= 1 ? "Focus first" : "Start here";
+  for (const g of groups) {
     lines.push(
-      `**${focus} — ${headlineForGap(item)}** · ${levelLabelWithCount(item.level, item.count)} · ${originWording(item.gap.origin)}`,
+      `**${g.focus} — ${g.headline}** · ${levelLabelWithCount(g.level, g.count)} · ${originWording(g.origin)}`,
     );
-    for (const r of item.resources) {
+    for (const r of g.resources) {
       if (shown.has(r.resource.id)) continue;
       shown.add(r.resource.id);
       const ur = plan.uniqueResources.find((u) => u.resource.id === r.resource.id);
-      const helps = ur?.helpsWith?.length ? ur.helpsWith.join(", ") : item.gap.label;
+      const helps = ur?.helpsWith?.length ? ur.helpsWith.join(", ") : g.labels.join(", ");
+      const why = cleanWhyText(r.why);
       lines.push(
         `- [${r.resource.title}](${r.resource.url}) — ${r.resource.provider} · ${r.resource.format} · ${freeLabel(r.resource.free)}`,
       );
-      lines.push(`  Helps with: ${helps}. Why: ${r.why}`);
+      lines.push(`  Helps with: ${helps}. Why: ${why}`);
     }
     lines.push("");
   }
@@ -482,7 +668,7 @@ export function formatLearningPlanMarkdown(
     for (const u of extras) {
       shown.add(u.resource.id);
       const helps = u.helpsWith.join(", ");
-      const why = u.whyByGap[u.gapIds[0]!] ?? u.resource.why;
+      const why = cleanWhyText(u.whyByGap[u.gapIds[0]!] ?? u.resource.why);
       lines.push(
         `- [${u.resource.title}](${u.resource.url}) — ${u.resource.provider} · ${u.resource.format} · ${freeLabel(u.resource.free)}`,
       );

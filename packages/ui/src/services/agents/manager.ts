@@ -1,10 +1,12 @@
 import {
   AGENT_META,
+  buildAnswerScope,
   buildClarification,
   bumpFocusTurn,
   focusAfterClarifyAsk,
   focusAfterClarifyResolved,
   inferIndustry,
+  isAnswerScopeFresh,
   isSpecialist,
   matchesClarifyChip,
   maybeRejectionReview,
@@ -17,7 +19,9 @@ import {
   type AgentResult,
   type AgentRun,
   type AgentRunDoc,
+  type AnswerScope,
   type ConversationFocus,
+  type ReviewPeriod,
   type RouteDecision,
   type SpecialistId,
   type TraceStep,
@@ -81,6 +85,7 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
   }
   let text: string;
   let rich: AssistantMessage["rich"];
+  let answerScope: AnswerScope | null = null;
   const steps: TraceStep[] = [
     ...(follow?.source === "context"
       ? [{ agent: "manager" as const, action: "route", ok: true, ms: 0, engine: "rules" as const, where: "LOCAL" as const, note: follow.reason }]
@@ -98,7 +103,14 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
       ? `Here are the applications behind that finding:\n\n${rejected.map((a) => `- **${a.vacancy_title}** at ${a.company_name}${a.applied_on ? ` · applied ${a.applied_on}` : ""}`).join("\n")}`
       : "I don’t have individual applications to list for that finding yet.";
   } else {
-    const resolvedPeriod = (period as "all history" | "last 30 days" | "last week") || "all history";
+    const resolvedPeriod = (period as ReviewPeriod) || "all history";
+    answerScope = buildAnswerScope({
+      apps,
+      period: resolvedPeriod,
+      now: ctx.now.getTime(),
+      industry,
+      source: "review",
+    });
     text = rejectionReport(apps, resolvedPeriod, ctx.now.getTime());
     if (industry) text = `Filtered to **${industry}**.\n\n${text}`;
     const periodChips: AssistantChoiceOption[] = reviewPeriods.map((label, i) => ({
@@ -106,11 +118,16 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
       label,
       value: label,
     }));
+    // Explicit period on the chip value so Learning Coach inherits scope even if focus is lost.
+    const learnValue =
+      resolvedPeriod === "all history"
+        ? "What should I learn next?"
+        : `What should I learn next? (${resolvedPeriod === "last week" ? "Last week" : "Last 30 days"})`;
     rich = {
       kind: "choices",
       choices: [
         ...periodChips,
-        { id: "learn-next", label: "What should I learn next?", value: "What should I learn next?" },
+        { id: "learn-next", label: "What should I learn next?", value: learnValue },
       ],
     };
   }
@@ -123,7 +140,8 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
     primary: { agent: "manager", intent: "general", args: { graphKind: "whatWentWrong", ...(period ? { period } : {}), ...(industry ? { industry } : {}) }, ok: true, handoffs: [], choices: [] },
     graphKind: "whatWentWrong",
     replyChoices: rich?.kind === "choices" ? rich.choices : undefined,
-    period: period || focus?.lastPeriod,
+    period: period || answerScope?.period || focus?.lastPeriod,
+    scope: answerScope,
     now: Date.now(),
   });
   steps.push({ agent: "manager", action: period || followGraph ? "compare saved applications" : "ask review period", engine: "rules", where: "LOCAL", ok: true, ms });
@@ -534,6 +552,35 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     }
   }
 
+  // Inherit review/learning AnswerScope for Learning Coach (chips + typed follow-ups).
+  if (decision.agent === "learningCoach" && decision.intent === "recommend") {
+    const focusScope = ctx.legacy?.runtime?.conversationFocus;
+    const fromChip = /\(\s*last week\s*\)/i.test(text)
+      ? "last week"
+      : /\(\s*last 30 days\s*\)/i.test(text)
+        ? "last 30 days"
+        : /\buse all history\b/i.test(text)
+          ? "all history"
+          : null;
+    const periodArg =
+      (typeof decision.args.period === "string" && decision.args.period) ||
+      fromChip ||
+      (isAnswerScopeFresh(focusScope?.turnsSinceFocus) ? focusScope?.lastScope?.period ?? focusScope?.lastPeriod : null);
+    if (periodArg) {
+      // Rebuild scope in Learning Coach from period — do not reuse a prior thin lastScope when period changed.
+      const samePeriod =
+        focusScope?.lastScope?.period === periodArg && isAnswerScopeFresh(focusScope?.turnsSinceFocus);
+      decision = {
+        ...decision,
+        args: {
+          ...decision.args,
+          period: periodArg,
+          ...(samePeriod && focusScope?.lastScope ? { scope: focusScope.lastScope } : {}),
+        },
+      };
+    }
+  }
+
   const results: AgentResult[] = [];
   let primary: AgentResult;
   try {
@@ -702,27 +749,34 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const graphKindArg =
     (typeof decision.args.graphKind === "string" ? decision.args.graphKind : null) ||
     detectGraphRead(text, companies);
+  const lcPayload = results.find((r) => r.agent === "learningCoach")?.data as
+    | {
+        scope?: AnswerScope | null;
+        feedback?: {
+          planId: string;
+          resourceIds: string[];
+          formats: string[];
+          gapIds: string[];
+          gapLabels: string[];
+          pending: ConversationFocus["pendingLearningFeedback"];
+          ratedPlanId?: string;
+        };
+      }
+    | undefined;
   let focus = updateFocusFromTurn({
     prev: focusAfterClarifyResolved(ctx.legacy?.runtime?.conversationFocus) ?? ctx.legacy?.runtime?.conversationFocus,
     primary,
     graphKind: graphKindArg === "whatWentWrong" || graphKindArg === "whereToFocus" || graphKindArg === "whatToLearnNext" || graphKindArg === "everythingForCompany" || graphKindArg === "alreadyApplied" || graphKindArg === "rejectionsByIndustry" ? graphKindArg : null,
     replyChoices: reply.rich?.kind === "choices" ? reply.rich.choices : undefined,
-    period: typeof decision.args.period === "string" ? decision.args.period : reviewPeriod(text),
+    period:
+      (typeof decision.args.period === "string" ? decision.args.period : null) ||
+      lcPayload?.scope?.period ||
+      reviewPeriod(text),
+    scope: lcPayload?.scope ?? (typeof decision.args.scope === "object" ? (decision.args.scope as AnswerScope) : undefined),
     now: Date.now(),
   });
-  const lcData = results.find((r) => r.agent === "learningCoach")?.data as
-    | { feedback?: {
-        planId: string;
-        resourceIds: string[];
-        formats: string[];
-        gapIds: string[];
-        gapLabels: string[];
-        pending: ConversationFocus["pendingLearningFeedback"];
-        ratedPlanId?: string;
-      } }
-    | undefined;
-  if (lcData?.feedback) {
-    const fb = lcData.feedback;
+  if (lcPayload?.feedback) {
+    const fb = lcPayload.feedback;
     const rated = fb.ratedPlanId
       ? [...new Set([...(focus.ratedLearningPlanIds ?? []), fb.ratedPlanId])]
       : focus.ratedLearningPlanIds ?? [];

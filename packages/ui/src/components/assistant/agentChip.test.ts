@@ -23,6 +23,7 @@ describe("AgentChip and choice chip styles", () => {
     expect(block).not.toMatch(/text-overflow:\s*ellipsis/);
     const group = css.match(/\.jw-assistant-choices\s*\{[^}]+\}/)?.[0] ?? "";
     expect(group).toMatch(/flex-wrap:\s*wrap/);
+    expect(group).toMatch(/gap:\s*0\.5rem/);
   });
 
   it("Learn next feedback actions wrap without clipping", () => {

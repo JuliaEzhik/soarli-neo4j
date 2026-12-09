@@ -161,6 +161,10 @@ export interface LearningFeedbackDoc {
   reason?: "too_basic" | "too_advanced" | "too_long" | "wrong_topic" | "format";
   preferredFormat?: string;
   source: "chip" | "text";
+  /** AnswerScope period the tips were shown in (ranking only — never evidence). */
+  scopePeriod?: "all history" | "last 30 days" | "last week";
+  scopeIndustry?: string;
+  scopeRejectionIds?: string[];
 }
 
 export interface FollowUpDoc extends BaseDoc {

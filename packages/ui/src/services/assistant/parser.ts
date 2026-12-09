@@ -739,7 +739,8 @@ export function planActionFromText(input: string): AssistantAction | null {
       role: matchRole(text) ?? "",
       positionUrl: text.match(/https?:\/\/\S+/i)?.[0] ?? "",
       appliedOn: todayIso(),
-      notes: text,
+      // Chat create command is an event (sourceText), not a user note about the application.
+      notes: "",
     };
   }
 

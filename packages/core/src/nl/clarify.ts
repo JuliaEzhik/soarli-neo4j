@@ -2,7 +2,7 @@
  * Phase 5 — one clarifying question + 2–3 chips from real data (never repeat; second unclear → assume).
  */
 import { findCompanyMention } from "./guards.ts";
-import type { ConversationFocus } from "./context.ts";
+import { emptyFocus, type ConversationFocus } from "./context.ts";
 import { normalizeText } from "./normalize.ts";
 import type { RouteDecision } from "../agents/types.ts";
 
@@ -264,23 +264,7 @@ export function focusAfterClarifyAsk(
   ask: ClarifyAsk,
   now = Date.now(),
 ): ConversationFocus {
-  const base = prev ?? {
-    lastAgent: null,
-    lastIntent: null,
-    lastGraphKind: null,
-    lastCompany: null,
-    lastListItems: [],
-    lastDraftRef: null,
-    lastPeriod: null,
-    lastFilter: null,
-    pendingClarification: null,
-    clarifyCount: 0,
-    lastClarifyQuestion: null,
-    lastTurnAt: null,
-    turnsSinceFocus: 99,
-    lastOffer: null,
-    recentIntentLabels: [],
-  };
+  const base = prev ?? emptyFocus();
   return {
     ...base,
     pendingClarification: { question: ask.question, options: ask.chips.map((c) => c.value) },

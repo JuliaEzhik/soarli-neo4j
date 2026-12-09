@@ -1,5 +1,8 @@
+import type { AnswerScope } from "../answerScope.ts";
 import type { AgentId, AgentResult, SpecialistId } from "../agents/types.ts";
 import type { GraphReadKind } from "./types.ts";
+
+export type { AnswerScope };
 
 export interface FocusListItem {
   label: string;
@@ -26,6 +29,8 @@ export interface ConversationFocus {
   lastListItems: FocusListItem[];
   lastDraftRef: string | null;
   lastPeriod: string | null;
+  /** Last review/learning answer scope (period + ids). Inherited by chips/follow-ups while fresh. */
+  lastScope: AnswerScope | null;
   lastFilter: { industry?: string; roleFamily?: string; period?: string; format?: string } | null;
   pendingClarification: { question: string; options: string[] } | null;
   clarifyCount: number;
@@ -57,6 +62,7 @@ export function emptyFocus(): ConversationFocus {
     lastListItems: [],
     lastDraftRef: null,
     lastPeriod: null,
+    lastScope: null,
     lastFilter: null,
     pendingClarification: null,
     clarifyCount: 0,
@@ -91,6 +97,7 @@ export function updateFocusFromTurn(input: {
   listItems?: FocusListItem[];
   draftRef?: string | null;
   period?: string | null;
+  scope?: AnswerScope | null;
   now?: number;
 }): ConversationFocus {
   const prev = input.prev ?? emptyFocus();
@@ -142,7 +149,8 @@ export function updateFocusFromTurn(input: {
     lastCompany: company,
     lastListItems: listItems.length ? listItems : prev.lastListItems,
     lastDraftRef: input.draftRef ?? (input.primary.agent === "writer" || input.primary.agent === "optimizer" ? "last_draft" : prev.lastDraftRef),
-    lastPeriod: input.period ?? prev.lastPeriod,
+    lastPeriod: input.period ?? input.scope?.period ?? prev.lastPeriod,
+    lastScope: input.scope !== undefined ? input.scope : prev.lastScope,
     lastOffer,
     lastTurnAt: input.now ?? Date.now(),
     turnsSinceFocus: 0,

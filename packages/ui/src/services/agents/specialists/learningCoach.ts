@@ -1,8 +1,11 @@
 import {
   AGENT_META,
   appendFeedbackQuestion,
+  buildAnswerScope,
   buildLearningFeedbackDoc,
   buildLearningPlan,
+  classifyRejectionStage,
+  computePeriodInsightsFromApplications,
   deriveTipPreferences,
   differentTipsIntro,
   feedbackAck,
@@ -10,15 +13,23 @@ import {
   feedbackRatingChips,
   feedbackReasonChips,
   formatLearningPlanMarkdown,
+  isAnswerScopeFresh,
   isFinalLearningFeedback,
+  parsePeriodFromText,
   planFormats,
   planResourceIds,
+  REJECTION_STAGE_LABEL,
+  rejectedInScope,
+  scopeHasThinRejectionData,
+  scopePeriodLabel,
   shouldAskTipFeedback,
   stableId,
   syncLearningFeedback,
+  type ScopeThemeFinding,
   type Agent,
   type AgentRequest,
   type AgentResult,
+  type AnswerScope,
   type FeedbackPendingStep,
   type GraphLearnRow,
   type LearningFeedbackDoc,
@@ -27,6 +38,7 @@ import {
   type MatchedResource,
   type ParsedLearningFeedback,
   type ResourceFormat,
+  type ReviewPeriod,
   type StoredRef,
   type TipPreferences,
   type TipRating,
@@ -73,6 +85,8 @@ export interface LearningCoachData {
   patternGroups: PatternLearnGroup[];
   weaknessCount: number;
   resourceCount: number;
+  /** Scope used for this answer (saved on ConversationFocus). */
+  scope?: AnswerScope | null;
   /** Tip-feedback state for ConversationFocus (Phase 1). */
   feedback?: {
     ask: boolean;
@@ -181,6 +195,65 @@ function gapMeta(plan: LearningPlan): { gapIds: string[]; gapLabels: string[] } 
   };
 }
 
+function resolveLearningScope(req: AgentRequest, ctx: AgentContext): { scope: AnswerScope; statedDefault: boolean } {
+  const focus = ctx.legacy?.runtime?.conversationFocus;
+  const text = String(req.text ?? "");
+  const fromArgs = typeof req.args?.period === "string" ? parsePeriodFromText(req.args.period) : null;
+  const fromText = parsePeriodFromText(text);
+  const stayThin = /\bstay with\b/i.test(text);
+  const useAll = /\buse all history\b/i.test(text) || fromArgs === "all history";
+
+  let period: ReviewPeriod | null =
+    useAll ? "all history" : fromArgs || fromText || null;
+  if (!period && isAnswerScopeFresh(focus?.turnsSinceFocus) && focus?.lastScope) {
+    period = stayThin ? focus.lastScope.period : focus.lastScope.period;
+  }
+  if (!period && isAnswerScopeFresh(focus?.turnsSinceFocus) && focus?.lastPeriod) {
+    period = parsePeriodFromText(focus.lastPeriod);
+  }
+
+  const statedDefault = !period;
+  const resolved: ReviewPeriod = period ?? "all history";
+  const industry =
+    (typeof req.args?.industry === "string" && req.args.industry) ||
+    (isAnswerScopeFresh(focus?.turnsSinceFocus) ? focus?.lastScope?.industry : undefined) ||
+    null;
+
+  return {
+    scope: buildAnswerScope({
+      apps: ctx.applications,
+      period: resolved,
+      now: ctx.now.getTime(),
+      industry,
+      source: "learning",
+    }),
+    statedDefault,
+  };
+}
+
+function thinScopePreface(ctx: AgentContext, scope: AnswerScope): string {
+  const rejected = rejectedInScope(ctx.applications, scope);
+  const allRejected = ctx.applications.filter((a) => a.status === "rejected").length;
+  const label = scopePeriodLabel(scope);
+  if (!rejected.length) {
+    return `${label} has no rejections yet, so I don’t have period-specific gaps. Want tips based on all your applications (${allRejected} rejection${allRejected === 1 ? "" : "s"})?`;
+  }
+  const app = rejected[0]!;
+  const stage = classifyRejectionStage(app);
+  const stageBit = REJECTION_STAGE_LABEL[stage].replace(/^Rejected\s+/i, "");
+  return `${label} has only ${rejected.length} rejection (${app.company_name} — ${app.vacancy_title}, ${stageBit}), so these are general tips for that stage. Want tips based on all your applications (${allRejected} rejection${allRejected === 1 ? "" : "s"})?`;
+}
+
+function thinScopeChips(scope: AnswerScope): Array<{ label: string; value: string }> {
+  return [
+    { label: "Use all history", value: "Use all history for tips" },
+    {
+      label: `Stay with ${scopePeriodLabel(scope).toLowerCase()}`,
+      value: `Stay with ${scopePeriodLabel(scope).toLowerCase()} for tips`,
+    },
+  ];
+}
+
 async function buildRecommendResult(
   ctx: AgentContext,
   opts: {
@@ -190,14 +263,48 @@ async function buildRecommendResult(
     excludeResourceIds?: string[];
     introNote?: string;
     skipRatedCheck?: boolean;
+    scope?: AnswerScope;
+    statedDefault?: boolean;
+    acceptThin?: boolean;
   },
 ): Promise<Result> {
   const weaknesses = await ctx.store.list<WeaknessDoc>("weaknesses", { limit: 50 });
-  const rejectedCount = ctx.applications.filter((a) => a.status === "rejected").length;
+  const scope =
+    opts.scope ??
+    buildAnswerScope({
+      apps: ctx.applications,
+      period: "all history",
+      now: ctx.now.getTime(),
+      source: "learning",
+    });
+  const scopedRejected = rejectedInScope(ctx.applications, scope);
+  const rejectedCount =
+    scope.period === "all history" && !scope.industry
+      ? ctx.applications.filter((a) => a.status === "rejected").length
+      : scopedRejected.length;
   const screen = Boolean(opts.screen);
   const graphRows = await graphRowsForPlan(ctx);
   const tipFeedback = await loadFeedback(ctx);
-  const preferences = opts.preferences ?? deriveTipPreferences(tipFeedback);
+  const preferences =
+    opts.preferences ??
+    deriveTipPreferences(tipFeedback, {
+      scopePeriod: scope.period,
+      scopeIndustry: scope.industry ?? null,
+    });
+
+  // Prefer weaknesses evidenced by applications inside the scope when we have ids.
+  const scopeAppIds = new Set(scope.rejectionIds.length ? scope.rejectionIds : scope.applicationIds);
+  const scopedWeaknesses =
+    scope.period === "all history" && !scope.industry
+      ? weaknesses
+      : weaknesses.filter((w) => {
+          const ids = [
+            ...(w.evidence ?? []).map((e) => e.applicationId),
+            ...(w.refs ?? []),
+          ].filter(Boolean);
+          if (!ids.length) return scopeHasThinRejectionData(scope); // keep stage templates when thin
+          return ids.some((id) => scopeAppIds.has(id));
+        });
 
   let introNote = opts.introNote;
   if (!introNote) {
@@ -207,22 +314,63 @@ async function buildRecommendResult(
       latest &&
       (reason === "too_basic" || reason === "too_advanced" || reason === "too_long") &&
       preferences.excludedResourceIds.length &&
-      latest.gapIds.some((id) => weaknesses.some((w) => w.skillId === id))
+      latest.gapIds.some((id) => scopedWeaknesses.some((w) => w.skillId === id))
     ) {
       introNote = differentTipsIntro(latest.gapLabels.length ? latest.gapLabels : ["these gaps"], reason);
     }
   }
 
+  const thin = !opts.acceptThin && !screen && scopeHasThinRejectionData(scope);
+
+  const planWeaknesses =
+    scopedWeaknesses.length > 0 ? scopedWeaknesses : thin ? weaknesses : scopedWeaknesses;
+
+  const periodInsights = computePeriodInsightsFromApplications(
+    ctx.uid,
+    ctx.applications,
+    scope.period,
+    ctx.now.getTime(),
+  );
+  const sortedThemes = [...periodInsights.insights].sort((a, b) => {
+    const rank = (l: string) => (l === "pattern" ? 0 : l === "possible_pattern" ? 1 : 2);
+    return rank(a.level) - rank(b.level) || b.evidenceCount - a.evidenceCount;
+  });
+  const topTheme = sortedThemes[0];
+  const strongestTheme: ScopeThemeFinding | null =
+    topTheme && (topTheme.level === "pattern" || topTheme.level === "possible_pattern")
+      ? {
+          label: topTheme.label,
+          dimension: topTheme.dimension,
+          level: topTheme.level,
+          evidenceCount: topTheme.evidenceCount,
+          rejectionTotal: periodInsights.rejectedInPeriod.length || rejectedCount,
+        }
+      : null;
+
+  const rejectionExamples = scopedRejected.slice(0, 3).map((a) => ({
+    company: a.company_name || "Unknown company",
+    role: a.vacancy_title || "role",
+    stage: REJECTION_STAGE_LABEL[classifyRejectionStage(a)].replace(/^Rejected\s+/i, ""),
+  }));
+
+  const defaultNote =
+    opts.statedDefault && scope.period === "all history"
+      ? "No recent period in this chat — using all history."
+      : undefined;
+
   const plan = buildLearningPlan({
-    weaknesses,
+    weaknesses: planWeaknesses,
     rejectedCount,
-    graphRows,
+    graphRows: scope.period === "all history" ? graphRows : [],
     forChat: !screen,
     maxResourcesPerGap: screen ? 4 : 2,
     maxResourcesTotal: screen ? Number.POSITIVE_INFINITY : 5,
     preferences,
     excludeResourceIds: opts.excludeResourceIds,
-    introNote,
+    introNote: introNote || defaultNote,
+    scope,
+    rejectionExamples,
+    strongestTheme,
   });
 
   const matches: MatchedResource[] = plan.uniqueResources.map((u) => ({
@@ -236,13 +384,22 @@ async function buildRecommendResult(
   const groups = toGroups(plan);
   let text = formatLearningPlanMarkdown(plan, { forChat: !screen });
 
+  const scopeChoiceChips = thin ? thinScopeChips(scope) : [];
+  if (thin) {
+    text = `${thinScopePreface(ctx, scope)}\n\n${text}`;
+  }
+
   const ask =
     plan.uniqueResources.length > 0 &&
     (opts.skipRatedCheck || shouldAskTipFeedback(plan, await ratedPlanIds(ctx)));
   const resourceIds = planResourceIds(plan);
   const formats = planFormats(plan);
   const gaps = gapMeta(plan);
-  const choices = ask ? [...feedbackRatingChips(), ...actionChoices(plan)] : actionChoices(plan);
+  const choices = [
+    ...scopeChoiceChips,
+    ...(ask ? feedbackRatingChips() : []),
+    ...actionChoices(plan),
+  ];
   if (ask) text = appendFeedbackQuestion(text);
 
   return {
@@ -254,8 +411,9 @@ async function buildRecommendResult(
       plan,
       groups,
       patternGroups: [],
-      weaknessCount: weaknesses.length,
+      weaknessCount: scopedWeaknesses.length,
       resourceCount: plan.uniqueResources.length,
+      scope,
       feedback: ask
         ? {
             ask: true,
@@ -287,9 +445,15 @@ async function buildRecommendResult(
 }
 
 async function recommend(req: AgentRequest, ctx: AgentContext): Promise<Result> {
+  const text = String(req.text ?? "");
+  const acceptThin = /\bstay with\b/i.test(text);
+  const { scope, statedDefault } = resolveLearningScope(req, ctx);
   return buildRecommendResult(ctx, {
     intent: "recommend",
     screen: req.args?.screen === "learnNext",
+    scope,
+    statedDefault,
+    acceptThin,
   });
 }
 
@@ -382,6 +546,7 @@ async function feedback(req: AgentRequest, ctx: AgentContext): Promise<Result> {
 
   const stored: StoredRef[] = [];
   let tipDoc: LearningFeedbackDoc | null = null;
+  const focusScope = focus?.lastScope;
   if (isFinalLearningFeedback(parsed) && parsed.rating && planId) {
     tipDoc = buildLearningFeedbackDoc({
       uid: ctx.uid,
@@ -395,6 +560,9 @@ async function feedback(req: AgentRequest, ctx: AgentContext): Promise<Result> {
       preferredFormat: parsed.preferredFormat,
       source: req.args.source === "chip" || req.args.source === "text" ? req.args.source : "text",
       now: ctx.now.getTime(),
+      scopePeriod: focusScope?.period,
+      scopeIndustry: focusScope?.industry,
+      scopeRejectionIds: focusScope?.rejectionIds,
     });
     await ctx.store.put("learningFeedback", tipDoc);
     stored.push({ collection: "learningFeedback", id: tipDoc.id });
@@ -406,13 +574,18 @@ async function feedback(req: AgentRequest, ctx: AgentContext): Promise<Result> {
   // "Show me different ones" → next unused verified set for the same gaps, ask again.
   if (parsed.rating === "different" && tipDoc) {
     const prior = await loadFeedback(ctx);
-    const preferences = deriveTipPreferences(prior);
+    const preferences = deriveTipPreferences(prior, {
+      scopePeriod: tipDoc.scopePeriod ?? focusScope?.period ?? null,
+      scopeIndustry: tipDoc.scopeIndustry ?? focusScope?.industry ?? null,
+    });
     const next = await buildRecommendResult(ctx, {
       intent: "feedback",
       preferences,
       excludeResourceIds: resourceIds,
       introNote: differentTipsIntro(gapLabels.length ? gapLabels : tipDoc.gapLabels, parsed.reason),
       skipRatedCheck: true,
+      scope: focusScope ?? undefined,
+      acceptThin: true,
     });
     next.stored = [...stored, ...next.stored];
     if (!next.data.plan.uniqueResources.length) {

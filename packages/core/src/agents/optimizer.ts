@@ -286,8 +286,38 @@ export interface TipPreferences {
  * Turn stored tip ratings into ranking preferences for Learning Coach.
  * Pure / deterministic. Recent ratings win (processed oldest → newest).
  */
-export function deriveTipPreferences(feedback: LearningFeedbackDoc[]): TipPreferences {
-  const sorted = [...feedback].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+export interface DeriveTipPreferencesOpts {
+  /**
+   * When set, only feedback from this period (plus legacy rows without scopePeriod)
+   * shapes ranking. Never changes evidence levels or notes.
+   */
+  scopePeriod?: "all history" | "last 30 days" | "last week" | null;
+  scopeIndustry?: string | null;
+}
+
+/** Feedback that may re-rank tips for the current AnswerScope. */
+export function feedbackForScope(
+  feedback: LearningFeedbackDoc[],
+  opts?: DeriveTipPreferencesOpts | null,
+): LearningFeedbackDoc[] {
+  if (!opts?.scopePeriod) return feedback;
+  const period = opts.scopePeriod;
+  const industry = opts.scopeIndustry?.trim().toLowerCase() || null;
+  return feedback.filter((doc) => {
+    if (!doc.scopePeriod) return true; // legacy rows apply everywhere
+    if (doc.scopePeriod !== period) return false;
+    if (industry && doc.scopeIndustry && doc.scopeIndustry.trim().toLowerCase() !== industry) return false;
+    return true;
+  });
+}
+
+export function deriveTipPreferences(
+  feedback: LearningFeedbackDoc[],
+  opts?: DeriveTipPreferencesOpts | null,
+): TipPreferences {
+  const sorted = [...feedbackForScope(feedback, opts)].sort(
+    (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+  );
   const excluded = new Set<string>();
   const helpful = new Set<string>();
   const formatScore: Record<string, number> = {};

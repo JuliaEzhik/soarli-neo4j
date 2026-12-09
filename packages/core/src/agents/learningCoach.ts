@@ -107,7 +107,9 @@ export function rankWeaknesses(rows: WeaknessDoc[], limit = 8): WeaknessDoc[] {
 }
 
 function sentenceForGap(label: string, catalogueWhy: string): string {
-  return `Addresses “${label}”: ${catalogueWhy}`;
+  // Per-gap why without the legacy “Addresses …” prefix (formatter still prints one "Why:").
+  const clean = catalogueWhy.replace(/^Addresses [“"][^”"]+[”"]:?\s*/i, "").trim();
+  return `For ${label}: ${clean}`;
 }
 
 /** Preference score for one catalogue entry against one gap (higher = better). */

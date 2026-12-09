@@ -75,8 +75,13 @@ describe("buildLearningPlan (Phase 2)", () => {
     expect(mitHits[0]!.helpsWith.sort()).toEqual(["Quantifying impact", "Tailoring to the job"].sort());
     const qId = skillId("Quantifying impact", "communication");
     const tId = skillId("Tailoring to the job", "communication");
-    expect(mitHits[0]!.whyByGap[qId]).toMatch(/Quantifying impact/);
-    expect(mitHits[0]!.whyByGap[tId]).toMatch(/Tailoring to the job/);
+    expect(mitHits[0]!.whyByGap[qId]).toMatch(/^For Quantifying impact:/);
+    expect(mitHits[0]!.whyByGap[tId]).toMatch(/^For Tailoring to the job:/);
+    expect(mitHits[0]!.whyByGap[qId]).not.toMatch(/Addresses/);
+    expect(mitHits[0]!.whyByGap[tId]).not.toMatch(/Addresses/);
+    const md = formatLearningPlanMarkdown(plan, { forChat: true });
+    expect(md).toMatch(/Helps with:.*Quantifying impact.*Tailoring to the job|Helps with:.*Tailoring to the job.*Quantifying impact/);
+    expect(md).not.toMatch(/Addresses [“"]/);
   });
 
   it("note-derived gaps: 2 apps → possible_pattern, 3 → pattern; stage_template stays observation", () => {
@@ -160,6 +165,87 @@ describe("buildLearningPlan (Phase 2)", () => {
     expect(md).toMatch(/typical for a rejection at this stage|Links last checked/);
     expect(md).not.toMatch(/Mira|local graph|sync rejections|interviewCoach|freemium|Possible patterns \/ Patterns/i);
     expect(md).not.toMatch(/\(interviewCoach\)/);
+  });
+
+  it("intro never says repeats when every item is an Observation", () => {
+    const evidence = [
+      { applicationId: "a1", company: "A", stage: "CV screening", origin: "stage_template" as const, at: 1 },
+      { applicationId: "a2", company: "B", stage: "CV screening", origin: "stage_template" as const, at: 1 },
+    ];
+    const plan = buildLearningPlan({
+      rejectedCount: 2,
+      forChat: true,
+      weaknesses: [
+        w("Tailoring to the job", "communication", evidence),
+        w("Quantifying impact", "communication", evidence),
+      ],
+    });
+    expect(plan.items.every((i) => i.level === "observation")).toBe(true);
+    expect(plan.stateNote).not.toMatch(/repeats across/i);
+    expect(plan.stateNote).toMatch(/Nothing repeats enough|one data point/i);
+  });
+
+  it("merges duplicate Start here headings and drops Addresses prefixes", () => {
+    const evidence = [
+      { applicationId: "a1", company: "Siemens", stage: "CV screening", origin: "stage_template" as const, at: 1 },
+    ];
+    const plan = buildLearningPlan({
+      rejectedCount: 1,
+      forChat: true,
+      weaknesses: [
+        w("Tailoring to the job", "communication", evidence),
+        w("Quantifying impact", "communication", evidence),
+      ],
+    });
+    const md = formatLearningPlanMarkdown(plan, { forChat: true });
+    const starts = md.match(/\*\*Start here — make your CV and letter match the posting\*\*/g) ?? [];
+    expect(starts.length).toBe(1);
+    expect(md).not.toMatch(/Addresses [“"]/);
+    expect(md).toMatch(/Why:/);
+    expect(md).not.toMatch(/\*\*Start here — Tailoring to the job\*\*/);
+  });
+
+  it("scoped intro names the period; Pattern gaps lead over stage-template Observations", () => {
+    const note = (id: string, company: string) => ({
+      applicationId: id,
+      company,
+      origin: "your_notes" as const,
+      at: 1,
+    });
+    const plan = buildLearningPlan({
+      rejectedCount: 3,
+      forChat: true,
+      scope: {
+        period: "all history",
+        toDay: 1,
+        applicationIds: ["a1", "a2", "a3"],
+        rejectionIds: ["a1", "a2", "a3"],
+        source: "learning",
+        setAt: 1,
+      },
+      rejectionExamples: [{ company: "Acme", role: "Analyst" }],
+      strongestTheme: {
+        label: "Data & Analytics",
+        dimension: "roleFamily",
+        level: "pattern",
+        evidenceCount: 3,
+        rejectionTotal: 3,
+      },
+      weaknesses: [
+        w("SQL", "skill", [note("a1", "Acme"), note("a2", "Beta"), note("a3", "Gamma")]),
+        w("Tailoring to the job", "communication", [
+          { applicationId: "a1", company: "Acme", stage: "CV screening", origin: "stage_template", at: 1 },
+        ]),
+      ],
+    });
+    expect(plan.items[0]?.gap.label).toBe("SQL");
+    expect(plan.items[0]?.level).toBe("pattern");
+    expect(plan.startHere.every((i) => i.gap.origin !== "stage_template")).toBe(true);
+    const md = formatLearningPlanMarkdown(plan, { forChat: true });
+    expect(md).toMatch(/I looked at your 3 rejected applications/);
+    expect(md).toMatch(/Data & Analytics.*Pattern · 3 of 3/);
+    expect(md).toMatch(/Focus first — SQL/);
+    expect(md).not.toMatch(/repeats across[\s\S]*Observation · 1 application · typical for a rejection at this stage/);
   });
 
   it("excludes rejected resources and prefers liked formats without changing evidence level", () => {

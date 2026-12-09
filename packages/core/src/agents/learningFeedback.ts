@@ -199,6 +199,10 @@ export function buildLearningFeedbackDoc(input: {
   preferredFormat?: string;
   source: "chip" | "text";
   now?: number;
+  /** Scope the tips were shown under — stored for scoped re-ranking only. */
+  scopePeriod?: LearningFeedbackDoc["scopePeriod"];
+  scopeIndustry?: string;
+  scopeRejectionIds?: string[];
 }): LearningFeedbackDoc {
   const now = input.now ?? Date.now();
   const id = stableId(
@@ -207,6 +211,7 @@ export function buildLearningFeedbackDoc(input: {
     input.rating,
     input.reason ?? "",
     input.preferredFormat ?? "",
+    input.scopePeriod ?? "",
     now,
   );
   return {
@@ -222,6 +227,9 @@ export function buildLearningFeedbackDoc(input: {
     ...(input.reason ? { reason: input.reason } : {}),
     ...(input.preferredFormat ? { preferredFormat: input.preferredFormat } : {}),
     source: input.source,
+    ...(input.scopePeriod ? { scopePeriod: input.scopePeriod } : {}),
+    ...(input.scopeIndustry ? { scopeIndustry: input.scopeIndustry } : {}),
+    ...(input.scopeRejectionIds?.length ? { scopeRejectionIds: [...input.scopeRejectionIds] } : {}),
   };
 }
 
