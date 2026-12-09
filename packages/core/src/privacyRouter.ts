@@ -15,7 +15,10 @@ export type Task =
   | "interviewPrep"
   | "jdQuality"
   | "assistantPlanner"
-  | "assistantRecruitingParse";
+  | "assistantRecruitingParse"
+  | "agentRouter"
+  | "interviewInsights"
+  | "replyOptimizer";
 
 /** What a cloud call is allowed to carry. Anything else is refused by `assertCloudSafe`. */
 export type CloudInput = "none" | "public-job" | "anonymized-profile" | "company-role" | "employer-jd";
@@ -118,6 +121,30 @@ export const ROUTES: Record<Task, Route> = {
     mode: "ONLY_ON_DEVICE",
     cloudInput: "none",
     notes: "Classifies pasted recruiting emails (confirmation / rejection / interview) and extracts fields. Never sent to cloud.",
+  },
+  agentRouter: {
+    task: "agentRouter",
+    label: "Manager: which specialist handles this?",
+    where: "On-device only",
+    mode: "ONLY_ON_DEVICE",
+    cloudInput: "none",
+    notes: "Gemini Nano classifies the request; the deterministic rule router answers when Nano is unavailable or unsure.",
+  },
+  interviewInsights: {
+    task: "interviewInsights",
+    label: "Interview Coach: notes & rejection patterns",
+    where: "On-device only",
+    mode: "ONLY_ON_DEVICE",
+    cloudInput: "none",
+    notes: "Interview notes and rejection emails can contain names. Evidence must be a verbatim quote; local rules otherwise.",
+  },
+  replyOptimizer: {
+    task: "replyOptimizer",
+    label: "Optimizer: improved version of your reply",
+    where: "On-device only",
+    mode: "ONLY_ON_DEVICE",
+    cloudInput: "none",
+    notes: "Scores always come from the local rubric (comparable over time). Nano only rewrites; invented numbers become placeholders.",
   },
 };
 

@@ -1,0 +1,216 @@
+import {
+  AGENT_META,
+  isSpecialist,
+  randomId,
+  type AgentId,
+  type AgentResult,
+  type AgentRun,
+  type AgentRunDoc,
+  type RouteDecision,
+  type SpecialistId,
+  type TraceStep,
+} from "@soarli/core";
+import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
+import type { AssistantChoiceOption, AssistantMessage } from "../assistant/types.ts";
+import type { AgentContext, LegacyData } from "./context.ts";
+import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
+import { routeRequest } from "./route.ts";
+import { runLegacyEngine } from "./specialists/legacy.ts";
+import { appendRun } from "./traceLog.ts";
+
+export interface ManagerRequest {
+  text: string;
+  /** Screens address a specialist directly; the Manager still runs, traces and stores it. */
+  route?: { agent: SpecialistId; intent: string; args?: Record<string, unknown> };
+}
+
+export interface ManagerOutcome {
+  reply: AssistantMessage;
+  results: AgentResult[];
+  run: AgentRun;
+  runtime?: AssistantRuntimeState;
+}
+
+const MAX_CHAIN = 2;
+
+function isAbort(e: unknown): boolean {
+  return e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError");
+}
+
+function legacyData(r: AgentResult): LegacyData | null {
+  const d = r.data as Partial<LegacyData> | null;
+  return d && d.reply && d.runtime ? (d as LegacyData) : null;
+}
+
+function routeNote(decision: RouteDecision, rules: RouteDecision): string {
+  const pick = `${decision.agent}/${decision.intent}`;
+  if (decision.source === "llm") return `Gemini Nano → ${pick} (${Math.round(decision.confidence * 100)}%) · rules → ${rules.agent}/${rules.intent}`;
+  return `${decision.source} → ${pick} · ${decision.reason}`;
+}
+
+async function runOne(
+  agentId: AgentId,
+  intent: string,
+  args: Record<string, unknown>,
+  text: string,
+  ctx: AgentContext,
+  registry: AgentRegistry,
+  steps: TraceStep[],
+  opts: { action?: string; rethrow?: boolean } = {},
+): Promise<AgentResult> {
+  const t0 = performance.now();
+  const req = { requestId: randomId("req"), text, intent, args };
+  const agent = isSpecialist(agentId) ? registry[agentId] : undefined;
+  let result: AgentResult;
+  try {
+    if (agent && agent.meta.intents.includes(intent)) result = await agent.run(req, ctx);
+    else result = await runLegacyEngine("manager", { ...req, intent: "general" }, ctx);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (isAbort(e) || opts.rethrow) {
+      steps.push({ agent: agentId, action: opts.action ?? intent, ok: false, ms: Math.round(performance.now() - t0), engine: "none", note: msg.slice(0, 120) });
+      throw e;
+    }
+    result = { agent: agentId, intent, ok: false, text: `${AGENT_META[agentId].label} couldn’t finish: ${msg}`, data: null, engine: "none", where: "LOCAL", stored: [], error: msg };
+  }
+  const missing = isSpecialist(agentId) && (!agent || !agent.meta.intents.includes(intent));
+  steps.push({
+    agent: missing ? "manager" : result.agent,
+    action: opts.action ?? intent,
+    ok: result.ok,
+    ms: Math.round(performance.now() - t0),
+    engine: result.engine,
+    where: result.where,
+    note: missing ? `${AGENT_META[agentId].label} can’t do “${intent}” yet; answered by the Manager` : result.stored.length ? `stored ${result.stored.length} doc(s)` : undefined,
+  });
+  return result;
+}
+
+/**
+ * The Manager ("Soarli") is the only agent the user talks to. It routes to one specialist, runs only the
+ * follow-ups it planned itself (specialists never call each other) and composes the final answer.
+ */
+export async function runManager(req: ManagerRequest, ctx: AgentContext, registry: AgentRegistry = AGENT_REGISTRY): Promise<ManagerOutcome> {
+  const started = performance.now();
+  const steps: TraceStep[] = [];
+
+  const tRoute = performance.now();
+  let decision: RouteDecision;
+  let rules: RouteDecision | undefined;
+  if (req.route) {
+    decision = { agent: req.route.agent, intent: req.route.intent, args: req.route.args ?? {}, confidence: 1, source: "ui", reason: "opened from a screen" };
+  } else {
+    const routed = await routeRequest(req.text, ctx);
+    decision = routed.decision;
+    rules = routed.rules;
+  }
+  steps.push({
+    agent: "manager",
+    action: "route",
+    ok: true,
+    ms: Math.round(performance.now() - tRoute),
+    engine: decision.source === "llm" ? "nano" : "rules",
+    where: "LOCAL",
+    note: rules ? routeNote(decision, rules) : `${decision.source} → ${decision.agent}/${decision.intent}`,
+  });
+
+  const results: AgentResult[] = [];
+  let primary: AgentResult;
+  try {
+    primary = await runOne(decision.agent, decision.intent, decision.args, req.text, ctx, registry, steps, { rethrow: true });
+  } catch (e) {
+    record(ctx, {
+      id: randomId("run"),
+      at: Date.now(),
+      request: requestSummary(req),
+      route: decision,
+      steps,
+      agents: ["manager", decision.agent].filter((a, i, all) => all.indexOf(a) === i) as AgentId[],
+      ok: false,
+      totalMs: Math.round(performance.now() - started),
+    });
+    throw e;
+  }
+  results.push(primary);
+
+  // Manager-planned chain: router follow-ups + auto handoffs the specialist suggested.
+  const queued = [
+    ...(decision.followUps ?? []),
+    ...(primary.handoffs ?? []).filter((h) => h.auto).map((h) => ({ to: h.to, intent: h.intent, args: h.args })),
+  ];
+  const seen = new Set<string>([`${decision.agent}:${decision.intent}`]);
+  for (const next of queued) {
+    if (results.length > MAX_CHAIN) break;
+    const key = `${next.to}:${next.intent}`;
+    if (seen.has(key) || !primary.ok) continue;
+    seen.add(key);
+    const args = { ...decision.args, ...next.args, ...((primary.data as { handoffArgs?: Record<string, unknown> } | null)?.handoffArgs ?? {}) };
+    results.push(await runOne(next.to, next.intent, args, req.text, ctx, registry, steps, { action: `handoff → ${next.intent}` }));
+  }
+
+  const offered: AssistantChoiceOption[] = (primary.handoffs ?? [])
+    .filter((h) => !h.auto && h.label)
+    .map((h, i) => ({ id: `h${i}`, label: h.label!, value: h.label! }));
+  const resultChoices: AssistantChoiceOption[] = results.flatMap((r) => (r.choices ?? []).map((c, i) => ({ id: `${r.agent}-${i}`, label: c.label, value: c.value })));
+
+  const tCompose = performance.now();
+  const legacy = legacyData(primary);
+  const agents: AgentId[] = ["manager", ...results.map((r) => r.agent).filter((a) => a !== "manager")];
+  const runId = randomId("run");
+  let reply: AssistantMessage;
+  if (legacy && results.length === 1) {
+    reply = { ...legacy.reply, agents, runId };
+  } else {
+    const parts = results.map((r, i) => (i === 0 ? r.text : `**${AGENT_META[r.agent].label}**\n\n${r.text}`)).filter((t) => t.trim());
+    const legacyChoices = legacy?.reply.rich?.kind === "choices" ? legacy.reply.rich.choices : [];
+    const allChoices = [...legacyChoices, ...resultChoices, ...offered];
+    reply = {
+      id: Math.random().toString(36).slice(2, 10),
+      role: "assistant",
+      text: parts.join("\n\n---\n\n"),
+      at: Date.now(),
+      status: "done",
+      rich: allChoices.length ? { kind: "choices", choices: allChoices } : legacy?.reply.rich,
+      agents,
+      runId,
+    };
+  }
+  if (legacy && results.length === 1 && (resultChoices.length || offered.length) && reply.rich?.kind !== "fitCompare") {
+    const prev = reply.rich?.kind === "choices" ? reply.rich.choices : [];
+    reply = { ...reply, rich: { kind: "choices", choices: [...prev, ...resultChoices, ...offered] } };
+  }
+  steps.push({ agent: "manager", action: "compose", ok: true, ms: Math.round(performance.now() - tCompose), engine: "none", note: results.length > 1 ? `combined ${results.length} specialists` : undefined });
+
+  const run: AgentRun = {
+    id: runId,
+    at: Date.now(),
+    request: requestSummary(req),
+    route: decision,
+    rulesRoute: rules && decision.source === "llm" ? { agent: rules.agent, intent: rules.intent, confidence: rules.confidence } : undefined,
+    steps,
+    agents,
+    ok: results.every((r) => r.ok),
+    totalMs: Math.round(performance.now() - started),
+  };
+  record(ctx, run);
+
+  const runtime = results.map(legacyData).find(Boolean)?.runtime;
+  return { reply, results, run, runtime };
+}
+
+function requestSummary(req: ManagerRequest): string {
+  const text = req.text.replace(/\s+/g, " ").trim();
+  return (req.route ? `[${AGENT_META[req.route.agent].label}] ${text}`.trim() : text).slice(0, 80);
+}
+
+/** Trace in memory + users/{uid}/agentRuns. Route args are dropped (they can hold pasted text). */
+function record(ctx: AgentContext, run: AgentRun): void {
+  appendRun(run);
+  const doc: AgentRunDoc & { createdAt: number } = {
+    ...run,
+    route: { ...run.route, args: {}, followUps: run.route.followUps?.map((f) => ({ ...f, args: {} })) },
+    uid: ctx.uid,
+    createdAt: run.at,
+  };
+  void ctx.store.put("agentRuns", doc).catch(() => undefined);
+}

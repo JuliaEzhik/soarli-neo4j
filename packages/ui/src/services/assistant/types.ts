@@ -45,6 +45,9 @@ export interface AssistantMessage {
   at: number;
   status?: "pending" | "done" | "error";
   rich?: AssistantRichContent;
+  /** Agents that produced this reply (Manager first), for the "via …" chip and the trace panel. */
+  agents?: string[];
+  runId?: string;
 }
 
 export type PendingRejectionStage =

@@ -1,5 +1,6 @@
 import { signOut } from "firebase/auth";
 import { useEffect, useState, type ReactNode } from "react";
+import { AgentsProvider } from "../state/AgentsProvider.tsx";
 import { useSoarli } from "../state/SoarliProvider.tsx";
 import { useSoarliData } from "../state/useSoarliData.ts";
 import { queueSoarliAsk, SoarliAssistantView } from "./assistant/SoarliAssistantView.tsx";
@@ -58,6 +59,7 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
   }
 
   return (
+    <AgentsProvider jobs={data.jobs} applications={data.applications} feeds={data.feeds}>
     <div className={`jw-app${compact ? " is-compact" : ""}`}>
       <header className="jw-header">
         <div className="jw-brand">
@@ -133,5 +135,6 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
         </footer>
       )}
     </div>
+    </AgentsProvider>
   );
 }

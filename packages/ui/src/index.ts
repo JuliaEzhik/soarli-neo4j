@@ -8,3 +8,4 @@ export { chromeStorageStore, indexedDbStore, type LocalStore } from "./services/
 export { createApplicationDoc, saveUserJob } from "./services/data.ts";
 export { loadAnalysis, saveAnalysis } from "./services/profile.ts";
 export { SoarliProvider, useSoarli, type SoarliContext } from "./state/SoarliProvider.tsx";
+export { AgentsProvider, useAgents, type AgentsContextValue } from "./state/AgentsProvider.tsx";

@@ -1,0 +1,171 @@
+import { AGENT_META, MemoryAgentStore, type Agent, type AgentResult, type AgentRunDoc, type SpecialistId } from "@soarli/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { SoarliContext } from "../../state/SoarliProvider.tsx";
+import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
+import type { AgentContext } from "./context.ts";
+import { runManager } from "./manager.ts";
+import type { AgentRegistry } from "./registry.ts";
+import { clearRuns, getRuns } from "./traceLog.ts";
+
+const RUNTIME: AssistantRuntimeState = {
+  pendingConfirmation: null,
+  actionAudit: [],
+  pendingTemporaryClarification: null,
+  pendingIncompleteCreate: null,
+  pendingRejection: null,
+  pendingApplyConfirm: null,
+  pendingInterview: null,
+  lastFocusedCompany: null,
+  lastInterviewList: null,
+  lastInterviewFocusIndex: null,
+  activeInterview: null,
+};
+
+function app(opts: { device?: "available" | "unavailable"; nano?: unknown } = {}): SoarliContext {
+  return {
+    device: opts.device ?? "unavailable",
+    runner: { json: async () => ({ data: opts.nano ?? {}, where: "LOCAL" }) },
+  } as unknown as SoarliContext;
+}
+
+function ctx(over: Partial<AgentContext> = {}): AgentContext {
+  return {
+    app: app(),
+    uid: "u1",
+    jobs: [],
+    applications: [{ id: "a1", company_name: "Kranich Delivery", vacancy_title: "Data Analyst" } as never],
+    feeds: [],
+    store: new MemoryAgentStore(),
+    now: new Date("2026-12-09T10:00:00Z"),
+    ...over,
+  };
+}
+
+function fake(id: SpecialistId, run?: (intent: string, args: Record<string, unknown>) => Partial<AgentResult>): Agent<AgentContext> {
+  return {
+    meta: AGENT_META[id],
+    async run(req) {
+      return { agent: id, intent: req.intent, ok: true, text: `${id}:${req.intent}`, data: null, engine: "rules", where: "LOCAL", stored: [], ...run?.(req.intent, req.args) };
+    },
+  };
+}
+
+const ALL: AgentRegistry = {
+  jobScout: fake("jobScout"),
+  tracker: fake("tracker"),
+  followUp: fake("followUp"),
+  interviewCoach: fake("interviewCoach"),
+  writer: fake("writer"),
+  learningCoach: fake("learningCoach"),
+  optimizer: fake("optimizer"),
+};
+
+describe("Manager", () => {
+  beforeEach(() => clearRuns());
+
+  it("uses the rule router when Gemini Nano is unavailable", async () => {
+    const out = await runManager({ text: "What should I learn next?" }, ctx(), ALL);
+    expect(out.run.route).toMatchObject({ agent: "learningCoach", intent: "recommend", source: "rules" });
+    expect(out.reply.text).toBe("learningCoach:recommend");
+    expect(out.reply.agents).toEqual(["manager", "learningCoach"]);
+  });
+
+  it("prefers a confident Gemini Nano route and records the rules pick", async () => {
+    const c = ctx({ app: app({ device: "available", nano: { agent: "optimizer", intent: "evaluate", confidence: 0.92, company: "" } }) });
+    const out = await runManager({ text: "is this any good? Dear hiring team, …" }, c, ALL);
+    expect(out.run.route).toMatchObject({ agent: "optimizer", source: "llm" });
+    expect(out.run.rulesRoute?.agent).toBeDefined();
+    expect(out.run.steps[0]).toMatchObject({ agent: "manager", action: "route", engine: "nano" });
+  });
+
+  it("falls back to rules when Nano is unsure", async () => {
+    const c = ctx({ app: app({ device: "available", nano: { agent: "writer", intent: "cover_letter", confidence: 0.2 } }) });
+    const out = await runManager({ text: "What should I learn next?" }, c, ALL);
+    expect(out.run.route.source).toBe("rules");
+  });
+
+  it("orchestrates Follow-up → Writer itself and composes both answers", async () => {
+    const out = await runManager({ text: "Draft a follow-up email for Kranich Delivery" }, ctx(), ALL);
+    expect(out.results.map((r) => `${r.agent}/${r.intent}`)).toEqual(["followUp/plan_for_company", "writer/follow_up_email"]);
+    expect(out.reply.text).toContain("followUp:plan_for_company");
+    expect(out.reply.text).toContain("**Writer**");
+    expect(out.run.steps.map((s) => s.action)).toEqual(["route", "plan_for_company", "handoff → follow_up_email", "compose"]);
+  });
+
+  it("runs auto handoffs and offers the rest as choice chips", async () => {
+    const reg: AgentRegistry = {
+      ...ALL,
+      learningCoach: fake("learningCoach", () => ({
+        handoffs: [
+          { to: "optimizer", intent: "progress", args: {}, reason: "x", auto: true },
+          { to: "jobScout", intent: "top_matches", args: {}, reason: "y", auto: false, label: "Show my top matches" },
+        ],
+      })),
+    };
+    const out = await runManager({ text: "What should I learn next?" }, ctx(), reg);
+    expect(out.results.map((r) => r.agent)).toEqual(["learningCoach", "optimizer"]);
+    expect(out.reply.rich).toEqual({ kind: "choices", choices: [{ id: "h0", label: "Show my top matches", value: "Show my top matches" }] });
+  });
+
+  it("passes the primary agent's stored ids to the follow-up (no direct agent-to-agent call)", async () => {
+    let seen: Record<string, unknown> = {};
+    const reg: AgentRegistry = {
+      ...ALL,
+      followUp: fake("followUp", () => ({ data: { handoffArgs: { followUpId: "fu_1" } } })),
+      writer: fake("writer", (_i, args) => ((seen = args), {})),
+    };
+    await runManager({ text: "Draft a follow-up email for Kranich Delivery" }, ctx(), reg);
+    expect(seen).toMatchObject({ followUpId: "fu_1", company: "Kranich Delivery" });
+  });
+
+  it("keeps the answer when a follow-up specialist fails", async () => {
+    const reg: AgentRegistry = {
+      ...ALL,
+      writer: {
+        meta: AGENT_META.writer,
+        run: async () => {
+          throw new Error("boom");
+        },
+      },
+    };
+    const out = await runManager({ text: "Draft a follow-up email for Kranich Delivery" }, ctx(), reg);
+    expect(out.results[1]).toMatchObject({ ok: false, error: "boom" });
+    expect(out.reply.text).toContain("Writer couldn’t finish: boom");
+    expect(out.run.ok).toBe(false);
+  });
+
+  it("rethrows a failing primary specialist and still records the run", async () => {
+    const reg: AgentRegistry = { ...ALL, learningCoach: { meta: AGENT_META.learningCoach, run: async () => Promise.reject(new Error("quota")) } };
+    await expect(runManager({ text: "What should I learn next?" }, ctx(), reg)).rejects.toThrow("quota");
+    expect(getRuns()[0]).toMatchObject({ ok: false, agents: ["manager", "learningCoach"] });
+  });
+
+  it("answers as the Manager when the specialist isn't registered", async () => {
+    const out = await runManager({ text: "What should I learn next?" }, ctx(), {});
+    expect(out.run.steps[1].agent).toBe("manager");
+    expect(out.run.steps[1].note).toMatch(/Learning Coach can’t do/);
+  });
+
+  it("keeps multi-step tracker flows sticky", async () => {
+    const runtime = { ...RUNTIME, pendingRejection: { stage: "askCompany" } as never };
+    const out = await runManager({ text: "Siemens" }, ctx({ legacy: { runtime, recentMessages: [] } }), ALL);
+    expect(out.run.route).toMatchObject({ agent: "tracker", intent: "legacy", source: "sticky" });
+  });
+
+  it("lets screens address a specialist directly", async () => {
+    const out = await runManager({ text: "", route: { agent: "optimizer", intent: "progress" } }, ctx(), ALL);
+    expect(out.run.route.source).toBe("ui");
+    expect(out.run.request).toBe("[Optimizer]");
+  });
+
+  it("stores the trace without pasted text in route args", async () => {
+    const store = new MemoryAgentStore();
+    const out = await runManager({ text: "Draft a follow-up email for Kranich Delivery" }, ctx({ store }), ALL);
+    await new Promise((r) => setTimeout(r, 0));
+    const doc = await store.get<AgentRunDoc>("agentRuns", out.run.id);
+    expect(doc?.uid).toBe("u1");
+    expect(doc?.route.args).toEqual({});
+    expect(doc?.route.followUps?.[0].args).toEqual({});
+    expect(getRuns()[0].id).toBe(out.run.id);
+  });
+});

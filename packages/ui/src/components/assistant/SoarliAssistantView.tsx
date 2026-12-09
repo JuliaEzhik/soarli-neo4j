@@ -4,14 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FeedDoc } from "../../services/data.ts";
 import { loadAudit } from "../../services/assistant/audit.ts";
 import { loadConversations, MAX_MESSAGES_PER_CHAT, saveConversations, type AssistantConversation } from "../../services/assistant/history.ts";
-import {
-  ASSISTANT_TURN_TIMEOUT_MS,
-  handleAssistantTurn,
-  type AssistantRuntimeState,
-} from "../../services/assistant/orchestrator.ts";
+import { ASSISTANT_TURN_TIMEOUT_MS, type AssistantRuntimeState } from "../../services/assistant/orchestrator.ts";
 import { formatCloudAiError } from "../../services/assistant/cloudErrors.ts";
 import type { AssistantMessage } from "../../services/assistant/types.ts";
+import { useAgents } from "../../state/AgentsProvider.tsx";
 import { useSoarli } from "../../state/SoarliProvider.tsx";
+import { AgentTracePanel } from "../agents/AgentTracePanel.tsx";
 import { BrandMark } from "../BrandMark.tsx";
 import { AssistantComposer } from "./AssistantComposer.tsx";
 import { AssistantMessageList } from "./AssistantMessageList.tsx";
@@ -165,6 +163,7 @@ export function SoarliAssistantView({
   onPendingAskConsumed?: () => void;
 }) {
   const ctx = useSoarli();
+  const agents = useAgents();
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const [focusMode, setFocusMode] = useState(false);
@@ -440,17 +439,12 @@ export function SoarliAssistantView({
       const historyForTurn = opts?.userMessageAlreadyPresent
         ? priorMessages.slice(-14)
         : [...priorMessages, userMsg].slice(-14);
-      const out = await handleAssistantTurn({
-        text,
-        ctx,
-        applications,
-        feeds,
-        jobs,
-        runtime: runtimeForTurn,
-        recentMessages: historyForTurn,
-        signal: ac.signal,
-      });
+      const managed = await agents.dispatch(
+        { text },
+        { signal: ac.signal, legacy: { runtime: runtimeForTurn, recentMessages: historyForTurn } },
+      );
       if (ac.signal.aborted) throw ac.signal.reason ?? new DOMException("Stopped", "AbortError");
+      const out = { reply: managed.reply, runtime: managed.runtime ?? runtimeForTurn };
       runtimeRef.current = out.runtime;
       setRuntime(out.runtime);
       updateConversation(targetId, (prev) => ({
@@ -729,6 +723,7 @@ export function SoarliAssistantView({
         {historyPanel}
         {chatPanel}
       </div>
+      {!focusMode ? <AgentTracePanel /> : null}
     </section>
   );
 }

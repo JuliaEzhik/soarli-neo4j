@@ -1,3 +1,4 @@
+import { AGENT_META, type AgentId } from "@soarli/core";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { formatCloudAiError } from "../../services/assistant/cloudErrors.ts";
 import type { AssistantMessage, AssistantRichChoices, AssistantRichError, AssistantRichFitCompare } from "../../services/assistant/types.ts";
@@ -99,6 +100,16 @@ function ErrorView({
   );
 }
 
+function AgentChip({ agents }: { agents: string[] }) {
+  const specialists = agents.filter((a): a is AgentId => a !== "manager" && a in AGENT_META);
+  const label = specialists.length ? specialists.map((a) => AGENT_META[a].label).join(" → ") : "Soarli";
+  return (
+    <p className="jw-agent-chip" title="Agent that handled this request (see Agent trace)">
+      via {label}
+    </p>
+  );
+}
+
 function errorProps(m: AssistantMessage): Pick<AssistantRichError, "title" | "body" | "helpUrl" | "helpLabel"> {
   if (m.rich?.kind === "error") {
     return {
@@ -152,6 +163,7 @@ export function AssistantMessageList({
                 ) : null}
               </>
             )}
+            {m.role === "assistant" && m.agents?.length ? <AgentChip agents={m.agents} /> : null}
           </article>
         );
       })}
