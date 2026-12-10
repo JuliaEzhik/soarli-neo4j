@@ -6,7 +6,6 @@ import { useSoarli } from "../state/SoarliProvider.tsx";
 import { useSoarliData } from "../state/useSoarliData.ts";
 import { queueSoarliAsk, SoarliAssistantView } from "./assistant/SoarliAssistantView.tsx";
 import { LearnNextView } from "./agents/LearnNextView.tsx";
-import { TopMatchesView } from "./agents/TopMatchesView.tsx";
 import { AIStatus } from "./AIStatus.tsx";
 import { AuthPanel, type DemoCredentials } from "./AuthPanel.tsx";
 import { BrandMark } from "./BrandMark.tsx";
@@ -37,14 +36,13 @@ function SignedIn({ extraTabs, compact, onSignOut }: { extraTabs: ExtraTab[]; co
   const tabs = [
     ...extraTabs.map((t) => ({ id: t.id, label: t.label, short: t.label })),
     { id: "feed", label: "New positions", short: "New" },
-    { id: "matches", label: "Top matches", short: "Top" },
     {
       id: "tracker",
       label: `My applications${activeApps ? ` (${activeApps})` : ""}`,
       short: activeApps ? `Apps (${activeApps})` : "Apps",
     },
-    { id: "learn", label: "Learn next", short: "Learn" },
     { id: "soarli", label: "Soarli", short: "Soarli" },
+    { id: "learn", label: "Learn next", short: "Learn" },
   ];
   const [tab, setTab] = useState(tabs[0].id);
   const [keepSoarli, setKeepSoarli] = useState(false);
@@ -161,9 +159,6 @@ function SignedInBody({
         {extra?.render()}
         {tab === "feed" && (
           <FeedView jobs={data.jobs} applications={data.applications} newIds={data.newIds} onSeed={data.seed} onOpenSettings={openSettings} />
-        )}
-        {tab === "matches" && (
-          <TopMatchesView jobsCount={data.jobs.length} onAskSoarli={askSoarli} onOpenSettings={openSettings} />
         )}
         {tab === "tracker" && (
           <TrackerView applications={data.applications} jobsById={data.jobsById} onAskSoarli={askSoarli} />

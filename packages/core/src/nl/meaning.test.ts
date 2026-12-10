@@ -73,13 +73,31 @@ describe("meaningCandidates + pickMeaning", () => {
 
   it.each([
     "and which positions?",
-    "and in which position?",
     "in which positions?",
     "which positions?",
     "und welche Stellen?",
   ])("keeps positions behind last answer for elliptical %s", (text) => {
     const picked = pickMeaning(meaningCandidates(text, focusWithAnswer()), text);
     expect(picked?.pick.id).toBe("positions_behind_last_answer");
+  });
+
+  it.each(["and which position?", "and in which position?", "which position?", "und welche Stelle?"])(
+    "picks position_advice for singular %s",
+    (text) => {
+      const picked = pickMeaning(meaningCandidates(text, focusWithAnswer()), text);
+      expect(picked?.pick.id).toBe("position_advice");
+    },
+  );
+
+  it.each([
+    "and which industry works better for me?",
+    "which industry works better for me?",
+    "which industry is better for me?",
+    "in which industry do I do better?",
+    "which industry i can focus more?",
+  ])("picks industry advice for %s", (text) => {
+    const picked = pickMeaning(meaningCandidates(text, focusWithAnswer()), text);
+    expect(picked?.pick.id).toMatch(/industry_focus|industry_advice/);
   });
 
   it("flags a conflict when two own meanings disagree", () => {

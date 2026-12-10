@@ -24,7 +24,6 @@ describe("ownIntent", () => {
 
   it.each([
     "and which positions?",
-    "and in which position?",
     "in which positions?",
     "is it the field or just volume?",
     "and FinTech?",
@@ -39,6 +38,12 @@ describe("ownIntent", () => {
     "Show Mobility applications",
   ])("own=false for %s", (text) => {
     expect(ownIntent(text, ["Wattwagen Mobility GmbH"]).own).toBe(false);
+  });
+
+  // Singular "and in which position?" stays lead-in for ownIntent (word-list elliptical),
+  // but meaningCandidates nominates position_advice and pickMeaning skips elliptical reuse.
+  it("keeps lead-in own=false for and in which position? (advice wins in meaning)", () => {
+    expect(ownIntent("and in which position?", []).own).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 /**
  * Collect every candidate meaning a message matches, then pick by specificity
  * (own request beats context reuse). Pattern order must not decide the route.
+ * On-device Nano may choose from the full catalog; word lists are the fallback.
  */
 import type { AgentId, RouteDecision } from "../agents/types.ts";
 import {
@@ -10,8 +11,14 @@ import {
 import { asksWhereToApply } from "./applyAsk.ts";
 import type { ConversationFocus } from "./context.ts";
 import { isSpecialistCommand } from "./guards.ts";
-import { hasLeadIn, isElliptical } from "./ownIntent.ts";
-import { asksIndustryFit, asksIndustryFocus, asksSearchFocus, isLearningAsk } from "./registry.ts";
+import { hasLeadIn, isElliptical, refersToLastAnswer } from "./ownIntent.ts";
+import {
+  asksIndustryFit,
+  asksIndustryFocus,
+  asksPositionAdvice,
+  asksSearchFocus,
+  isLearningAsk,
+} from "./registry.ts";
 
 export type MeaningId =
   | "positions_behind_last_answer"
@@ -20,7 +27,18 @@ export type MeaningId =
   | "learning"
   | "specialist_command"
   | "explain_last"
-  | "industry_focus";
+  | "industry_focus"
+  | "position_advice"
+  /** Nano-catalog aliases / extras (map to routes via candidateFromCatalogId). */
+  | "industry_advice"
+  | "positions_list"
+  | "rejection_review"
+  | "industry_rejections"
+  | "draft"
+  | "tracker"
+  | "interview_prep"
+  | "cv_advice"
+  | "greeting";
 
 export type MeaningKind = "own" | "context";
 
@@ -43,27 +61,97 @@ export interface MeaningPick {
 
 const OWN_ORDER: MeaningId[] = [
   "specialist_command",
+  "draft",
   "learning",
   "where_to_apply",
   "industry_focus",
+  "industry_advice",
   "search_focus",
+  "position_advice",
 ];
 
-const CONTEXT_ORDER: MeaningId[] = ["positions_behind_last_answer", "explain_last"];
+const CONTEXT_ORDER: MeaningId[] = ["positions_behind_last_answer", "positions_list", "explain_last"];
+
+const ADVICE_OWN = new Set<MeaningId>(["industry_focus", "industry_advice", "search_focus", "position_advice"]);
 
 const DESCRIPTIONS: Record<MeaningId, string> = {
-  positions_behind_last_answer: "List job titles/positions behind the last analytic answer",
+  positions_behind_last_answer: "List job titles/positions behind the last analytic answer (plural)",
+  positions_list: "Show the positions behind the previous answer (plural list)",
   search_focus: "Recommend which industries/roles to focus the search on next",
   where_to_apply: "Job Scout: which open roles fit / can I apply to",
   learning: "Learning Coach: what to learn or practise next",
   specialist_command: "Specialist command (cover letter, follow-up email, interview prep, …)",
-  explain_last: "Explain or filter a row of the last analytic answer",
-  industry_focus: "Recommend which industry to focus on (industry-only)",
+  draft: "Draft a cover letter, follow-up, or recruiter reply",
+  explain_last: "Explain or filter a row of the last analytic answer (why?, and FinTech?)",
+  industry_focus: "Which industry works better / should I focus on (outcome ranking)",
+  industry_advice: "Which industry works better / is better / gives more interviews / should I focus on",
+  position_advice: "Which position or role works better / should I focus on; bare singular which position?",
+  rejection_review: "Cross-application rejection review / what went wrong",
+  industry_rejections: "Where am I rejected most by industry",
+  tracker: "Tracker status update or list applications",
+  interview_prep: "Interview Coach prep",
+  cv_advice: "CV tips / what to tweak on the CV",
+  greeting: "Hello / thanks / small talk",
 };
+
+function mk(
+  id: MeaningId,
+  kind: MeaningKind,
+  agent: AgentId,
+  intent: string,
+  args: Record<string, unknown> = {},
+): MeaningCandidate {
+  return { id, kind, description: DESCRIPTIONS[id], agent, intent, args };
+}
+
+/** Full Nano catalog — every meaning with a one-line description. */
+export function meaningCatalog(): MeaningCandidate[] {
+  return [
+    mk("industry_advice", "own", "manager", "general", { graphKind: "whereToFocus", industryOnly: true }),
+    mk("position_advice", "own", "manager", "general", {
+      graphKind: "whereToFocus",
+      industryOnly: false,
+      positionAdvice: true,
+    }),
+    mk("positions_list", "context", "manager", "list_positions", {}),
+    mk("where_to_apply", "own", "jobScout", "top_matches", {}),
+    mk("rejection_review", "own", "manager", "general", { graphKind: "whatWentWrong" }),
+    mk("industry_rejections", "own", "manager", "general", { graphKind: "rejectionsByIndustry" }),
+    mk("learning", "own", "learningCoach", "recommend", {}),
+    mk("explain_last", "context", "manager", "explain_last", {}),
+    mk("draft", "own", "writer", "cover_letter", {}),
+    mk("tracker", "own", "tracker", "legacy", {}),
+    mk("interview_prep", "own", "interviewCoach", "prep", {}),
+    mk("cv_advice", "own", "jobScout", "cv_tips", {}),
+    mk("greeting", "own", "manager", "general", {}),
+    mk("search_focus", "own", "manager", "general", { graphKind: "whereToFocus", industryOnly: false }),
+    mk("industry_focus", "own", "manager", "general", { graphKind: "whereToFocus", industryOnly: true }),
+    mk("positions_behind_last_answer", "context", "manager", "list_positions", {}),
+    mk("specialist_command", "own", "manager", "general", {}),
+  ];
+}
+
+/** Resolve a Nano meaning id to a catalog candidate (aliases included). */
+export function candidateFromCatalogId(id: string): MeaningCandidate | null {
+  const catalog = meaningCatalog();
+  const direct = catalog.find((c) => c.id === id);
+  if (direct) return direct;
+  if (id === "industry_focus") {
+    return catalog.find((c) => c.id === "industry_advice") ?? null;
+  }
+  if (id === "positions_behind_last_answer") {
+    return catalog.find((c) => c.id === "positions_list") ?? null;
+  }
+  if (id === "specialist_command") {
+    return catalog.find((c) => c.id === "draft") ?? null;
+  }
+  return null;
+}
 
 function routeKey(c: MeaningCandidate): string {
   const gk = typeof c.args.graphKind === "string" ? c.args.graphKind : "";
-  return `${c.agent}/${c.intent}${gk ? `:${gk}` : ""}`;
+  const pa = c.args.positionAdvice ? ":pos" : "";
+  return `${c.agent}/${c.intent}${gk ? `:${gk}` : ""}${pa}`;
 }
 
 function preferOrder(list: MeaningCandidate[], order: MeaningId[]): MeaningCandidate {
@@ -74,28 +162,38 @@ function preferOrder(list: MeaningCandidate[], order: MeaningId[]): MeaningCandi
   return list[0]!;
 }
 
-/** Bare / lead-in positions follow-ups that reuse the last answer. */
+/** Bare plural positions follow-ups that reuse the last answer (not singular advice). */
 export function isBarePositionsFollowUp(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
   if (
-    /^(?:(?:and|so|und)\s+)?(?:in\s+)?(?:which|what)\s+(?:job\s+titles?|positions?|roles?|jobs?)(?:\s+in\s+[\w &/+.-]+)?\??$/i.test(
+    /^(?:(?:and|so|und)\s+)?(?:in\s+)?(?:which|what)\s+(?:job\s+titles?|positions|roles|jobs)(?:\s+in\s+[\w &/+.-]+)?\??$/i.test(
       t,
     )
   ) {
     return true;
   }
-  if (/^(?:(?:and|so|und)\s+)?in\s+(?:which|what|welchen?)\s+(?:position|positions|role|roles|stelle|stellen)\??$/i.test(t)) {
+  if (/^(?:(?:and|so|und)\s+)?in\s+(?:which|what|welchen?)\s+(?:positions|roles|stellen)\??$/i.test(t)) {
     return true;
   }
   if (/^(?:und\s+)?welche[nrs]?\s+(?:Stellen|Positionen|Rollen)\??$/i.test(t)) return true;
+  // Chip wording: label and value are "Show all positions"
+  if (
+    /^(?:(?:and|so|und)\s+)?(?:please\s+)?(?:show(?:\s+me)?|list)(?:\s+all)?(?:\s+the)?\s+(?:job\s+titles?|positions|roles|jobs|stellen|positionen|rollen)\??$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
 /** Prefer context reuse only for genuinely elliptical follow-ups. */
 export function prefersContextReuse(text: string, companies: string[] = []): boolean {
   if (isElliptical(text, companies)) return true;
-  if (hasLeadIn(text) && isPositionsAsk(text)) return true;
+  if (hasLeadIn(text) && isPositionsAsk(text) && !asksPositionAdvice(text) && isBarePositionsFollowUp(text)) {
+    return true;
+  }
   if (isBarePositionsFollowUp(text)) return true;
   return false;
 }
@@ -114,81 +212,46 @@ export function meaningCandidates(
   const out: MeaningCandidate[] = [];
 
   if (isSpecialistCommand(raw)) {
-    out.push({
-      id: "specialist_command",
-      kind: "own",
-      description: DESCRIPTIONS.specialist_command,
-      agent: "manager",
-      intent: "general",
-      args: {},
-    });
+    out.push(mk("specialist_command", "own", "manager", "general"));
   }
 
   if (asksWhereToApply(raw)) {
-    out.push({
-      id: "where_to_apply",
-      kind: "own",
-      description: DESCRIPTIONS.where_to_apply,
-      agent: "jobScout",
-      intent: "top_matches",
-      args: {},
-    });
+    out.push(mk("where_to_apply", "own", "jobScout", "top_matches"));
   }
 
   if (isLearningAsk(raw)) {
-    out.push({
-      id: "learning",
-      kind: "own",
-      description: DESCRIPTIONS.learning,
-      agent: "learningCoach",
-      intent: "recommend",
-      args: {},
-    });
+    out.push(mk("learning", "own", "learningCoach", "recommend"));
   }
 
   if (asksIndustryFocus(raw) || asksIndustryFit(raw)) {
-    out.push({
-      id: "industry_focus",
-      kind: "own",
-      description: DESCRIPTIONS.industry_focus,
-      agent: "manager",
-      intent: "general",
-      args: { graphKind: "whereToFocus", industryOnly: true },
-    });
+    out.push(
+      mk("industry_focus", "own", "manager", "general", { graphKind: "whereToFocus", industryOnly: true }),
+    );
   } else if (asksSearchFocus(raw)) {
-    out.push({
-      id: "search_focus",
-      kind: "own",
-      description: DESCRIPTIONS.search_focus,
-      agent: "manager",
-      intent: "general",
-      args: { graphKind: "whereToFocus", industryOnly: false },
-    });
+    out.push(
+      mk("search_focus", "own", "manager", "general", { graphKind: "whereToFocus", industryOnly: false }),
+    );
+  } else if (asksPositionAdvice(raw)) {
+    out.push(
+      mk("position_advice", "own", "manager", "general", {
+        graphKind: "whereToFocus",
+        industryOnly: false,
+        positionAdvice: true,
+      }),
+    );
   }
 
   // Candidate only — exemptions removed from isPositionsAsk; specificity decides later.
-  if (isPositionsAsk(raw)) {
-    out.push({
-      id: "positions_behind_last_answer",
-      kind: "context",
-      description: DESCRIPTIONS.positions_behind_last_answer,
-      agent: "manager",
-      intent: "list_positions",
-      args: {},
-    });
+  if (isPositionsAsk(raw) && !asksPositionAdvice(raw)) {
+    out.push(mk("positions_behind_last_answer", "context", "manager", "list_positions"));
   }
 
   if (isExplainLastQuestion(raw, focus, { companies })) {
-    out.push({
-      id: "explain_last",
-      kind: "context",
-      description: DESCRIPTIONS.explain_last,
-      agent: "manager",
-      intent: "explain_last",
-      args: {
+    out.push(
+      mk("explain_last", "context", "manager", "explain_last", {
         kind: focus?.lastAnswer?.kind ?? focus?.lastGraphKind ?? undefined,
-      },
-    });
+      }),
+    );
   }
 
   return out;
@@ -196,6 +259,7 @@ export function meaningCandidates(
 
 /**
  * Resolve by specificity: own request beats context reuse; context only for elliptical follow-ups.
+ * Own advice meanings win even after "and/so/und" unless the message refers back to the last answer.
  */
 export function pickMeaning(
   candidates: MeaningCandidate[],
@@ -204,9 +268,13 @@ export function pickMeaning(
 ): MeaningPick | null {
   if (!candidates.length) return null;
 
-  const elliptical = prefersContextReuse(text, companies);
   const own = candidates.filter((c) => c.kind === "own");
   const context = candidates.filter((c) => c.kind === "context");
+  const hasAdviceOwn = own.some((c) => ADVICE_OWN.has(c.id));
+  let elliptical = prefersContextReuse(text, companies);
+  if (hasAdviceOwn && !refersToLastAnswer(text)) {
+    elliptical = false;
+  }
 
   let remaining: MeaningCandidate[];
   if (elliptical && context.length) {

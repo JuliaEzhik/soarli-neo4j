@@ -286,7 +286,6 @@ describe("followConversation.e2e", () => {
   describe("genuine follow-ups still resolve from context", () => {
     it.each([
       "and which positions?",
-      "and in which position?",
       "in which positions?",
       "which positions?",
       "und welche Stellen?",
@@ -296,6 +295,19 @@ describe("followConversation.e2e", () => {
       const out = await runManager({ text }, c, AGENT_REGISTRY);
       expect(out.run.route.intent).toBe("list_positions");
       expect(out.reply.text).toMatch(/position|Senior|Analyst|Software|sent/i);
+    });
+
+    it.each([
+      "and which position?",
+      "and in which position?",
+      "which position?",
+      "und welche Stelle?",
+    ])("after ranking, %s advises one position", async (text) => {
+      const c = await afterRanking();
+      const out = await runManager({ text }, c, AGENT_REGISTRY);
+      expect(out.run.route.intent).toBe("general");
+      expect(out.reply.text).toMatch(/reached interview\/offer|Senior|Analyst|Observation|Pattern/i);
+      expect(out.reply.text).not.toMatch(/Looker Labs|Rhine Pay|Industry not known/i);
     });
 
     it.each([

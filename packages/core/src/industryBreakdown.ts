@@ -99,6 +99,14 @@ export function isPositionsAsk(text: string): boolean {
   ) {
     return true;
   }
+  // Chip / explicit list: "Show all positions", "show me all the roles"
+  if (
+    /^(?:(?:and|so|und)\s+)?(?:please\s+)?(?:show(?:\s+me)?|list)(?:\s+all)?(?:\s+the)?\s+(?:job\s+titles?|positions?|roles?|jobs?|stellen|positionen|rollen)\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -259,7 +267,36 @@ function lineForRow(row: LastAnswerRow): string {
   return `${base} · ${label}`;
 }
 
-/** Rank industries in scope by interview/offer rate (not saved fit score). */
+/**
+ * Bayesian-smoothed interview rate: (reached + k·p0) / (sent + k).
+ * Show real counts in the UI — never this score.
+ */
+export function weightedOutcomeScore(reached: number, sent: number, baseRate: number, k = 3): number {
+  return (reached + k * baseRate) / (sent + k);
+}
+
+function appsWord(n: number): string {
+  return n === 1 ? "application" : "applications";
+}
+
+/** When a short period is thin, mention a clearer all-history industry if it ranks higher. */
+function strongerAllHistoryIndustryLine(
+  apps: Application[],
+  periodTop: LastAnswerRow | undefined,
+  _periodBaseRate: number,
+  now: number,
+): string | null {
+  if (!periodTop || periodTop.reachedInterview <= 0) return null;
+  const all = rankIndustriesByOutcome(apps, { period: "all history" }, now);
+  const allTop = all.snapshot.rows.find((r) => r.key !== UNKNOWN);
+  if (!allTop || allTop.reachedInterview <= 0) return null;
+  if (allTop.key === periodTop.key) return null;
+  if (allTop.reachedInterview <= periodTop.reachedInterview) return null;
+  const label = evidenceLabelPlain(evidenceLevelFromCount(allTop.reachedInterview));
+  return `All history gives a stronger signal: **${allTop.key}** — ${allTop.reachedInterview} of ${allTop.applications} ${appsWord(allTop.applications)} reached an interview · ${label}.`;
+}
+
+/** Rank industries in scope by weighted interview/offer rate (not saved fit score). */
 export function rankIndustriesByOutcome(
   apps: Application[],
   scope: Pick<AnswerScope, "period"> & { applicationIds?: string[] },
@@ -307,9 +344,13 @@ export function rankIndustriesByOutcome(
 
   const known = rows.filter((r) => r.key !== UNKNOWN);
   const unknown = rows.filter((r) => r.key === UNKNOWN);
+  const reachedAll = rows.reduce((n, r) => n + r.reachedInterview, 0);
+  const sentAll = rows.reduce((n, r) => n + r.applications, 0);
+  const baseRate = sentAll > 0 ? reachedAll / sentAll : 0;
   known.sort(
     (a, b) =>
-      (b.reachedRate ?? 0) - (a.reachedRate ?? 0) ||
+      weightedOutcomeScore(b.reachedInterview, b.applications, baseRate) -
+        weightedOutcomeScore(a.reachedInterview, a.applications, baseRate) ||
       b.reachedInterview - a.reachedInterview ||
       a.key.localeCompare(b.key),
   );
@@ -338,18 +379,23 @@ export function rankIndustriesByOutcome(
   };
 
   const top = known[0];
-  const thinPeriod = period !== "all history" && (!top || top.reachedInterview <= 1);
+  const thinPeriod = period !== "all history" && !!top && top.reachedInterview > 0 && top.reachedInterview <= 1;
+  const periodLabel = scopePeriodLabel({ period } as AnswerScope);
   let lead: string;
   if (!top || totals.applications === 0) {
     lead = "I can’t pick an industry from this period yet — there aren’t enough applications with a known industry.";
-  } else if (thinPeriod) {
-    lead = `Too early to pick an industry from the ${scopePeriodLabel({ period } as AnswerScope).toLowerCase()}: only **${top.key}** reached an interview (${top.reachedInterview} of ${top.applications} sent).`;
   } else if (top.reachedInterview === 0) {
-    lead = `No industry in this period has reached an interview or offer yet (${totals.applications} applications sent).`;
+    lead = `No industry in this period has reached an interview or offer yet (${totals.applications} ${appsWord(totals.applications)} sent).`;
+  } else if (thinPeriod) {
+    const label = evidenceLabelPlain(evidenceLevelFromCount(top.reachedInterview));
+    lead = `Best lead from the ${periodLabel.toLowerCase()}: **${top.key}** — ${top.reachedInterview} of ${top.applications} ${appsWord(top.applications)} reached an interview · ${label}. That's a lead to test, not proof.`;
   } else {
     const label = evidenceLabelPlain(evidenceLevelFromCount(top.reachedInterview));
-    lead = `**${top.key}** is where you reach interviews most: ${top.reachedInterview} of ${top.applications} applications · ${label}.`;
+    lead = `**${top.key}** is where you reach interviews most: ${top.reachedInterview} of ${top.applications} ${appsWord(top.applications)} · ${label}.`;
   }
+
+  const strongerLine =
+    period !== "all history" ? strongerAllHistoryIndustryLine(apps, top, baseRate, now) : null;
 
   const list = ranked.map((r) => {
     const name = displayIndustry(r.key, r);
@@ -361,17 +407,22 @@ export function rankIndustriesByOutcome(
     return `- **${name}** — ${describeOutcomeCounts(r)}${pill}${thin}`;
   });
 
-  const caveat = thinPeriod
-    ? "Rejection counts alone don't rule an industry out."
-    : "These are outcomes so far, not a prediction.";
+  const caveat =
+    top && top.reachedInterview === 0
+      ? "Rejection counts alone don't rule an industry out."
+      : thinPeriod
+        ? "Rejection counts alone don't rule an industry out."
+        : "These are outcomes so far, not a prediction.";
 
   const win = periodWindow(period, now);
   const scopeLine =
     period === "all history"
       ? `All history · ${totals.applications} applications`
-      : `${scopePeriodLabel({ period } as AnswerScope)} · ${totals.applications} applications · ${win.sentLabel} · by the date you applied`;
+      : `${periodLabel} · ${totals.applications} applications · ${win.sentLabel} · by the date you applied`;
 
-  const text = [lead, list.length ? list.join("\n") : "", caveat, scopeLine].filter(Boolean).join("\n\n");
+  const text = [lead, strongerLine, list.length ? list.join("\n") : "", caveat, scopeLine]
+    .filter(Boolean)
+    .join("\n\n");
 
   const topKnown = known[0]?.key;
   const chips: Array<{ id: string; label: string; value: string }> = [];

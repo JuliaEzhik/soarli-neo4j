@@ -172,16 +172,35 @@ export function followUpFromMeaning(
       return learningFollowUp(raw, focus);
     case "search_focus":
     case "industry_focus":
+    case "industry_advice":
+    case "position_advice":
       return {
         decision: decide("manager", "general", "resolved from meaning: recommend search targets", {
           graphKind: "whereToFocus",
           industryOnly:
             meaning.id === "industry_focus" ||
+            meaning.id === "industry_advice" ||
             Boolean(meaning.args.industryOnly) ||
             asksIndustryFocus(raw),
+          positionAdvice:
+            meaning.id === "position_advice" || Boolean(meaning.args.positionAdvice),
         }),
         note: "resolved from meaning: recommend search targets",
       };
+    case "positions_list":
+      if (!(focus.lastAnswer || focus.lastScope) || !isAnswerScopeFresh(focus.turnsSinceFocus)) return null;
+      return {
+        decision: decide("manager", "list_positions", "resolved from meaning: list positions behind last answer"),
+        note: "resolved from meaning: list positions behind last answer",
+      };
+    case "draft":
+    case "tracker":
+    case "interview_prep":
+    case "cv_advice":
+    case "greeting":
+    case "rejection_review":
+    case "industry_rejections":
+      return null;
     case "positions_behind_last_answer":
       if (!(focus.lastAnswer || focus.lastScope) || !isAnswerScopeFresh(focus.turnsSinceFocus)) return null;
       return {

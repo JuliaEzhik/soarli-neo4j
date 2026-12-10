@@ -471,7 +471,12 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       earlyMeaning.meaning ??
       pickMeaning(meaningCandidates(text, focusIn, { companies }), text, companies)?.pick ??
       null;
-    if (freshPick?.id === "search_focus" || freshPick?.id === "industry_focus") {
+    if (
+      freshPick?.id === "search_focus" ||
+      freshPick?.id === "industry_focus" ||
+      freshPick?.id === "industry_advice" ||
+      freshPick?.id === "position_advice"
+    ) {
       const period = parsePeriod(text) ?? "all history";
       const scope = buildAnswerScope({
         apps: ctx.applications,
@@ -481,20 +486,28 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       });
       const industryOnly =
         freshPick.id === "industry_focus" ||
+        freshPick.id === "industry_advice" ||
         Boolean(freshPick.args.industryOnly) ||
         asksIndustryFocus(text) ||
         asksIndustryFit(text);
-      const advice = await recommendSearchTargets(ctx, scope, { industryOnly });
+      const positionAdvice =
+        freshPick.id === "position_advice" || Boolean(freshPick.args.positionAdvice);
+      const advice = await recommendSearchTargets(ctx, scope, { industryOnly, positionAdvice });
       return managerDirectOutcome({ ...req, text }, ctx, {
         text: advice.text,
         intent: "general",
         reason: "resolved from meaning: recommend search targets (fresh)",
         source: "context",
-        args: { graphKind: "whereToFocus", industryOnly },
+        args: { graphKind: "whereToFocus", industryOnly, positionAdvice },
         rich: advice.chips?.length ? { kind: "choices", choices: advice.chips } : undefined,
         focus: updateFocusFromTurn({
           prev: focusIn,
-          primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus", industryOnly } },
+          primary: {
+            agent: "manager",
+            intent: "general",
+            ok: true,
+            args: { graphKind: "whereToFocus", industryOnly, positionAdvice },
+          },
           graphKind: "whereToFocus",
           scope,
           lastAnswer: advice.snapshot,
@@ -568,7 +581,8 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       industry: inherited?.industry, company: inherited?.company,
     });
     const industryOnly = Boolean(earlyFollow.decision.args.industryOnly) || asksIndustryFocus(text) || asksIndustryFit(text);
-    const advice = await recommendSearchTargets(ctx, scope, { industryOnly });
+    const positionAdvice = Boolean(earlyFollow.decision.args.positionAdvice);
+    const advice = await recommendSearchTargets(ctx, scope, { industryOnly, positionAdvice });
     const richChoices = advice.chips?.length
       ? advice.chips
       : scope.period !== "all history"
@@ -585,11 +599,16 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       intent: "general",
       reason: earlyFollow.note,
       source: "context",
-      args: { graphKind: "whereToFocus", industryOnly },
+      args: { graphKind: "whereToFocus", industryOnly, positionAdvice },
       rich: richChoices?.length ? { kind: "choices", choices: richChoices } : undefined,
       focus: updateFocusFromTurn({
         prev: focusIn,
-        primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus", industryOnly } },
+        primary: {
+          agent: "manager",
+          intent: "general",
+          ok: true,
+          args: { graphKind: "whereToFocus", industryOnly, positionAdvice },
+        },
         graphKind: "whereToFocus",
         scope,
         lastAnswer: advice.snapshot,
@@ -846,7 +865,8 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     });
     const industryOnly =
       Boolean(decision.args.industryOnly) || asksIndustryFocus(text) || asksIndustryFit(text);
-    searchAnswer = await recommendSearchTargets(ctx, targetScope, { industryOnly });
+    const positionAdvice = Boolean(decision.args.positionAdvice);
+    searchAnswer = await recommendSearchTargets(ctx, targetScope, { industryOnly, positionAdvice });
     graphText = searchAnswer.text;
   }
 

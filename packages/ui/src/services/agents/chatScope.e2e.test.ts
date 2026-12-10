@@ -438,10 +438,11 @@ describe("chatScope.e2e (Phase 7)", () => {
     expect(answer.runtime?.conversationFocus?.lastGraphKind).toBe("whereToFocus");
     expect(answer.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
     expect(answer.reply.text).toContain("Last 30 days · 3 applications");
-    expect(answer.reply.text).toMatch(/only \*\*Software\*\* reached an interview/);
+    expect(answer.reply.text).toMatch(/Best lead from the last 30 days: \*\*Software\*\*/);
+    expect(answer.reply.text).toMatch(/1 of 1 application reached an interview/);
     expect(answer.reply.text).toMatch(/1 sent: 1 open · 1 reached an interview/);
     expect(answer.reply.text).toContain("Energy");
-    expect(answer.reply.text).not.toMatch(/What the rejections show|Logistics|position:/);
+    expect(answer.reply.text).not.toMatch(/Too early to pick|What the rejections show|position:/);
     if (saved) expect(answer.reply.text).toMatch(/saved CV-to-posting fit is highest for Energy \(85%/);
     else expect(answer.reply.text).not.toMatch(/85%|2 of 2 scored/);
   });
@@ -823,10 +824,11 @@ describe("chatScope.e2e (Phase 7)", () => {
     const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
     const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
     expect(industry.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
-    expect(industry.reply.text).toMatch(/Too early to pick an industry|only \*\*Software\*\*/i);
+    expect(industry.reply.text).toMatch(/Best lead from the last 30 days: \*\*Software\*\*/i);
+    expect(industry.reply.text).toMatch(/All history gives a stronger signal: \*\*Logistics\*\*/i);
     expect(industry.reply.text).toMatch(/Software|FinTech|Logistics|Mobility|Industry not known/i);
     expect(industry.reply.text).toMatch(/\d+ sent:/);
-    expect(industry.reply.text).not.toMatch(/position:/i);
+    expect(industry.reply.text).not.toMatch(/Too early to pick|position:/i);
     expect(industry.reply.text).toMatch(/Last 30 days/);
     const snapRows = industry.runtime?.conversationFocus?.lastAnswer?.rows ?? [];
     expect(snapRows.some((r) => (r.positions?.length ?? 0) > 0)).toBe(true);
@@ -859,6 +861,7 @@ describe("chatScope.e2e (Phase 7)", () => {
     "and what positions?",
     "which roles?",
     "show me the positions",
+    "Show all positions",
     "which job titles?",
     "und welche Stellen?",
   ])("lists positions after industry ranking: %s", async phrase => {
@@ -1000,5 +1003,104 @@ describe("chatScope.e2e (Phase 7)", () => {
     const plural = await runManager({ text: "what should I learn to fit these positions?" }, withFocus(c, targets));
     expect(plural.run.agents).toContain("learningCoach");
     expect(plural.reply.text).not.toMatch(/What the rejections show/);
+  });
+
+  describe("industry/position advice after Last 30 days review (Mira + Siemens)", () => {
+    async function afterReview30() {
+      const siemens = changeStatus(
+        {
+          ...createApplication({
+            company_name: "Siemens",
+            vacancy_title: "Product Manager",
+            applied_on: "2026-12-05",
+            job_description: "Product Manager role at Siemens AG",
+            status: "applied",
+            now: NOW_DEC10,
+          }),
+          id: "siemens_pm",
+        },
+        "rejected",
+        { date: "2026-12-08", now: NOW_DEC10, result: "fail" },
+      );
+      const siemensAg = changeStatus(
+        {
+          ...createApplication({
+            company_name: "Siemens AG",
+            vacancy_title: "Product Manager",
+            applied_on: "2026-12-05",
+            job_description: "Product Manager at Siemens AG",
+            status: "applied",
+            now: NOW_DEC10,
+          }),
+          id: "siemens_ag_pm",
+        },
+        "rejected",
+        { date: "2026-12-08", now: NOW_DEC10, result: "fail" },
+      );
+      const c = ctx({ applications: [...buildMiraApplications(), siemens, siemensAg], now: NOW_DEC10 });
+      const review = await runManager({ text: "Review my rejections" }, c);
+      const period = await runManager({ text: "Last 30 days" }, withFocus(c, review));
+      return withFocus(c, period);
+    }
+
+    it.each([
+      "and which industry works better for me?",
+      "which industry works better for me?",
+      "which industry is better for me?",
+      "in which industry do I do better?",
+      "which industry i can focus more?",
+      "Auf welche Branche sollte ich mich konzentrieren?",
+      "welche Branche funktioniert für mich besser?",
+    ])("advises industry for %s", async (text) => {
+      const c = await afterReview30();
+      const out = await runManager({ text }, c, AGENT_REGISTRY);
+      expect(out.run.route.intent).toBe("general");
+      expect(out.reply.text).toMatch(
+        /Best lead from the last 30 days: \*\*Software\*\* — 1 of 4 applications? reached an interview · Observation/,
+      );
+      expect(out.reply.text).toMatch(
+        /All history gives a stronger signal: \*\*Logistics\*\* — 4 of 6 applications? reached an interview · Pattern/,
+      );
+      expect(out.reply.text).not.toMatch(/Too early to pick|What should we look at next|rejection of \d+ application/i);
+      expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+    });
+
+    it("fresh chat industry advice leads with Logistics", async () => {
+      const c = ctx({ applications: buildMiraApplications(), now: NOW_DEC10 });
+      const out = await runManager({ text: "which industry works better for me?" }, c, AGENT_REGISTRY);
+      expect(out.reply.text).toMatch(/\*\*Logistics\*\* is where you reach interviews most: 4 of 6 applications · Pattern/);
+      expect(out.reply.text).not.toMatch(/7 rejections of 11|Too early/);
+    });
+
+    it.each([
+      "and which position?",
+      "which position?",
+      "and in which position?",
+      "and which position works better for me?",
+      "which positions i should be focused more?",
+      "und welche Stelle?",
+      "Welche Rollen sollte ich anpeilen?",
+    ])("advises one position for %s", async (text) => {
+      const c = await afterReview30();
+      const industry = await runManager({ text: "which industry i can focus more?" }, c, AGENT_REGISTRY);
+      const out = await runManager({ text }, withFocus(c, industry), AGENT_REGISTRY);
+      expect(out.run.route.intent).toBe("general");
+      expect(out.reply.text).toMatch(/Senior \/ Staff Product Analyst/);
+      expect(out.reply.text).toMatch(/1 of 4 reached interview\/offer/);
+      expect(out.reply.text).toMatch(/Observation/);
+      expect(out.reply.text).toMatch(/All history gives a stronger signal: \*\*Data & Analytics in Logistics\*\* — 4 of 6/);
+      expect(out.reply.text).not.toMatch(/Looker Labs|Rhine Pay|Industry not known/);
+      expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+    });
+
+    it("keeps plural list and rejection table", async () => {
+      const c = await afterReview30();
+      const industry = await runManager({ text: "which industry i can focus more?" }, c, AGENT_REGISTRY);
+      const list = await runManager({ text: "and which positions?" }, withFocus(c, industry), AGENT_REGISTRY);
+      expect(list.run.route.intent).toBe("list_positions");
+      const rej = await runManager({ text: "which industry rejected me most?" }, withFocus(c, industry), AGENT_REGISTRY);
+      expect(rej.reply.text).toMatch(/rejection/i);
+      expect(rej.reply.text).not.toMatch(/Best lead from the last 30 days/);
+    });
   });
 });

@@ -1,7 +1,7 @@
 import {
-  appsInScope, classifyRejectionStage, evidenceLabelPlain, evidenceLevelFromCount,
+  appsInScope, buildAnswerScope, classifyRejectionStage, evidenceLabelPlain, evidenceLevelFromCount,
   inferIndustry, inferRoleFamily, normalizeSkill, rankIndustriesByOutcome, reviewFactors, runOrThrow,
-  scopePeriodLabel, reachedInterviewOrOffer, savedApplicationFit, REJECTION_STAGE_SHORT,
+  scopePeriodLabel, reachedInterviewOrOffer, savedApplicationFit, weightedOutcomeScore, REJECTION_STAGE_SHORT,
   type AnswerScope, type LastAnswerSnapshot,
 } from "@soarli/core";
 import type { AgentContext } from "./context.ts";
@@ -126,10 +126,76 @@ export async function applicationAdvice(ctx: AgentContext, scope: AnswerScope): 
   };
 }
 
+type TargetGroup = {
+  label: string;
+  industry?: string;
+  role?: string;
+  total: number;
+  hits: number;
+  applicationIds: string[];
+  positions: Array<{ applicationId: string; title: string; company: string; status?: string; reached?: boolean }>;
+};
+
+function formatTargetGroupLine(g: TargetGroup): string {
+  const reachedTitles = g.positions.filter((p) => p.reached).map((p) => p.title);
+  const titles = [...new Set(reachedTitles)].slice(0, 2).join(", ");
+  return `**${g.label}** — ${g.hits} of ${g.total} reached interview/offer${titles ? `; ${reachedTitles.length === 1 ? "position" : "positions"}: ${titles}` : ""}. ${evidenceLabelPlain(evidenceLevelFromCount(g.hits))} · ${g.hits} progressed.`;
+}
+
+/** Build industry+role groups and rank by weighted interview rate. */
+export async function rankTargetGroups(
+  ctx: AgentContext,
+  scope: AnswerScope,
+): Promise<{ cases: Case[]; reached: Case[]; ranked: TargetGroup[]; baseRate: number }> {
+  const { cases } = await reviewCohort(ctx, scope);
+  const reached = cases.filter((c) => c.reached);
+  const groups = new Map<string, TargetGroup>();
+  const scopedApps = appsInScope(ctx.applications, scope);
+  for (const c of cases) {
+    const role = c.role && c.role !== "Other" ? c.role : c.title || "Role not recorded";
+    const industry = c.industry || "industry not known";
+    const key = JSON.stringify([industry, role]);
+    const g = groups.get(key) ?? {
+      label: `${role} in ${industry}`,
+      industry: c.industry,
+      role: c.role,
+      total: 0,
+      hits: 0,
+      applicationIds: [],
+      positions: [],
+    };
+    g.total++;
+    g.applicationIds.push(c.id);
+    const app = scopedApps.find((a) => a.id === c.id);
+    if (c.title) {
+      g.positions.push({
+        applicationId: c.id,
+        title: c.title,
+        company: c.company,
+        status: app?.status,
+        reached: c.reached,
+      });
+    }
+    if (c.reached) g.hits++;
+    groups.set(key, g);
+  }
+  const baseRate = cases.length ? reached.length / cases.length : 0;
+  const ranked = [...groups.values()]
+    .filter((g) => g.hits)
+    .sort(
+      (a, b) =>
+        weightedOutcomeScore(b.hits, b.total, baseRate) -
+          weightedOutcomeScore(a.hits, a.total, baseRate) ||
+        b.hits - a.hits ||
+        a.label.localeCompare(b.label),
+    );
+  return { cases, reached, ranked, baseRate };
+}
+
 export async function recommendSearchTargets(
   ctx: AgentContext,
   scope: AnswerScope,
-  opts: { industryOnly?: boolean } = {},
+  opts: { industryOnly?: boolean; positionAdvice?: boolean } = {},
 ): Promise<ReviewAnswer> {
   if (opts.industryOnly) {
     const ranked = rankIndustriesByOutcome(ctx.applications, scope, ctx.now.getTime());
@@ -157,8 +223,7 @@ export async function recommendSearchTargets(
     return { text: parts.join("\n\n"), snapshot: ranked.snapshot, chips: ranked.chips };
   }
 
-  const { cases } = await reviewCohort(ctx, scope);
-  const reached = cases.filter(c => c.reached);
+  const { cases, reached, ranked } = await rankTargetGroups(ctx, scope);
   const scopeLine = `${scopePeriodLabel(scope)} · ${reached.length} of ${cases.length} applications reached an interview or offer.`;
   if (!reached.length) {
     return {
@@ -180,65 +245,42 @@ export async function recommendSearchTargets(
     };
   }
 
-  // Keep actual pairs together: independently picking the best industry and
-  // the best role can suggest a combination the user has never applied for.
-  type Group = {
-    label: string;
-    industry?: string;
-    role?: string;
-    total: number;
-    hits: number;
-    applicationIds: string[];
-    positions: Array<{ applicationId: string; title: string; company: string; status?: string; reached?: boolean }>;
-  };
-  const groups = new Map<string, Group>();
-  for (const c of cases) {
-    const role = c.role && c.role !== "Other" ? c.role : c.title || "Role not recorded";
-    const industry = c.industry || "industry not known";
-    const key = JSON.stringify([industry, role]);
-    const g = groups.get(key) ?? {
-      label: `${role} in ${industry}`,
-      industry: c.industry,
-      role: c.role,
-      total: 0,
-      hits: 0,
-      applicationIds: [],
-      positions: [],
-    };
-    g.total++;
-    g.applicationIds.push(c.id);
-    const app = appsInScope(ctx.applications, scope).find((a) => a.id === c.id);
-    if (c.title) {
-      g.positions.push({
-        applicationId: c.id,
-        title: c.title,
-        company: c.company,
-        status: app?.status,
-        reached: c.reached,
-      });
+  const top = ranked.slice(0, opts.positionAdvice ? 1 : 3);
+  const best = top[0]!;
+  const thinPeriod = scope.period !== "all history" && best.hits <= 1;
+  let strongerLine: string | null = null;
+  if (thinPeriod) {
+    const allScope = buildAnswerScope({
+      apps: ctx.applications,
+      period: "all history",
+      now: ctx.now.getTime(),
+      source: "review",
+    });
+    const all = await rankTargetGroups(ctx, allScope);
+    const allBest = all.ranked[0];
+    // Stronger = more interviews reached (not merely a different 1-of-1 group).
+    if (allBest && allBest.hits > best.hits) {
+      strongerLine = `All history gives a stronger signal: ${formatTargetGroupLine(allBest)}`;
     }
-    if (c.reached) g.hits++;
-    groups.set(key, g);
   }
-  const ranked = [...groups.values()].filter(g => g.hits)
-    .sort((a,b) => b.hits - a.hits || b.hits/b.total - a.hits/a.total || a.label.localeCompare(b.label));
-  const top = ranked.slice(0, 3);
-  const options = top.map(g => {
-    const reachedTitles = g.positions.filter((p) => p.reached).map((p) => p.title);
-    const titles = reachedTitles.slice(0, 2).join(", ");
-    return `**${g.label}** — ${g.hits} of ${g.total} reached interview/offer${titles ? `; ${reachedTitles.length === 1 ? "position" : "positions"}: ${titles}` : ""}. ${evidenceLabelPlain(evidenceLevelFromCount(g.hits))} · ${g.hits} progressed.`;
-  });
-  const text = [
-    reached.length === 1 ? "For your next applications, test roles like the one that progressed:" : "For your next applications, prioritize the combinations where you’ve reached interviews or offers:",
-    ...options,
-    scopeLine,
-    reached.length === 1 ? "One result is a lead to test, not enough to favor that whole industry or rule out the others." : "These are observed outcomes so far, not a prediction of your next offer.",
-  ].join("\n\n");
+
+  const options = top.map(formatTargetGroupLine);
+  const lead =
+    opts.positionAdvice || thinPeriod
+      ? null
+      : reached.length === 1
+        ? "For your next applications, test roles like the one that progressed:"
+        : "For your next applications, prioritize the combinations where you’ve reached interviews or offers:";
+  const caveat =
+    reached.length === 1 || thinPeriod
+      ? "One result is a lead to test, not enough to favor that whole industry or rule out the others."
+      : "These are observed outcomes so far, not a prediction of your next offer.";
+  const text = [lead, ...options, strongerLine, scopeLine, caveat].filter(Boolean).join("\n\n");
 
   const snapshot: LastAnswerSnapshot = {
     kind: "searchTargets",
     period: scope.period,
-    rows: top.map(g => ({
+    rows: top.map((g) => ({
       key: g.label,
       applications: g.total,
       rejections: 0,
@@ -261,13 +303,19 @@ export async function recommendSearchTargets(
     at: Date.now(),
   };
 
-  const chips = scope.period !== "all history"
-    ? [{
-        id: "target-all-history",
-        label: "Compare all history",
-        value: "Which industries and roles should I target across all history?",
-      }]
-    : undefined;
+  const chips: Array<{ id: string; label: string; value: string }> = [];
+  if (scope.period !== "all history") {
+    chips.push({
+      id: "target-all-history",
+      label: "Compare all history",
+      value: "Which industries and roles should I target across all history?",
+    });
+  }
+  chips.push({
+    id: "show-all-positions",
+    label: "Show all positions",
+    value: "Show all positions",
+  });
   return { text, snapshot, chips };
 }
 

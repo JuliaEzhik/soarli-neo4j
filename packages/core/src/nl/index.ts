@@ -9,6 +9,7 @@ export {
   hasLeadIn,
   hasDeictic,
   isElliptical,
+  refersToLastAnswer,
   type OwnIntent,
 } from "./ownIntent.ts";
 export {
@@ -17,6 +18,8 @@ export {
   prefersContextReuse,
   isBarePositionsFollowUp,
   decisionFromMeaning,
+  meaningCatalog,
+  candidateFromCatalogId,
   type MeaningId,
   type MeaningCandidate,
   type MeaningPick,
@@ -42,6 +45,7 @@ export {
   nanoMeaningPrompt,
   nanoMeaningSchema,
   coerceNanoMeaning,
+  coerceNanoMeaningDetailed,
   rulesAreSure,
   shouldSkipNano,
   NANO_ACCEPT_CONFIDENCE,
@@ -49,6 +53,7 @@ export {
   RULES_SURE_MARGIN,
   type NanoRouteContext,
   type NanoMeaningWindow,
+  type CoerceNanoMeaningResult,
 } from "./nano.ts";
 export {
   buildClarification,

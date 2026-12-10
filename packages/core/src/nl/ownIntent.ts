@@ -33,6 +33,13 @@ export function hasLeadIn(raw: string): boolean {
 export function hasDeictic(raw: string): boolean {
   return DEICTIC.test(raw.trim());
 }
+
+/** True when the message points back at the last answer (deictic / answer-only cues). */
+export function refersToLastAnswer(raw: string): boolean {
+  const t = raw.trim();
+  if (!t) return false;
+  return DEICTIC.test(t) || ANSWER_CUE.test(t);
+}
 export interface OwnIntent {
   own: boolean;
   why: string | null;

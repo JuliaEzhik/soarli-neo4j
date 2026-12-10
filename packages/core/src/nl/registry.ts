@@ -14,13 +14,25 @@ const pos = (terms: string[], weight: number, mode: SignalGroup["mode"] = "anyOf
 const neg = (terms: string[], weight: number, mode: SignalGroup["mode"] = "anyOf"): SignalGroup =>
   pos(terms, weight, mode);
 
+/**
+ * Comparative / outcome goals for industry or position advice
+ * ("works better", "more interviews", "bessere Chancen", …).
+ */
+export const ADVICE_GOAL =
+  /\b(?:works?|is|are|do|does|perform(?:s)?)\s+better\b|\bbetter\s+for\s+me\b|\bbest\s+for\s+me\b|\bmore\s+(?:interviews?|offers?)\b|\bwhere\s+(?:do|am)\s+i\s+(?:do|get|have|doing)\b|\b(?:funktioniert(?:\s+\S+){0,3}\s+besser|bessere\s+chancen|erfolgreicher?\b)/iu;
+
+const REJECTION_GOAL =
+  /\b(?:reject\w*|turned[\s-]?down|absage\w*|abgelehnt)\b/i;
+
 /** Compare sectors themselves, not open vacancies within one sector. */
 export function asksIndustryFit(text: string): boolean {
-  return /\b(industr(?:y|ies)|sectors?|fields?)\b/i.test(text) &&
+  if (REJECTION_GOAL.test(text)) return false;
+  return /\b(industr(?:y|ies)|sectors?|fields?|branche(?:n)?)\b/i.test(text) &&
     !/\b(jobs?|vacanc(?:y|ies)|openings?|listings?|cover letter|draft|courses?)\b/i.test(text) &&
     (/\b(best|strongest|closest|better|good)\b/i.test(text) &&
       /\b(match(?:es)?|fits?|suited|suits?|aligned)\b/i.test(text) ||
-      /\b(which|what)\s+(industr(?:y|ies)|sectors?|fields?)\s+(suits?|fits?|matches?)\s+(me|my)\b/i.test(text));
+      /\b(which|what)\s+(industr(?:y|ies)|sectors?|fields?|branche(?:n)?)\s+(suits?|fits?|matches?)\s+(me|my)\b/i.test(text) ||
+      ADVICE_GOAL.test(text));
 }
 
 /**
@@ -28,14 +40,36 @@ export function asksIndustryFit(text: string): boolean {
  * "which industries and roles…" stays on the combination answer.
  */
 export function asksIndustryFocus(text: string): boolean {
-  if (/\b(roles?|positions?|job titles?)\b/i.test(text) &&
-      /\b(industr(?:y|ies)|sectors?|fields?|branche)\b/i.test(text)) {
+  if (REJECTION_GOAL.test(text)) return false;
+  if (/\b(roles?|positions?|job titles?|stellen|positionen|rollen)\b/i.test(text) &&
+      /\b(industr(?:y|ies)|sectors?|fields?|branche(?:n)?)\b/i.test(text)) {
     return false;
   }
-  const industry = /\b(industr(?:y|ies)|sectors?|fields?|branche)\b/i.test(text);
+  const industry = /\b(industr(?:y|ies)|sectors?|fields?|branche(?:n)?)\b/i.test(text);
   const aim =
-    /\b(focus|focused|focusing|target|best|fit|fits|suits?|prioriti\w*|konzentrier\w*|passt)\b/i.test(text);
+    /\b(focus|focused|focusing|target|best|fit|fits|suits?|prioriti\w*|konzentrier\w*|passt)\b/i.test(text) ||
+    ADVICE_GOAL.test(text);
   return industry && aim;
+}
+
+/**
+ * Advise one position/role (not a plural list behind the last answer).
+ * Bare singular "which position?" / "und welche Stelle?" count; plural lists do not.
+ */
+export function asksPositionAdvice(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (/\b(cv|resume|cover letter|learn|course|follow[- ]?up|reject\w*|absage)\b/i.test(t)) return false;
+  if (
+    /^(?:(?:and|so|und)\s+)?(?:in\s+|auf\s+)?(?:which|what|welche[nrm]?)\s+(?:job\s+title|position|role|stelle|rolle)\??$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  const dim = /\b(positions?|roles?|job titles?|stelle|stellen|rolle|rollen)\b/i.test(t);
+  const ask = /\b(which|what|where|should|welche[nrm]?|sollte|soll)\b/i.test(t);
+  return dim && ask && ADVICE_GOAL.test(t);
 }
 
 /** Learning Coach asks — never explain-last / rejection replay. */

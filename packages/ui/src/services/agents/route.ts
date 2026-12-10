@@ -1,8 +1,11 @@
 import {
-  coerceNanoMeaning,
+  candidateFromCatalogId,
+  coerceNanoMeaningDetailed,
   coerceNanoRoute,
+  isBarePositionsFollowUp,
   isSpecialistCommand,
   meaningCandidates,
+  meaningCatalog,
   nanoCandidateIds,
   nanoMeaningPrompt,
   nanoMeaningSchema,
@@ -63,35 +66,66 @@ async function classifyOnDevice(text: string, companies: string[], ctx: AgentCon
 }
 
 /**
- * When meaning candidates conflict, ask on-device Nano with the local conversation window.
- * Never overrides specialist commands or pending tracker flows. Falls back to deterministic pick.
+ * Ask on-device Nano for every question with the full meaning catalog + conversation.
+ * Never overrides specialist commands or pending tracker flows. Falls back to word-list pick.
  */
 export async function resolveMeaningForTurn(
   text: string,
   ctx: AgentContext,
-): Promise<{ meaning: MeaningCandidate | null; conflict: boolean; candidates: MeaningCandidate[] }> {
+): Promise<{
+  meaning: MeaningCandidate | null;
+  conflict: boolean;
+  candidates: MeaningCandidate[];
+  nanoPeriod?: string | null;
+}> {
   const companies = companyHints(ctx);
   const focus = ctx.legacy?.runtime?.conversationFocus;
   const candidates = meaningCandidates(text, focus, { companies });
   const picked = pickMeaning(candidates, text, companies);
   if (!picked) return { meaning: null, conflict: false, candidates };
 
+  // Plural "which positions?" / "Show all positions" chip must list — never re-advise.
+  const listLocked =
+    isBarePositionsFollowUp(text) ||
+    picked.pick.id === "positions_behind_last_answer" ||
+    picked.pick.id === "positions_list";
+
   if (
-    picked.conflict &&
     ctx.app.device === "available" &&
     !isSpecialistCommand(text) &&
+    !listLocked &&
     !hasPendingTrackerFlow(ctx.legacy?.runtime)
   ) {
     try {
-      const prompt = nanoMeaningPrompt(text, picked.candidates, {
+      const catalog = meaningCatalog();
+      const prompt = nanoMeaningPrompt(text, catalog, {
         lastAnswerKind: focus?.lastAnswer?.kind ?? focus?.lastGraphKind ?? focus?.lastIntent ?? null,
         recentConversation: focus?.recentConversation ?? [],
       });
-      const schema = nanoMeaningSchema(picked.candidates.map((c) => c.id));
+      const schema = nanoMeaningSchema(catalog.map((c) => c.id));
       const res = await ctx.app.runner.json("ONLY_ON_DEVICE", prompt, schema);
       if (res.where === "LOCAL") {
-        const nano = coerceNanoMeaning(res.data, picked.candidates);
-        if (nano) return { meaning: nano, conflict: true, candidates };
+        const nano = coerceNanoMeaningDetailed(res.data, catalog, {
+          resolveId: candidateFromCatalogId,
+        });
+        if (nano) {
+          // Never let Nano turn a plural list ask into industry/position advice.
+          if (
+            (nano.meaning.id === "position_advice" ||
+              nano.meaning.id === "search_focus" ||
+              nano.meaning.id === "industry_advice" ||
+              nano.meaning.id === "industry_focus") &&
+            isBarePositionsFollowUp(text)
+          ) {
+            return { meaning: picked.pick, conflict: picked.conflict, candidates };
+          }
+          return {
+            meaning: nano.meaning,
+            conflict: picked.conflict,
+            candidates,
+            nanoPeriod: nano.period,
+          };
+        }
       }
     } catch {
       /* deterministic fallback */

@@ -202,33 +202,38 @@ export function nanoMeaningSchema(candidateIds: string[]) {
     type: "object",
     properties: {
       meaning: { type: "string", enum: ids },
+      period: {
+        type: "string",
+        description: "Period named in the message, from the last answer, or all history",
+      },
       confidence: { type: "number" },
     },
     required: ["meaning", "confidence"],
   } as const;
 }
 
-/** On-device prompt: recent turns + candidate meanings. Never for cloud. */
+/** On-device prompt: recent turns + full meaning catalog. Never for cloud. */
 export function nanoMeaningPrompt(
   text: string,
   candidates: MeaningCandidate[],
   window: NanoMeaningWindow = {},
 ): string {
-  const lines = candidates.map((c) => `- ${c.id}: ${c.description} → ${c.agent}/${c.intent}`);
+  const lines = candidates.map((c) => `- ${c.id}: ${c.description}`);
   const turns = (window.recentConversation ?? []).slice(-3);
   const turnLines = turns.length
     ? turns.map((t, i) => `  ${i + 1}. User: """${t.user.slice(0, 240)}""" → ${t.answerSummary}`).join("\n")
     : "  (none)";
   return [
-    "You choose what the job seeker's new message means among the candidate meanings below.",
-    "Use the recent conversation. Prefer a meaning that names its own request over reusing the previous answer, unless the message is a short follow-up.",
-    "Return only a candidate id from the list.",
+    "You choose what the job seeker's new message means. Meanings are listed below with one-line descriptions.",
+    "Use the recent conversation. Prefer a meaning that names its own request over reusing the previous answer, unless the message is a short follow-up (why?, and FinTech?).",
+    "Return only a meaning id from the list.",
+    "Also return period: the period named in the message, the period of the last answer, or \"all history\".",
     window.lastAnswerKind ? `Last answer kind: ${window.lastAnswerKind}.` : "",
     "Recent turns (local, on-device only):",
     turnLines,
-    "Candidates:",
+    "Meanings:",
     ...lines,
-    'Return JSON: { "meaning": "<candidate id>", "confidence": 0-1 }.',
+    'Return JSON: { "meaning": "<id>", "period": "<period or all history>", "confidence": 0-1 }.',
     "",
     `New message: """${text.slice(0, 1500)}"""`,
   ]
@@ -236,21 +241,45 @@ export function nanoMeaningPrompt(
     .join("\n");
 }
 
+export type CoerceNanoMeaningResult = {
+  meaning: MeaningCandidate;
+  period?: string | null;
+};
+
 /**
- * Accept only a listed meaning id at confidence ≥ 0.7 (coerceNanoRoute style).
+ * Accept a known catalog meaning at confidence ≥ 0.7 (coerceNanoRoute style).
+ * Resolves via candidates first, then optional catalog resolver for full-catalog Nano.
  */
 export function coerceNanoMeaning(
   data: unknown,
   candidates: MeaningCandidate[],
-  opts: { minConfidence?: number } = {},
+  opts: {
+    minConfidence?: number;
+    resolveId?: (id: string) => MeaningCandidate | null;
+  } = {},
 ): MeaningCandidate | null {
+  return coerceNanoMeaningDetailed(data, candidates, opts)?.meaning ?? null;
+}
+
+/** Same as coerceNanoMeaning, also returns Nano's period when present. */
+export function coerceNanoMeaningDetailed(
+  data: unknown,
+  candidates: MeaningCandidate[],
+  opts: {
+    minConfidence?: number;
+    resolveId?: (id: string) => MeaningCandidate | null;
+  } = {},
+): CoerceNanoMeaningResult | null {
   if (!data || typeof data !== "object") return null;
-  const d = data as { meaning?: unknown; confidence?: unknown };
+  const d = data as { meaning?: unknown; confidence?: unknown; period?: unknown };
   const min = opts.minConfidence ?? NANO_ACCEPT_CONFIDENCE;
   const confidence =
     typeof d.confidence === "number" && Number.isFinite(d.confidence) ? Math.max(0, Math.min(1, d.confidence)) : 0;
   if (confidence < min) return null;
   const id = typeof d.meaning === "string" ? (d.meaning.trim() as MeaningId) : "";
   if (!id) return null;
-  return candidates.find((c) => c.id === id) ?? null;
+  const meaning = candidates.find((c) => c.id === id) ?? opts.resolveId?.(id) ?? null;
+  if (!meaning) return null;
+  const period = typeof d.period === "string" && d.period.trim() ? d.period.trim() : null;
+  return { meaning, period };
 }

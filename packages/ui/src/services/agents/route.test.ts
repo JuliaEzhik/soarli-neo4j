@@ -163,16 +163,36 @@ describe("meaning Nano on conflict", () => {
     expect(out.meaning?.id).toBe("search_focus");
   });
 
-  it("does not call meaning Nano when there is no conflict", async () => {
-    const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
-      data: { meaning: "search_focus", confidence: 0.99 },
-      where: "LOCAL",
-    }));
+  it("calls meaning Nano for every question with the full catalog", async () => {
+    let prompt = "";
+    const json = vi.fn(async (mode: string, p: string): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => {
+      expect(mode).toBe("ONLY_ON_DEVICE");
+      prompt = p;
+      return {
+        data: { meaning: "industry_advice", confidence: 0.91, period: "Last 30 days" },
+        where: "LOCAL",
+      };
+    });
     const ctx = makeCtx({ focus: focusWithWindow(), json });
-    const out = await resolveMeaningForTurn("which positions i should be focused more?", ctx);
-    expect(json).not.toHaveBeenCalled();
-    expect(out.meaning?.id).toBe("search_focus");
-    expect(out.conflict).toBe(false);
+    const out = await resolveMeaningForTurn("and which industry works better for me?", ctx);
+    expect(json).toHaveBeenCalled();
+    expect(prompt).toContain("industry_advice");
+    expect(prompt).toContain("position_advice");
+    expect(prompt).toContain("rejection review, Last 30 days, 9 applications");
+    expect(out.meaning?.id).toBe("industry_advice");
+    expect(out.nanoPeriod).toBe("Last 30 days");
+  });
+
+  it("accepts novel wording when Nano returns industry_advice", async () => {
+    const ctx = makeCtx({
+      focus: focusWithWindow(),
+      json: async () => ({
+        data: { meaning: "industry_advice", confidence: 0.88 },
+        where: "LOCAL" as const,
+      }),
+    });
+    const out = await resolveMeaningForTurn("which industry treats me best?", ctx);
+    expect(out.meaning?.id).toBe("industry_advice");
   });
 
   it("falls back to deterministic pick when Nano unavailable / unsure / outside candidates", async () => {
@@ -224,4 +244,18 @@ describe("meaning Nano on conflict", () => {
     expect(json).not.toHaveBeenCalled();
     expect(out.meaning?.id).toBe("specialist_command");
   });
+
+  it.each(["Which positions?", "and which positions?", "in which positions?", "Show all positions"])(
+    "keeps plural list ask as positions_behind even when Nano returns advice: %s",
+    async (text) => {
+      const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
+        data: { meaning: "position_advice", confidence: 0.99 },
+        where: "LOCAL",
+      }));
+      const ctx = makeCtx({ focus: focusWithWindow(), json });
+      const out = await resolveMeaningForTurn(text, ctx);
+      expect(json).not.toHaveBeenCalled();
+      expect(out.meaning?.id).toBe("positions_behind_last_answer");
+    },
+  );
 });
