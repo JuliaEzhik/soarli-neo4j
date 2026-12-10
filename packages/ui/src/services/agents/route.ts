@@ -1,12 +1,19 @@
 import {
+  coerceNanoMeaning,
   coerceNanoRoute,
+  isSpecialistCommand,
+  meaningCandidates,
   nanoCandidateIds,
+  nanoMeaningPrompt,
+  nanoMeaningSchema,
   nanoRouterPrompt,
   nanoRouterSchema,
+  pickMeaning,
   reportsRejection,
   resolveFollowUp,
   routeByRules,
   shouldSkipNano,
+  type MeaningCandidate,
   type RouteDecision,
 } from "@soarli/core";
 import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
@@ -56,6 +63,45 @@ async function classifyOnDevice(text: string, companies: string[], ctx: AgentCon
 }
 
 /**
+ * When meaning candidates conflict, ask on-device Nano with the local conversation window.
+ * Never overrides specialist commands or pending tracker flows. Falls back to deterministic pick.
+ */
+export async function resolveMeaningForTurn(
+  text: string,
+  ctx: AgentContext,
+): Promise<{ meaning: MeaningCandidate | null; conflict: boolean; candidates: MeaningCandidate[] }> {
+  const companies = companyHints(ctx);
+  const focus = ctx.legacy?.runtime?.conversationFocus;
+  const candidates = meaningCandidates(text, focus, { companies });
+  const picked = pickMeaning(candidates, text, companies);
+  if (!picked) return { meaning: null, conflict: false, candidates };
+
+  if (
+    picked.conflict &&
+    ctx.app.device === "available" &&
+    !isSpecialistCommand(text) &&
+    !hasPendingTrackerFlow(ctx.legacy?.runtime)
+  ) {
+    try {
+      const prompt = nanoMeaningPrompt(text, picked.candidates, {
+        lastAnswerKind: focus?.lastAnswer?.kind ?? focus?.lastGraphKind ?? focus?.lastIntent ?? null,
+        recentConversation: focus?.recentConversation ?? [],
+      });
+      const schema = nanoMeaningSchema(picked.candidates.map((c) => c.id));
+      const res = await ctx.app.runner.json("ONLY_ON_DEVICE", prompt, schema);
+      if (res.where === "LOCAL") {
+        const nano = coerceNanoMeaning(res.data, picked.candidates);
+        if (nano) return { meaning: nano, conflict: true, candidates };
+      }
+    } catch {
+      /* deterministic fallback */
+    }
+  }
+
+  return { meaning: picked.pick, conflict: picked.conflict, candidates };
+}
+
+/**
  * Manager routing: (0) conversation follow-ups, (1) sticky tracker flows / rejection reports / pasted
  * emails, (2) scored rules; when unsure, Gemini Nano arbiter among top-3. High-confidence rules beat
  * Nano when they disagree.
@@ -68,7 +114,8 @@ export async function routeRequest(text: string, ctx: AgentContext): Promise<{ d
     return { decision: { agent: "tracker", intent: "legacy", args: {}, confidence: 1, source: "sticky", reason: "continuing a multi-step tracker flow" }, rules };
   }
 
-  const follow = resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies });
+  const { meaning } = await resolveMeaningForTurn(text, ctx);
+  const follow = resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies, meaning });
   if (follow) {
     return { decision: { ...follow.decision, reason: follow.note }, rules };
   }

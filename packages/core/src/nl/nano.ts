@@ -1,9 +1,12 @@
 /**
  * Phase 4 — Gemini Nano arbiter (on-device only).
  * Called only when scored rules are unsure; may pick solely among top-3 registry candidates + "none".
+ * Meaning conflicts use nanoMeaningPrompt with a local conversation window (still ONLY_ON_DEVICE).
  */
 import type { AgentId, RouteDecision } from "../agents/types.ts";
+import type { ConversationTurnSnippet } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
+import type { MeaningCandidate, MeaningId } from "./meaning.ts";
 import { INTENT_REGISTRY, intentById, registryPromptLines } from "./registry.ts";
 import { scoreIntents, type RouteHints, type ScoredIntent } from "./score.ts";
 import { isGraphRoute, type IntentDef } from "./types.ts";
@@ -184,4 +187,70 @@ export function routerPromptFull(text: string, companies: string[] = []): string
     INTENT_REGISTRY.slice(0, 12).map((i) => i.id),
     { companies },
   );
+}
+
+export interface NanoMeaningWindow {
+  /** Last answer kind / graph label. */
+  lastAnswerKind?: string | null;
+  /** Local conversation snippets — on-device only. */
+  recentConversation?: ConversationTurnSnippet[];
+}
+
+export function nanoMeaningSchema(candidateIds: string[]) {
+  const ids = [...new Set(candidateIds)];
+  return {
+    type: "object",
+    properties: {
+      meaning: { type: "string", enum: ids },
+      confidence: { type: "number" },
+    },
+    required: ["meaning", "confidence"],
+  } as const;
+}
+
+/** On-device prompt: recent turns + candidate meanings. Never for cloud. */
+export function nanoMeaningPrompt(
+  text: string,
+  candidates: MeaningCandidate[],
+  window: NanoMeaningWindow = {},
+): string {
+  const lines = candidates.map((c) => `- ${c.id}: ${c.description} → ${c.agent}/${c.intent}`);
+  const turns = (window.recentConversation ?? []).slice(-3);
+  const turnLines = turns.length
+    ? turns.map((t, i) => `  ${i + 1}. User: """${t.user.slice(0, 240)}""" → ${t.answerSummary}`).join("\n")
+    : "  (none)";
+  return [
+    "You choose what the job seeker's new message means among the candidate meanings below.",
+    "Use the recent conversation. Prefer a meaning that names its own request over reusing the previous answer, unless the message is a short follow-up.",
+    "Return only a candidate id from the list.",
+    window.lastAnswerKind ? `Last answer kind: ${window.lastAnswerKind}.` : "",
+    "Recent turns (local, on-device only):",
+    turnLines,
+    "Candidates:",
+    ...lines,
+    'Return JSON: { "meaning": "<candidate id>", "confidence": 0-1 }.',
+    "",
+    `New message: """${text.slice(0, 1500)}"""`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Accept only a listed meaning id at confidence ≥ 0.7 (coerceNanoRoute style).
+ */
+export function coerceNanoMeaning(
+  data: unknown,
+  candidates: MeaningCandidate[],
+  opts: { minConfidence?: number } = {},
+): MeaningCandidate | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as { meaning?: unknown; confidence?: unknown };
+  const min = opts.minConfidence ?? NANO_ACCEPT_CONFIDENCE;
+  const confidence =
+    typeof d.confidence === "number" && Number.isFinite(d.confidence) ? Math.max(0, Math.min(1, d.confidence)) : 0;
+  if (confidence < min) return null;
+  const id = typeof d.meaning === "string" ? (d.meaning.trim() as MeaningId) : "";
+  if (!id) return null;
+  return candidates.find((c) => c.id === id) ?? null;
 }

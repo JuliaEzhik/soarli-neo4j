@@ -63,12 +63,20 @@ export function asksSearchFocus(text: string): boolean {
   if (/\b(cv|resume|cover letter|courses?|skills?|prep)\b/i.test(text)) return false;
   if (isLearningAsk(text)) return false;
   if (/\bwhere (?:should i|to) focus\b|\bgetting traction\b|\bdeprioriti[sz]/i.test(text)) return true;
+  if (/\bworth more of my time\b/i.test(text)) return true;
   const dim = /\b(industr(?:y|ies)|sectors?|roles?|positions?|job titles?|fields?)\b/i.test(text);
-  // Match focus/focused/focusing and casual "more focused on".
+  // Match focus/focused/focusing and casual "more focused on" / "focused more".
   const aim =
-    /\bfocus|\btarget|\bprioriti|\bconcentrate|\bpursue|\bgo for\b|\bapply (?:to|for) more\b/i.test(text);
+    /\bfocus|\btarget|\bprioriti|\bconcentrate|\bpursue|\bgo for\b|\bapply (?:to|for) more\b|\bworth more\b/i.test(
+      text,
+    );
   const ask = /\b(which|what|where|should|can i)\b/i.test(text);
-  return dim && aim && ask;
+  if (dim && aim && ask) return true;
+  // German: Stellen/Positionen/Rollen + konzentrieren/fokussieren/anpeilen + welche/sollte/soll.
+  const dimDe = /\b(stellen?|positionen|rollen|branche|industrien?)\b/i.test(text);
+  const aimDe = /\b(konzentrier\w*|fokussier\w*|anpeil\w*)\b/i.test(text);
+  const askDe = /\b(welche[nrs]?|sollte|soll|wo)\b/i.test(text);
+  return dimDe && aimDe && askDe;
 }
 
 export const INTENT_REGISTRY: IntentDef[] = [

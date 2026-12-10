@@ -11,7 +11,23 @@ export {
   isElliptical,
   type OwnIntent,
 } from "./ownIntent.ts";
-export { resolveFollowUp, type FollowUpResolution } from "./resolveFollowUp.ts";
+export {
+  meaningCandidates,
+  pickMeaning,
+  prefersContextReuse,
+  isBarePositionsFollowUp,
+  decisionFromMeaning,
+  type MeaningId,
+  type MeaningCandidate,
+  type MeaningPick,
+  type MeaningKind,
+} from "./meaning.ts";
+export {
+  resolveFollowUp,
+  followUpFromMeaning,
+  type FollowUpResolution,
+  type ResolveFollowUpHints,
+} from "./resolveFollowUp.ts";
 export {
   resolvePositionTarget,
   positionAskFromApps,
@@ -23,12 +39,16 @@ export {
   nanoRouterSchema,
   nanoCandidateIds,
   coerceNanoRoute,
+  nanoMeaningPrompt,
+  nanoMeaningSchema,
+  coerceNanoMeaning,
   rulesAreSure,
   shouldSkipNano,
   NANO_ACCEPT_CONFIDENCE,
   RULES_SURE_SCORE,
   RULES_SURE_MARGIN,
   type NanoRouteContext,
+  type NanoMeaningWindow,
 } from "./nano.ts";
 export {
   buildClarification,

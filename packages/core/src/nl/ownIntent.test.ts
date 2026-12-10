@@ -49,11 +49,7 @@ describe("isPositionsAsk", () => {
     "which positions should I apply to?",
     "which jobs can I apply for?",
     "what positions fit me?",
-  ])("false for apply/fit forms: %s", (text) => {
-    expect(isPositionsAsk(text)).toBe(false);
-  });
-
-  it.each([
+    "which positions i should be focused more?",
     "and which positions?",
     "which roles?",
     "and in which position?",
@@ -61,7 +57,7 @@ describe("isPositionsAsk", () => {
     "in welchen Positionen?",
     "und welche Stellen?",
     "which positions in Software?",
-  ])("true for elliptical list forms: %s", (text) => {
+  ])("true as a candidate detector for %s (specificity picks the route)", (text) => {
     expect(isPositionsAsk(text)).toBe(true);
   });
 });

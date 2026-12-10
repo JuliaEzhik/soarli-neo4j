@@ -62,7 +62,15 @@ export interface LastAnswerSnapshot {
   at: number;
 }
 
-/** On-device chat focus for follow-ups (Phase 3). Never sent off-device. */
+/** One turn in the local conversation window (memory / OPFS only). */
+export interface ConversationTurnSnippet {
+  /** User utterance (trimmed). */
+  user: string;
+  /** One-line summary of the assistant answer, e.g. "rejection review, Last 30 days, 9 applications". */
+  answerSummary: string;
+}
+
+/** On-device chat focus for follow-ups (Phase 3). Never synced off-device. */
 export interface ConversationFocus {
   lastAgent: AgentId | null;
   lastIntent: string | null;
@@ -83,8 +91,13 @@ export interface ConversationFocus {
   /** User turns since focus was last set; resolve follow-ups only while ≤ 3. */
   turnsSinceFocus: number;
   lastOffer: FocusOffer | null;
-  /** Last ≤4 agent/intent labels for Nano (never message text). */
+  /** Last ≤4 agent/intent labels for Nano routing. */
   recentIntentLabels: string[];
+  /**
+   * Last ≤3 user messages + one-line answer summaries for on-device meaning Nano only.
+   * Stored in local focus (memory / OPFS). Never synced; never sent to cloud — ONLY_ON_DEVICE Nano may read it.
+   */
+  recentConversation: ConversationTurnSnippet[];
   /** Last learning plan offered for tip rating (ids only — never tip text in Nano). */
   lastLearningPlanId: string | null;
   lastLearningResourceIds: string[];
@@ -116,6 +129,7 @@ export function emptyFocus(): ConversationFocus {
     turnsSinceFocus: 99,
     lastOffer: null,
     recentIntentLabels: [],
+    recentConversation: [],
     lastLearningPlanId: null,
     lastLearningResourceIds: [],
     lastLearningFormats: [],
@@ -131,6 +145,33 @@ export function bumpFocusTurn(focus: ConversationFocus | null | undefined): Conv
   return { ...f, turnsSinceFocus: (f.turnsSinceFocus ?? 0) + 1 };
 }
 
+/** One-line local summary of an answer for the on-device conversation window. */
+export function summarizeAnswerForFocus(input: {
+  intent: string;
+  graphKind?: GraphReadKind | null;
+  scope?: AnswerScope | null;
+  lastAnswer?: LastAnswerSnapshot | null;
+  period?: string | null;
+}): string {
+  const kind =
+    input.lastAnswer?.kind ??
+    input.graphKind ??
+    input.intent;
+  const period =
+    input.scope?.period ??
+    input.lastAnswer?.period ??
+    input.period ??
+    null;
+  const n =
+    input.scope?.applicationIds?.length ??
+    input.lastAnswer?.totals.applications ??
+    null;
+  const parts = [String(kind)];
+  if (period) parts.push(String(period));
+  if (n != null) parts.push(`${n} applications`);
+  return parts.join(", ");
+}
+
 /** Build/update focus after a Manager turn from the primary result + reply choices. */
 export function updateFocusFromTurn(input: {
   prev?: ConversationFocus | null;
@@ -144,6 +185,8 @@ export function updateFocusFromTurn(input: {
   period?: string | null;
   scope?: AnswerScope | null;
   lastAnswer?: LastAnswerSnapshot | null;
+  /** User utterance for the local conversation window (on-device Nano only). */
+  userText?: string | null;
   now?: number;
 }): ConversationFocus {
   const prev = input.prev ?? emptyFocus();
@@ -187,6 +230,26 @@ export function updateFocusFromTurn(input: {
   const label = `${input.primary.agent}/${input.primary.intent}`;
   const recentIntentLabels = [...(prev.recentIntentLabels ?? []), label].slice(-4);
 
+  const scope = input.scope !== undefined ? input.scope : prev.lastScope;
+  const lastAnswer = input.lastAnswer !== undefined ? input.lastAnswer : prev.lastAnswer;
+  const userText = input.userText?.trim();
+  let recentConversation = prev.recentConversation ?? [];
+  if (userText) {
+    recentConversation = [
+      ...recentConversation,
+      {
+        user: userText.slice(0, 500),
+        answerSummary: summarizeAnswerForFocus({
+          intent: input.primary.intent,
+          graphKind,
+          scope,
+          lastAnswer,
+          period: input.period,
+        }),
+      },
+    ].slice(-3);
+  }
+
   return {
     ...prev,
     lastAgent: input.primary.agent,
@@ -196,12 +259,13 @@ export function updateFocusFromTurn(input: {
     lastListItems: listItems.length ? listItems : prev.lastListItems,
     lastDraftRef: input.draftRef ?? (input.primary.agent === "writer" || input.primary.agent === "optimizer" ? "last_draft" : prev.lastDraftRef),
     lastPeriod: input.period ?? input.scope?.period ?? prev.lastPeriod,
-    lastScope: input.scope !== undefined ? input.scope : prev.lastScope,
-    lastAnswer: input.lastAnswer !== undefined ? input.lastAnswer : prev.lastAnswer,
+    lastScope: scope,
+    lastAnswer,
     lastOffer,
     lastTurnAt: input.now ?? Date.now(),
     turnsSinceFocus: 0,
     recentIntentLabels,
+    recentConversation,
   };
 }
 

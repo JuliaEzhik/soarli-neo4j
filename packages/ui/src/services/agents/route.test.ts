@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SoarliContext } from "../../state/SoarliProvider.tsx";
 import type { AssistantRuntimeState } from "../assistant/orchestrator.ts";
 import type { AgentContext } from "./context.ts";
-import { routeRequest } from "./route.ts";
+import { resolveMeaningForTurn, routeRequest } from "./route.ts";
 
 const RUNTIME: AssistantRuntimeState = {
   pendingConfirmation: null,
@@ -118,5 +118,110 @@ describe("Phase 4 Nano routing", () => {
       expect(prompt).toContain("jobScout/top_matches");
       expect(prompt).not.toMatch(/CV text|Dear hiring/i);
     }
+  });
+});
+
+describe("meaning Nano on conflict", () => {
+  const CONFLICT = "which positions that fit me should I focus on more?";
+
+  function focusWithWindow() {
+    const focus = emptyFocus();
+    focus.lastAgent = "manager";
+    focus.lastIntent = "general";
+    focus.lastGraphKind = "whereToFocus";
+    focus.turnsSinceFocus = 0;
+    focus.lastAnswer = {
+      kind: "industryFocus",
+      period: "Last 30 days",
+      rows: [],
+      totals: { applications: 9, rejections: 4, open: 5, rate: 0.44 },
+      at: Date.now(),
+    };
+    focus.recentConversation = [
+      { user: "Review my rejections", answerSummary: "rejection review, Last 30 days, 9 applications" },
+    ];
+    return focus;
+  }
+
+  it("calls ONLY_ON_DEVICE meaning Nano with recent turns on conflict", async () => {
+    const modes: string[] = [];
+    let prompt = "";
+    const ctx = makeCtx({
+      focus: focusWithWindow(),
+      json: async (mode, p, schema) => {
+        modes.push(mode);
+        prompt = p;
+        expect(schema).toMatchObject({ properties: { meaning: { type: "string" } } });
+        return { data: { meaning: "search_focus", confidence: 0.91 }, where: "LOCAL" };
+      },
+    });
+    const out = await resolveMeaningForTurn(CONFLICT, ctx);
+    expect(modes).toEqual(["ONLY_ON_DEVICE"]);
+    expect(prompt).toContain("rejection review, Last 30 days, 9 applications");
+    expect(prompt).toContain(CONFLICT);
+    expect(out.conflict).toBe(true);
+    expect(out.meaning?.id).toBe("search_focus");
+  });
+
+  it("does not call meaning Nano when there is no conflict", async () => {
+    const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
+      data: { meaning: "search_focus", confidence: 0.99 },
+      where: "LOCAL",
+    }));
+    const ctx = makeCtx({ focus: focusWithWindow(), json });
+    const out = await resolveMeaningForTurn("which positions i should be focused more?", ctx);
+    expect(json).not.toHaveBeenCalled();
+    expect(out.meaning?.id).toBe("search_focus");
+    expect(out.conflict).toBe(false);
+  });
+
+  it("falls back to deterministic pick when Nano unavailable / unsure / outside candidates", async () => {
+    const unavailable = await resolveMeaningForTurn(
+      CONFLICT,
+      makeCtx({
+        device: "unavailable",
+        focus: focusWithWindow(),
+        json: async () => ({ data: { meaning: "search_focus", confidence: 0.99 }, where: "LOCAL" as const }),
+      }),
+    );
+    expect(unavailable.meaning?.id).toBe("where_to_apply");
+
+    const low = await resolveMeaningForTurn(
+      CONFLICT,
+      makeCtx({
+        focus: focusWithWindow(),
+        json: async () => ({ data: { meaning: "search_focus", confidence: 0.4 }, where: "LOCAL" as const }),
+      }),
+    );
+    expect(low.meaning?.id).toBe("where_to_apply");
+
+    const bad = await resolveMeaningForTurn(
+      CONFLICT,
+      makeCtx({
+        focus: focusWithWindow(),
+        json: async () => ({ data: { meaning: "not_real", confidence: 0.99 }, where: "LOCAL" as const }),
+      }),
+    );
+    expect(bad.meaning?.id).toBe("where_to_apply");
+
+    const cloud = await resolveMeaningForTurn(
+      CONFLICT,
+      makeCtx({
+        focus: focusWithWindow(),
+        json: async () => ({ data: { meaning: "search_focus", confidence: 0.99 }, where: "CLOUD" as const }),
+      }),
+    );
+    expect(cloud.meaning?.id).toBe("where_to_apply");
+  });
+
+  it("never overrides a clear specialist command with meaning Nano", async () => {
+    const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
+      data: { meaning: "search_focus", confidence: 0.99 },
+      where: "LOCAL",
+    }));
+    const ctx = makeCtx({ focus: focusWithWindow(), json });
+    const out = await resolveMeaningForTurn("Write a cover letter for Siemens", ctx);
+    expect(json).not.toHaveBeenCalled();
+    expect(out.meaning?.id).toBe("specialist_command");
   });
 });

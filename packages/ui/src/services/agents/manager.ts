@@ -18,7 +18,9 @@ import {
   isSpecialist,
   matchesClarifyChip,
   maybeRejectionReview,
+  meaningCandidates,
   parsePeriod,
+  pickMeaning,
   planFollowUps,
   randomId,
   rejectionReport,
@@ -41,7 +43,7 @@ import type { AgentContext, LegacyData } from "./context.ts";
 import { AGENT_REGISTRY, type AgentRegistry } from "./registry.ts";
 import { detectGraphRead, formatCompanyFromApplications, readGraphForChat } from "./graphReads.ts";
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
-import { companyHints, hasPendingTrackerFlow, routeRequest } from "./route.ts";
+import { companyHints, hasPendingTrackerFlow, resolveMeaningForTurn, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
 import type { JobScoutData } from "./specialists/jobScout.ts";
 import { appendRun } from "./traceLog.ts";
@@ -434,9 +436,16 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     }
   }
 
+  const earlyMeaning =
+    !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
+      ? await resolveMeaningForTurn(text, ctx)
+      : { meaning: null, conflict: false, candidates: [] };
   const earlyFollow =
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
-      ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies })
+      ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, {
+          companies,
+          meaning: earlyMeaning.meaning,
+        })
       : null;
   if (earlyFollow?.decision.intent === "list_positions" && focusIn) {
     const listed = formatPositionsAnswer(text, focusIn, ctx.applications, ctx.now.getTime());
@@ -452,27 +461,69 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         graphKind: focusIn.lastGraphKind,
         scope: focusIn.lastScope,
         lastAnswer: listed.snapshot,
+        userText: text,
       }),
     });
   }
-  if (!earlyFollow && isPositionsAsk(text) && !(focusIn?.lastAnswer || focusIn?.lastScope)) {
-    return managerDirectOutcome({ ...req, text }, ctx, {
-      text: "Positions in which industry or period? I can list all your applications.",
-      intent: "clarify",
-      reason: "positions ask without focus",
-      source: "rules",
-      rich: {
-        kind: "choices",
-        choices: [
-          { id: "all-apps", label: "All applications", value: "Show all my applications" },
-          { id: "open-apps", label: "Open applications", value: "Show my open applications" },
-        ],
-      },
-      focus: updateFocusFromTurn({
-        prev: focusIn,
-        primary: { agent: "manager", intent: "clarify", ok: true, args: {} },
-      }),
-    });
+  // Fresh chat: meaning decides focus recommendation / apply / bare-positions clarify.
+  if (!earlyFollow && !(focusIn?.lastAnswer || focusIn?.lastScope)) {
+    const freshPick =
+      earlyMeaning.meaning ??
+      pickMeaning(meaningCandidates(text, focusIn, { companies }), text, companies)?.pick ??
+      null;
+    if (freshPick?.id === "search_focus" || freshPick?.id === "industry_focus") {
+      const period = parsePeriod(text) ?? "all history";
+      const scope = buildAnswerScope({
+        apps: ctx.applications,
+        period,
+        now: ctx.now.getTime(),
+        source: "review",
+      });
+      const industryOnly =
+        freshPick.id === "industry_focus" ||
+        Boolean(freshPick.args.industryOnly) ||
+        asksIndustryFocus(text) ||
+        asksIndustryFit(text);
+      const advice = await recommendSearchTargets(ctx, scope, { industryOnly });
+      return managerDirectOutcome({ ...req, text }, ctx, {
+        text: advice.text,
+        intent: "general",
+        reason: "resolved from meaning: recommend search targets (fresh)",
+        source: "context",
+        args: { graphKind: "whereToFocus", industryOnly },
+        rich: advice.chips?.length ? { kind: "choices", choices: advice.chips } : undefined,
+        focus: updateFocusFromTurn({
+          prev: focusIn,
+          primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus", industryOnly } },
+          graphKind: "whereToFocus",
+          scope,
+          lastAnswer: advice.snapshot,
+          userText: text,
+        }),
+      });
+    }
+    if (freshPick?.id === "where_to_apply" || freshPick?.kind === "own") {
+      // Fall through to normal routing (Job Scout / specialist / learning).
+    } else if (isPositionsAsk(text)) {
+      return managerDirectOutcome({ ...req, text }, ctx, {
+        text: "Positions in which industry or period? I can list all your applications.",
+        intent: "clarify",
+        reason: "positions ask without focus",
+        source: "rules",
+        rich: {
+          kind: "choices",
+          choices: [
+            { id: "all-apps", label: "All applications", value: "Show all my applications" },
+            { id: "open-apps", label: "Open applications", value: "Show my open applications" },
+          ],
+        },
+        focus: updateFocusFromTurn({
+          prev: focusIn,
+          primary: { agent: "manager", intent: "clarify", ok: true, args: {} },
+          userText: text,
+        }),
+      });
+    }
   }
   if (earlyFollow?.decision.intent === "ask_position_target") {
     const question = typeof earlyFollow.decision.args.question === "string"
@@ -542,6 +593,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         graphKind: "whereToFocus",
         scope,
         lastAnswer: advice.snapshot,
+        userText: text,
       }),
     });
   }
@@ -1217,6 +1269,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       lcPayload?.scope?.period ||
       reviewPeriod(text),
     scope: lcPayload?.scope ?? (typeof decision.args.scope === "object" ? (decision.args.scope as AnswerScope) : undefined),
+    userText: text,
     now: Date.now(),
   });
   if (lcPayload?.feedback) {

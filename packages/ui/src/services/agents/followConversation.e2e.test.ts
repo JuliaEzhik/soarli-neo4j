@@ -188,6 +188,20 @@ const APPLY_FORMS = [
   "welche Stellen kann ich mich bewerben?",
 ] as const;
 
+const FOCUS_FORMS = [
+  "which positions i should be focused more?",
+  "which positions should I focus on more?",
+  "which roles should I focus on more?",
+  "which positions are worth more of my time?",
+  "auf welche Stellen sollte ich mich mehr konzentrieren?",
+  "welche Positionen soll ich mehr fokussieren?",
+  "welche Rollen sollte ich anpeilen?",
+  "what roles should I target?",
+] as const;
+
+const FOCUS_HIJACK =
+  /Do you mean the (?:ranking|review|industry)|Positions in which industry or period|list_positions/i;
+
 const SCENES: Scene[] = [
   { name: "fresh", build: async () => ctx() },
   { name: "review", build: afterReview },
@@ -215,6 +229,23 @@ describe("followConversation.e2e", () => {
         expect(out.reply.text, `${scene.name} · ${text}`).toMatch(/top matches|fit|scored on this device/i);
         expect(out.reply.text, `${scene.name} · ${text}`).not.toMatch(CONTEXT_HIJACK);
         expect(out.reply.text, `${scene.name} · ${text}`).not.toMatch(/Positions in which industry/i);
+        expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+      });
+    }
+  });
+
+  describe("focus asks → search-target recommendation in every context", () => {
+    for (const scene of SCENES) {
+      it.each(FOCUS_FORMS)(`${scene.name}: %s`, async (text) => {
+        const c = await scene.build();
+        const out = await runManager({ text }, c, AGENT_REGISTRY);
+        expect(out.runtime?.conversationFocus?.lastGraphKind, `${scene.name} · ${text}`).toBe("whereToFocus");
+        expect(out.reply.text, `${scene.name} · ${text}`).toMatch(
+          /For your next applications|interview or offer|reached an interview|industry|position:/i,
+        );
+        expect(out.reply.text, `${scene.name} · ${text}`).not.toMatch(FOCUS_HIJACK);
+        expect(out.reply.text, `${scene.name} · ${text}`).not.toMatch(CONTEXT_HIJACK);
+        expect(out.run.route.intent, `${scene.name} · ${text}`).not.toBe("list_positions");
         expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
       });
     }
@@ -257,6 +288,7 @@ describe("followConversation.e2e", () => {
       "and which positions?",
       "and in which position?",
       "in which positions?",
+      "which positions?",
       "und welche Stellen?",
       "which positions in Software?",
     ])("after ranking, %s lists positions", async (text) => {

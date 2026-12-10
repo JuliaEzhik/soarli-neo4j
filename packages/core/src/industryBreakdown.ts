@@ -11,7 +11,6 @@ import type {
   LastAnswerRow,
   LastAnswerSnapshot,
 } from "./nl/context.ts";
-import { asksWhereToApply } from "./nl/applyAsk.ts";
 import { maskCompanyMentions } from "./nl/guards.ts";
 import { isAnswerScopeFresh, scopePeriodLabel, type AnswerScope } from "./answerScope.ts";
 import { filterApplicationsByPeriod, parsePeriod, periodWindow, type ReviewPeriod } from "./period.ts";
@@ -75,14 +74,13 @@ export function describeOutcomeCounts(row: LastAnswerRow): string {
   return line;
 }
 
-/** Follow-up that asks for positions/roles/job titles behind the last answer. */
+/**
+ * Detects wording that could mean "list positions behind the last answer".
+ * Does not decide the route — `meaningCandidates` / `pickMeaning` choose among competing meanings.
+ */
 export function isPositionsAsk(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
-  // "which positions can I apply to?" is Job Scout, not the applications behind the last answer.
-  if (asksWhereToApply(t)) return false;
-  // "which positions should I focus on / target …" is search focus, not a list.
-  if (/\b(more\s+)?focus(?:ed|ing)?\s+on\b|\btarget\b|\bprioriti\w*\b|\bkonzentrier\w*\b/i.test(t)) return false;
   // Follow-up specialist owns "which applications should I follow up on?".
   if (/\bfollow[- ]?up\b/i.test(t)) return false;
   if (/\bwelche[nr]?\s+(stellen|positionen|rollen)\b/i.test(t)) return true;

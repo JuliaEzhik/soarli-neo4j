@@ -1,16 +1,17 @@
 import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
-import {
-  isExplainLastQuestion,
-  isPositionsAsk,
-  isStrictCreateApplicationCommand,
-} from "../industryBreakdown.ts";
+import { isStrictCreateApplicationCommand } from "../industryBreakdown.ts";
 import { isAnswerScopeFresh } from "../answerScope.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import { extractSkills } from "../skills.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention, isSpecialistCommand, maskCompanyMentions } from "./guards.ts";
+import {
+  meaningCandidates,
+  pickMeaning,
+  type MeaningCandidate,
+} from "./meaning.ts";
 import { normalizeText } from "./normalize.ts";
 import { hasDeictic, ownIntent } from "./ownIntent.ts";
 import { resolvePositionTarget } from "./positionTarget.ts";
@@ -71,14 +72,145 @@ function looksLikeTopicChange(text: string, companies: string[]): boolean {
   return Boolean(top && top.score >= 0.85);
 }
 
+function learningFollowUp(
+  raw: string,
+  focus: ConversationFocus,
+): FollowUpResolution {
+  const inherited = isAnswerScopeFresh(focus.turnsSinceFocus) ? focus.lastScope : null;
+  const period = parsePeriod(raw) ?? inherited?.period ?? undefined;
+  const target = resolvePositionTarget(raw, focus);
+  if (target.kind === "ask") {
+    return {
+      decision: decide("manager", "ask_position_target", "resolved from context: which position for learning", {
+        question: target.question,
+        chips: target.chips,
+      }),
+      note: "resolved from context: which position for learning",
+    };
+  }
+  const targetArg =
+    target.kind === "one"
+      ? {
+          title: target.position.title,
+          company: target.position.company,
+          applicationId: target.position.applicationId,
+          industry: target.row.industry,
+          roleFamily: target.row.roleFamily,
+          applicationIds: target.row.applicationIds,
+        }
+      : target.kind === "all"
+        ? {
+            titles: target.positions.map((p) => p.title),
+            applicationIds: target.rows.flatMap((r) => r.applicationIds ?? []),
+            industries: [...new Set(target.rows.map((r) => r.industry).filter(Boolean))],
+            roleFamilies: [...new Set(target.rows.map((r) => r.roleFamily).filter(Boolean))],
+          }
+        : undefined;
+  return {
+    decision: decide("learningCoach", "recommend", "resolved from context: learning ask", {
+      ...(period ? { period } : {}),
+      ...(inherited && (!period || inherited.period === period) ? { scope: inherited } : {}),
+      ...(targetArg ? { target: targetArg } : {}),
+    }),
+    note: "resolved from context: learning ask",
+  };
+}
+
+function explainLastFollowUp(
+  raw: string,
+  focus: ConversationFocus,
+  companies: string[],
+  tEarly: string,
+): FollowUpResolution {
+  const rawNoCompany = maskCompanyMentions(raw, companies);
+  if (
+    focus.lastGraphKind === "whatWentWrong" &&
+    /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&
+    !/\bpositions?\b/i.test(tEarly) &&
+    !/^(?:and|only|what about|how about|und)\s+[\w &.+-]{2,40}\??$/i.test(raw.trim())
+  ) {
+    return {
+      decision: decide("manager", "explain_last", "resolved from context: explain last review", {
+        kind: "rejectionReview",
+        ...(focus.lastScope ? { scope: focus.lastScope } : {}),
+      }),
+      note: "resolved from context: explain last review",
+    };
+  }
+  const industryHintEarly = inferIndustry(rawNoCompany);
+  const unknown =
+    /\bunknown industry\b|\bindustry not known\b|\bunbekannt\b/i.test(tEarly) ? "(unknown industry)" : null;
+  return {
+    decision: decide("manager", "explain_last", "resolved from context: explain last answer", {
+      kind: focus.lastAnswer?.kind ?? focus.lastGraphKind ?? undefined,
+      key: unknown ?? industryHintEarly?.name ?? undefined,
+      compare: /\bbetter|worse|compare|vs\b/i.test(tEarly),
+    }),
+    note: "resolved from context: explain last answer",
+  };
+}
+
+/** Apply a meaning candidate chosen by specificity (or Nano). */
+export function followUpFromMeaning(
+  meaning: MeaningCandidate,
+  text: string,
+  focus: ConversationFocus,
+  companies: string[] = [],
+): FollowUpResolution | null {
+  const raw = text.trim();
+  const tEarly = normalizeText(raw);
+  switch (meaning.id) {
+    case "specialist_command":
+      return null;
+    case "where_to_apply":
+      return {
+        decision: decide("jobScout", "top_matches", "resolved from meaning: where to apply"),
+        note: "resolved from meaning: where to apply",
+      };
+    case "learning":
+      if (isStrictCreateApplicationCommand(raw)) return null;
+      return learningFollowUp(raw, focus);
+    case "search_focus":
+    case "industry_focus":
+      return {
+        decision: decide("manager", "general", "resolved from meaning: recommend search targets", {
+          graphKind: "whereToFocus",
+          industryOnly:
+            meaning.id === "industry_focus" ||
+            Boolean(meaning.args.industryOnly) ||
+            asksIndustryFocus(raw),
+        }),
+        note: "resolved from meaning: recommend search targets",
+      };
+    case "positions_behind_last_answer":
+      if (!(focus.lastAnswer || focus.lastScope) || !isAnswerScopeFresh(focus.turnsSinceFocus)) return null;
+      return {
+        decision: decide("manager", "list_positions", "resolved from meaning: list positions behind last answer"),
+        note: "resolved from meaning: list positions behind last answer",
+      };
+    case "explain_last":
+      if (isStrictCreateApplicationCommand(raw)) return null;
+      return explainLastFollowUp(raw, focus, companies, tEarly);
+    default:
+      return null;
+  }
+}
+
+export type ResolveFollowUpHints = {
+  companies?: string[];
+  /** Pre-chosen meaning (e.g. after on-device Nano). When set, skips re-picking. */
+  meaning?: MeaningCandidate | null;
+};
+
 /**
  * Resolve short follow-ups against ConversationFocus before normal routing.
  * Returns null when there is no recent focus or the message starts a new topic.
+ * Competing meanings are collected first; specificity (not pattern order) picks the route.
  */
 export function resolveFollowUp(
   text: string,
   focus: ConversationFocus | null | undefined,
-  hints: { companies?: string[] } = {},
+  hints: ResolveFollowUpHints = {},
 ): FollowUpResolution | null {
   if (!focus?.lastAgent || focus.turnsSinceFocus > 3) return null;
   const raw = text.trim();
@@ -90,56 +222,6 @@ export function resolveFollowUp(
   const tEarly = normalizeText(raw);
   const own = ownIntent(raw, companies).own;
 
-  // Positions behind the last answer — before explain-last / elliptical industry filters.
-  if (isPositionsAsk(raw) && (focus.lastAnswer || focus.lastScope) && isAnswerScopeFresh(focus.turnsSinceFocus)) {
-    return {
-      decision: decide("manager", "list_positions", "resolved from context: list positions behind last answer"),
-      note: "resolved from context: list positions behind last answer",
-    };
-  }
-
-  // Learning asks before search-focus / analyze / explain-last — never replay a review.
-  if (isLearningAsk(raw) && !isStrictCreateApplicationCommand(raw)) {
-    const inherited = isAnswerScopeFresh(focus.turnsSinceFocus) ? focus.lastScope : null;
-    const period = parsePeriod(raw) ?? inherited?.period ?? undefined;
-    const target = resolvePositionTarget(raw, focus);
-    if (target.kind === "ask") {
-      return {
-        decision: decide("manager", "ask_position_target", "resolved from context: which position for learning", {
-          question: target.question,
-          chips: target.chips,
-        }),
-        note: "resolved from context: which position for learning",
-      };
-    }
-    const targetArg =
-      target.kind === "one"
-        ? {
-            title: target.position.title,
-            company: target.position.company,
-            applicationId: target.position.applicationId,
-            industry: target.row.industry,
-            roleFamily: target.row.roleFamily,
-            applicationIds: target.row.applicationIds,
-          }
-        : target.kind === "all"
-          ? {
-              titles: target.positions.map((p) => p.title),
-              applicationIds: target.rows.flatMap((r) => r.applicationIds ?? []),
-              industries: [...new Set(target.rows.map((r) => r.industry).filter(Boolean))],
-              roleFamilies: [...new Set(target.rows.map((r) => r.roleFamily).filter(Boolean))],
-            }
-          : undefined;
-    return {
-      decision: decide("learningCoach", "recommend", "resolved from context: learning ask", {
-        ...(period ? { period } : {}),
-        ...(inherited && (!period || inherited.period === period) ? { scope: inherited } : {}),
-        ...(targetArg ? { target: targetArg } : {}),
-      }),
-      note: "resolved from context: learning ask",
-    };
-  }
-
   if (focus.lastScope && focus.lastAgent === "manager" &&
       (focus.lastGraphKind === "rejectionsByIndustry" || focus.lastGraphKind === "whatWentWrong") &&
       /^(?:(?:and|so)\s+)?(?:what (?:should|can|could) i (?:improve|work on|do better|change)|how (?:can|could|should) i improve)(?: (?:first|next|here|my applications|based on my rejections|for these applications))?[?!. ]*$/i.test(raw)) {
@@ -147,22 +229,13 @@ export function resolveFollowUp(
     return { decision: decide("manager", "improve_applications", note), note };
   }
 
-  if ((focus.lastScope || focus.lastAnswer) && asksSearchFocus(raw)) {
-    return {
-      decision: decide("manager", "general", "resolved from context: recommend search targets", {
-        graphKind: "whereToFocus",
-        industryOnly: asksIndustryFocus(raw),
-      }),
-      note: "resolved from context: recommend search targets",
-    };
-  }
-  // Test an explanation against the reviewed cohort; a new review or a bare
-  // filter still goes through the existing review flow.
+  // Hypothesis tests against the reviewed cohort beat generic explain-last meanings.
   if (!own && focus.lastScope && (focus.lastAnswer?.kind === "rejectionReview" || focus.lastGraphKind === "whatWentWrong") &&
       /\b(because|cause[ds]?|due to|reason|blame|factor|affect|driv(?:e|ing)|could it be|is it|was it|what if|do you think|the problem|responsible|liegt es an|wegen)\b/i.test(raw) &&
       !/^(?:please\s+)?(?:draft|write|learn|schedule|move|show|list|review|filter|search)\b/i.test(raw) &&
       !isStrictCreateApplicationCommand(raw) &&
-      !isLearningAsk(raw)) {
+      !isLearningAsk(raw) &&
+      !asksSearchFocus(raw)) {
     const industry = inferIndustry(rawNoCompany)?.name;
     const skill = extractSkills(raw)[0];
     const factor = industry || /\b(industr(?:y|ies)|sector|field|branche)\b/i.test(raw) ? "industry"
@@ -176,41 +249,15 @@ export function resolveFollowUp(
     };
   }
 
-  // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
-  // Never restate the review for search-target or learning asks.
-  if (
-    !own &&
-    isExplainLastQuestion(raw, focus, { companies }) &&
-    !isStrictCreateApplicationCommand(raw) &&
-    !asksSearchFocus(raw) &&
-    !isLearningAsk(raw) &&
-    !isPositionsAsk(raw)
-  ) {
-    if (
-      focus.lastGraphKind === "whatWentWrong" &&
-      /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&
-      !/\bpositions?\b/i.test(tEarly) &&
-      !/^(?:and|only|what about|how about|und)\s+[\w &.+-]{2,40}\??$/i.test(raw.trim())
-    ) {
-      return {
-        decision: decide("manager", "explain_last", "resolved from context: explain last review", {
-          kind: "rejectionReview",
-          ...(focus.lastScope ? { scope: focus.lastScope } : {}),
-        }),
-        note: "resolved from context: explain last review",
-      };
-    }
-    const industryHintEarly = inferIndustry(rawNoCompany);
-    const unknown =
-      /\bunknown industry\b|\bindustry not known\b|\bunbekannt\b/i.test(tEarly) ? "(unknown industry)" : null;
-    return {
-      decision: decide("manager", "explain_last", "resolved from context: explain last answer", {
-        kind: focus.lastAnswer?.kind ?? focus.lastGraphKind ?? undefined,
-        key: unknown ?? industryHintEarly?.name ?? undefined,
-        compare: /\bbetter|worse|compare|vs\b/i.test(tEarly),
-      }),
-      note: "resolved from context: explain last answer",
-    };
+  const meaning =
+    hints.meaning !== undefined
+      ? hints.meaning
+      : pickMeaning(meaningCandidates(raw, focus, { companies }), raw, companies)?.pick ?? null;
+
+  if (meaning) {
+    const fromMeaning = followUpFromMeaning(meaning, raw, focus, companies);
+    if (fromMeaning) return fromMeaning;
+    if (meaning.id === "specialist_command") return null;
   }
 
   // Self-contained requests skip the rest of follow-up resolution.
