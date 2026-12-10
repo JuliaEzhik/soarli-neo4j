@@ -141,10 +141,20 @@ async function topMatches(req: AgentRequest, ctx: AgentContext): Promise<AgentRe
 
   const hash = cvHash(profile.cvText, profile.prefs);
   const single = req.intent === "cv_tips";
-  const wanted = typeof req.args.jobId === "string" ? req.args.jobId : null;
+  const wanted =
+    typeof req.args.jobId === "string"
+      ? req.args.jobId
+      : typeof req.args.jobRef === "string"
+        ? req.args.jobRef
+        : typeof req.args.listRef === "string"
+          ? req.args.listRef
+          : null;
   const company = typeof req.args.company === "string" ? req.args.company : findCompanyMention(req.text, ctx.jobs.map((j) => j.company));
   let pool = [...ctx.jobs].sort((a, b) => (b.createdAt ?? b.postedAt) - (a.createdAt ?? a.postedAt));
-  if (single) pool = pool.filter((j) => (wanted ? j.id === wanted : company ? strip(j.company).toLowerCase() === strip(company).toLowerCase() : false));
+  if (wanted) pool = pool.filter((j) => j.id === wanted);
+  else if (single) {
+    pool = pool.filter((j) => (company ? strip(j.company).toLowerCase() === strip(company).toLowerCase() : false));
+  }
   pool = pool.slice(0, MAX_SCORED);
 
   const analyses: Array<{ job: Job; a: Analysis }> = [];

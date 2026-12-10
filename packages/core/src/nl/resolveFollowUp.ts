@@ -12,6 +12,7 @@ import { extractSkills } from "../skills.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention, isSpecialistCommand, maskCompanyMentions } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
+import { hasDeictic, ownIntent } from "./ownIntent.ts";
 import { resolvePositionTarget } from "./positionTarget.ts";
 import { asksIndustryFocus, asksSearchFocus, isLearningAsk } from "./registry.ts";
 import { hardRoute, scoreIntents } from "./score.ts";
@@ -87,6 +88,7 @@ export function resolveFollowUp(
   const companies = hints.companies ?? [];
   const rawNoCompany = maskCompanyMentions(raw, companies);
   const tEarly = normalizeText(raw);
+  const own = ownIntent(raw, companies).own;
 
   // Positions behind the last answer — before explain-last / elliptical industry filters.
   if (isPositionsAsk(raw) && (focus.lastAnswer || focus.lastScope) && isAnswerScopeFresh(focus.turnsSinceFocus)) {
@@ -156,7 +158,7 @@ export function resolveFollowUp(
   }
   // Test an explanation against the reviewed cohort; a new review or a bare
   // filter still goes through the existing review flow.
-  if (focus.lastScope && (focus.lastAnswer?.kind === "rejectionReview" || focus.lastGraphKind === "whatWentWrong") &&
+  if (!own && focus.lastScope && (focus.lastAnswer?.kind === "rejectionReview" || focus.lastGraphKind === "whatWentWrong") &&
       /\b(because|cause[ds]?|due to|reason|blame|factor|affect|driv(?:e|ing)|could it be|is it|was it|what if|do you think|the problem|responsible|liegt es an|wegen)\b/i.test(raw) &&
       !/^(?:please\s+)?(?:draft|write|learn|schedule|move|show|list|review|filter|search)\b/i.test(raw) &&
       !isStrictCreateApplicationCommand(raw) &&
@@ -177,6 +179,7 @@ export function resolveFollowUp(
   // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
   // Never restate the review for search-target or learning asks.
   if (
+    !own &&
     isExplainLastQuestion(raw, focus, { companies }) &&
     !isStrictCreateApplicationCommand(raw) &&
     !asksSearchFocus(raw) &&
@@ -209,6 +212,9 @@ export function resolveFollowUp(
       note: "resolved from context: explain last answer",
     };
   }
+
+  // Self-contained requests skip the rest of follow-up resolution.
+  if (own) return null;
 
   if (looksLikeTopicChange(raw, companies)) return null;
 
@@ -435,7 +441,8 @@ export function resolveFollowUp(
   // CV tips for “this role” / “that one” after Job Scout list or company focus.
   if (
     (focus.lastAgent === "jobScout" || focus.lastListItems.length > 0 || focus.lastCompany) &&
-    /\b(tweak|improve|strengthen|make).{0,24}\bcv\b|\bcv for (this|that) role\b|\bwhat to tweak on my cv\b/i.test(t)
+    ((/\b(tweak|improve|strengthen|make).{0,24}\bcv\b/i.test(t) && hasDeictic(raw)) ||
+      /\bcv for (this|that) role\b|\bwhat to tweak on my cv\b/i.test(t))
   ) {
     const company =
       focus.lastCompany ||

@@ -3,6 +3,14 @@ export * from "./registry.ts";
 export * from "./normalize.ts";
 export * from "./corpus.ts";
 export * from "./context.ts";
+export { APPLY_ASK, asksWhereToApply } from "./applyAsk.ts";
+export {
+  ownIntent,
+  hasLeadIn,
+  hasDeictic,
+  isElliptical,
+  type OwnIntent,
+} from "./ownIntent.ts";
 export { resolveFollowUp, type FollowUpResolution } from "./resolveFollowUp.ts";
 export {
   resolvePositionTarget,

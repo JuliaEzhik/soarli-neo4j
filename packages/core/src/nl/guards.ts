@@ -54,6 +54,14 @@ export function looksLikePastedLetter(text: string): boolean {
 export function reportsRejection(text: string): boolean {
   const t = text.trim();
   if (!REPORTS_REJECTION.test(t)) return false;
+  // Questions about rejections are not status reports ("which companies rejected me?").
+  if (
+    /\?\s*$/.test(t) &&
+    /^(?:which|who|how many|did|has|have|do|does|welche|wer|wie viele)\b/i.test(t) &&
+    !/\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\bi (got|was) rejected\b/i.test(t)
+  ) {
+    return false;
+  }
   // Diagnosis questions that happen to contain "rejected" are not status reports.
   if (
     /\b(why|how|what|where|pattern|improve|fewer|holding)\b/i.test(t) &&

@@ -11,6 +11,7 @@ import type {
   LastAnswerRow,
   LastAnswerSnapshot,
 } from "./nl/context.ts";
+import { asksWhereToApply } from "./nl/applyAsk.ts";
 import { maskCompanyMentions } from "./nl/guards.ts";
 import { isAnswerScopeFresh, scopePeriodLabel, type AnswerScope } from "./answerScope.ts";
 import { filterApplicationsByPeriod, parsePeriod, periodWindow, type ReviewPeriod } from "./period.ts";
@@ -78,12 +79,21 @@ export function describeOutcomeCounts(row: LastAnswerRow): string {
 export function isPositionsAsk(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
+  // "which positions can I apply to?" is Job Scout, not the applications behind the last answer.
+  if (asksWhereToApply(t)) return false;
   // "which positions should I focus on / target …" is search focus, not a list.
   if (/\b(more\s+)?focus(?:ed|ing)?\s+on\b|\btarget\b|\bprioriti\w*\b|\bkonzentrier\w*\b/i.test(t)) return false;
   // Follow-up specialist owns "which applications should I follow up on?".
   if (/\bfollow[- ]?up\b/i.test(t)) return false;
-  if (/\bwelche\s+(stellen|positionen|rollen)\b/i.test(t)) return true;
+  if (/\bwelche[nr]?\s+(stellen|positionen|rollen)\b/i.test(t)) return true;
   if (/\b(positions?|roles?|job titles?)\s+behind\b/i.test(t)) return true;
+  if (
+    /^(?:(?:and|so|und)\s+)?in\s+(?:which|what|welchen?)\s+(?:job\s+titles?|positions?|roles?|jobs?|stellen|positionen|rollen)\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
   if (
     /^(?:(?:and|so)\s+)?(?:which|what|show(?:\s+me)?|list)(?:\s+the)?\s+(?:job\s+titles?|positions?|roles?|jobs?|applications?)\b/i.test(
       t,
@@ -584,22 +594,31 @@ export function isExplainLastQuestion(
   const pronounBack =
     /\b(that|there|it|those|das|da|dort|breakdown|you just showed|industry breakdown)\b/i.test(t);
 
+  const kind = focus.lastAnswer.kind;
+  const rowAnswer = kind === "rejectionsByIndustry" || kind === "industryFocus";
+
   // Elliptical filter only (not a question about fit): leave for the filter rule.
   // After a rejection review, "and FinTech?" / "only Software" re-filters the report.
-  // After an industry breakdown, those phrases explain the named row instead.
+  // After an industry breakdown or focus ranking, those phrases explain the named row instead.
   // Never treat "and which positions?" as an industry filter.
   const ellipticalFilterOnly =
     /^(?:and|only|what about|how about|und)(?:\s+(?:for|about|bei))?\s+[\w &.+-]{2,40}\??$/i.test(raw.trim()) &&
     !/\b(better|worse|good|bad|fit|volume|field|most|mostly|think|mean|why|compare|few|passt|positions?|roles?|stellen|job titles?)\b/i.test(t);
 
-  if (ellipticalFilterOnly && focus.lastAnswer.kind !== "rejectionsByIndustry") return false;
-  // Bare industry filter after a breakdown still explains that row (mentionsKey).
-  if (ellipticalFilterOnly && focus.lastAnswer.kind === "rejectionsByIndustry" && mentionsKey) {
+  if (ellipticalFilterOnly && !rowAnswer) return false;
+  // Bare industry filter after a breakdown/ranking still explains that row (mentionsKey).
+  if (ellipticalFilterOnly && rowAnswer && mentionsKey) {
     return true;
   }
   if (ellipticalFilterOnly) return false;
   // A company name alone must not explain an industry row ("status of Wattwagen Mobility?").
   if (namesCompany && !mentionsKey && !pronounBack) return false;
+  // A bare "?" / and/or/so is not enough — need a row key, pronoun, or analytic cue.
+  const ANALYTIC_CUE =
+    /\b(field or just volume|just (?:applied|volume)|applied there the most|applied mostly|volume|the field|mostly|the most|applied there|am meisten|einfach|oder habe ich|better|worse|compare|vs|do you think|does that mean|mean that|the problem|liegt es an|heißt das|bedeutet das|passt nicht|too (?:few|early)|enough data|small sample|a pattern|just luck|coincidence|bad (?:field|industry)|good (?:field|industry)|worth it)\b/i;
+  const LEAD_IN_QUESTION =
+    /^(?:(?:and|so|but|also|und)\s+)?(?:why|is it|is that|was it|was that|does that|do you think|really|how come|what about|how about|and what about|so what|warum|wieso)\b/i;
+  if (!mentionsKey && !pronounBack && !ANALYTIC_CUE.test(t) && !LEAD_IN_QUESTION.test(raw.trim())) return false;
   return questiony || mentionsKey || pronounBack;
 }
 

@@ -43,8 +43,24 @@ import { detectGraphRead, formatCompanyFromApplications, readGraphForChat } from
 import { mirrorApplicationsToGraph } from "./graphMirror.ts";
 import { companyHints, hasPendingTrackerFlow, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
+import type { JobScoutData } from "./specialists/jobScout.ts";
 import { appendRun } from "./traceLog.ts";
 import { analyzeReview, applicationAdvice, recommendSearchTargets } from "./reviewAnalysis.ts";
+
+function stripDemoCompany(company: string): string {
+  return company.replace(/\s*\(demo\)\s*$/i, "").trim();
+}
+
+/** Job Scout matches as focus list items (not reply chips). */
+function jobScoutListItems(results: AgentResult[]): Array<{ label: string; ref: string; company: string }> {
+  const data = results.find((r) => r.agent === "jobScout" && r.ok)?.data as JobScoutData | null | undefined;
+  if (!data?.matches?.length) return [];
+  return data.matches.map((m) => ({
+    label: `${m.title} — ${stripDemoCompany(m.company)}`,
+    ref: m.jobId,
+    company: stripDemoCompany(m.company),
+  }));
+}
 
 export interface ManagerRequest {
   text: string;
@@ -1189,11 +1205,13 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         };
       }
     | undefined;
+  const scoutItems = jobScoutListItems(results);
   let focus = updateFocusFromTurn({
     prev: focusAfterClarifyResolved(ctx.legacy?.runtime?.conversationFocus) ?? ctx.legacy?.runtime?.conversationFocus,
     primary,
     graphKind: graphKindArg === "whatWentWrong" || graphKindArg === "whereToFocus" || graphKindArg === "whatToLearnNext" || graphKindArg === "everythingForCompany" || graphKindArg === "alreadyApplied" || graphKindArg === "rejectionsByIndustry" ? graphKindArg : null,
     replyChoices: reply.rich?.kind === "choices" ? reply.rich.choices : undefined,
+    ...(scoutItems.length ? { listItems: scoutItems } : {}),
     period:
       (typeof decision.args.period === "string" ? decision.args.period : null) ||
       lcPayload?.scope?.period ||

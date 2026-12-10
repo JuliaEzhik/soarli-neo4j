@@ -1,6 +1,6 @@
 # Soarli paraphrase eval report
 
-Generated: 2026-12-10T11:06:49.371Z
+Generated: 2026-12-10T13:57:04.718Z
 
 ## Summary
 

@@ -5,6 +5,7 @@ import {
   createApplication,
   extractProfileFacts,
   isAnswerScopeFresh,
+  isElliptical,
   ROUTES,
   todayIso,
   type Application,
@@ -1325,15 +1326,8 @@ async function hybridAssistantReply(input: TurnInput): Promise<string> {
   return out.text.trim();
 }
 
-function isShortTrackerFollowUp(text: string): boolean {
-  const t = text.trim();
-  if (!t) return false;
-  const words = t.split(/\s+/).filter(Boolean);
-  if (words.length > 8) return false;
-  return (
-    /\?$/.test(t) ||
-    /^(?:and|so|which|what|und|welche|was)\b/i.test(t)
-  );
+function isShortTrackerFollowUp(text: string, companies: string[] = []): boolean {
+  return isElliptical(text, companies);
 }
 
 /** Rebuild interview pending state when React runtime was lost but the last chat turn still asked for role/company/date. */
@@ -2449,7 +2443,10 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
   if (parsed.kind === "other") {
     const focus = runtimeAfterDrop.conversationFocus;
     if (
-      isShortTrackerFollowUp(trimmed) &&
+      isShortTrackerFollowUp(
+        trimmed,
+        (input.applications ?? []).map((a) => a.company_name).filter(Boolean),
+      ) &&
       focus &&
       isAnswerScopeFresh(focus.turnsSinceFocus) &&
       (focus.lastAnswer || focus.lastScope)
