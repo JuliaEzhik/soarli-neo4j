@@ -98,6 +98,13 @@ flowchart TB
 
 ## Relate — local shared memory
 
+## How it uses Relate
+
+- **Mode:** directory. The demo graph is committed as the markdown directory `relate-store/`. In the browser, the app keeps each user's graph in persistent browser storage (OPFS, `opfs://soarli`) and falls back to memory only if OPFS can't be opened.
+- **Why this mode:** a directory keeps the demo graph inspectable in the repo and with the `relate` CLI, and OPFS keeps personal data on the user's device between visits.
+- **What the graph models:** applications, jobs, companies, industries, roles, skills, stages, rejections, interview notes, insights and courses, linked so insights point to the rejections that support them.
+- **Where the data lives:** `relate-store/` in this repo (fictional demo user Mira Beispiel). Real user graphs stay in the browser's OPFS and are never committed.
+
 Built on Soarli (**#BuildHybridAI**). Relate hackathon work starts after commit `e1b7f32` (graph module from `3ef27e1` onward).
 
 **Context, connected:** applications, rejections, stages, skills, courses, and **Insights** live in a property graph. The Manager traces **read from graph** / **wrote to graph** with the Cypher statement name.
