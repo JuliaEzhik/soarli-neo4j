@@ -6,8 +6,9 @@ import type { Application } from "./tracker.ts";
 import { inferIndustry, inferRoleFamily } from "./graph/taxonomy.ts";
 import type { InsightLevel } from "./graph/types.ts";
 import type { ConversationFocus, LastAnswerRow, LastAnswerSnapshot } from "./nl/context.ts";
-import { isAnswerScopeFresh } from "./answerScope.ts";
-import { filterApplicationsByPeriod, parsePeriod, type ReviewPeriod } from "./period.ts";
+import { isAnswerScopeFresh, scopePeriodLabel, type AnswerScope } from "./answerScope.ts";
+import { filterApplicationsByPeriod, parsePeriod, periodWindow, type ReviewPeriod } from "./period.ts";
+import { isLearningAsk } from "./nl/registry.ts";
 
 const UNKNOWN = "(unknown industry)";
 
@@ -149,15 +150,147 @@ function pct(rate: number): string {
 function displayIndustry(key: string, row?: LastAnswerRow): string {
   if (key !== UNKNOWN) return key;
   const cos = (row?.companies ?? []).slice(0, 4);
-  if (cos.length) return `Industry not known (${row?.rejections ?? 0} — ${cos.join(", ")})`;
+  if (cos.length) return `Industry not known (${row?.applications ?? 0} — ${cos.join(", ")})`;
   return "Industry not known";
 }
 
 function lineForRow(row: LastAnswerRow): string {
-  const level = evidenceLevelFromCount(row.rejections);
-  const label = evidenceLabelPlain(level);
   const name = displayIndustry(row.key, row);
-  return `**${name}** — ${row.rejections} rejection${row.rejections === 1 ? "" : "s"} of ${row.applications} application${row.applications === 1 ? "" : "s"} (${pct(row.rate)}) · ${label}`;
+  const base = `**${name}** — ${row.rejections} rejection${row.rejections === 1 ? "" : "s"} of ${row.applications} application${row.applications === 1 ? "" : "s"} (${pct(row.rate)})`;
+  // No evidence pill on a zero count.
+  if (row.rejections <= 0) return base;
+  const label = evidenceLabelPlain(evidenceLevelFromCount(row.rejections));
+  return `${base} · ${label}`;
+}
+
+/** Rank industries in scope by interview/offer rate (not saved fit score). */
+export function rankIndustriesByOutcome(
+  apps: Application[],
+  scope: Pick<AnswerScope, "period"> & { applicationIds?: string[] },
+  now = Date.now(),
+): { text: string; snapshot: LastAnswerSnapshot; chips: Array<{ id: string; label: string; value: string }> } {
+  const period = (scope.period as ReviewPeriod) || "all history";
+  const snap = buildIndustryBreakdown(apps, { period, now });
+  // Prefer the answer-scope id set when present so counts match the conversation.
+  const idSet = scope.applicationIds?.length ? new Set(scope.applicationIds) : null;
+  const rows: LastAnswerRow[] = [];
+  for (const r of snap.rows) {
+    if (!idSet) {
+      rows.push(r);
+      continue;
+    }
+    const applicationIds = (r.applicationIds ?? []).filter((id) => idSet.has(id));
+    if (!applicationIds.length) continue;
+    const subset = apps.filter((a) => applicationIds.includes(a.id));
+    const rejections = subset.filter((a) => a.status === "rejected").length;
+    const open = subset.filter((a) => a.status !== "rejected" && a.status !== "withdrawn").length;
+    const reached = subset.filter((a) => reachedInterview(a)).length;
+    rows.push({
+      key: r.key,
+      applications: applicationIds.length,
+      rejections,
+      open,
+      reachedInterview: reached,
+      rate: applicationIds.length ? rejections / applicationIds.length : 0,
+      applicationIds,
+      rejectionIds: subset.filter((a) => a.status === "rejected").map((a) => a.id),
+      companies: [...new Set(subset.map((a) => a.company_name))],
+    });
+  }
+
+  const known = rows.filter((r) => r.key !== UNKNOWN);
+  const unknown = rows.filter((r) => r.key === UNKNOWN);
+  known.sort(
+    (a, b) =>
+      b.reachedInterview / Math.max(1, b.applications) - a.reachedInterview / Math.max(1, a.applications) ||
+      b.reachedInterview - a.reachedInterview ||
+      a.key.localeCompare(b.key),
+  );
+  const ranked: LastAnswerRow[] = [...known, ...unknown].map((r) => ({
+    ...r,
+    industry: r.key === UNKNOWN ? undefined : r.key,
+    rate: r.applications > 0 ? r.reachedInterview / r.applications : 0,
+  }));
+  const totals = ranked.reduce(
+    (acc, r) => {
+      acc.applications += r.applications;
+      acc.rejections += r.rejections;
+      acc.open += r.open;
+      return acc;
+    },
+    { applications: 0, rejections: 0, open: 0 },
+  );
+
+  const snapshot: LastAnswerSnapshot = {
+    kind: "industryFocus",
+    period,
+    rows: ranked,
+    totals: {
+      ...totals,
+      rate: totals.applications > 0 ? totals.rejections / totals.applications : 0,
+    },
+    applicationIds: ranked.flatMap((r) => r.applicationIds ?? []),
+    rejectionIds: ranked.flatMap((r) => r.rejectionIds ?? []),
+    at: now,
+  };
+
+  const top = known[0];
+  const thinPeriod = period !== "all history" && (!top || top.reachedInterview <= 1);
+  let lead: string;
+  if (!top || totals.applications === 0) {
+    lead = "I can’t pick an industry from this period yet — there aren’t enough applications with a known industry.";
+  } else if (thinPeriod) {
+    lead = `Too early to pick an industry from the ${scopePeriodLabel({ period } as AnswerScope).toLowerCase()}: only **${top.key}** reached an interview (${top.reachedInterview} of ${top.applications} sent).`;
+  } else if (top.reachedInterview === 0) {
+    lead = `No industry in this period has reached an interview or offer yet (${totals.applications} applications sent).`;
+  } else {
+    const label = evidenceLabelPlain(evidenceLevelFromCount(top.reachedInterview));
+    lead = `**${top.key}** is where you reach interviews most: ${top.reachedInterview} of ${top.applications} applications · ${label}.`;
+  }
+
+  const list = ranked.map((r) => {
+    const name = displayIndustry(r.key, r);
+    const reached = `${r.reachedInterview} of ${r.applications} reached interview/offer`;
+    const rej = r.rejections ? `${r.rejections} rejected` : null;
+    const open = r.open ? `${r.open === r.applications && !r.rejections && !r.reachedInterview ? "still open" : `${r.open} open`}` : null;
+    const thin = r.applications < 3 ? " (too few to compare)" : "";
+    const bits = [reached, rej, open].filter(Boolean).join(", ");
+    const pill =
+      r.reachedInterview > 0
+        ? ` · ${evidenceLabelPlain(evidenceLevelFromCount(r.reachedInterview))}`
+        : "";
+    return `- **${name}** — ${bits}${pill}${thin}`;
+  });
+
+  const caveat = thinPeriod
+    ? "Rejection counts alone don't rule an industry out."
+    : "These are outcomes so far, not a prediction.";
+
+  const win = periodWindow(period, now);
+  const scopeLine =
+    period === "all history"
+      ? `All history · ${totals.applications} applications`
+      : `${scopePeriodLabel({ period } as AnswerScope)} · ${totals.applications} applications · ${win.sentLabel} · by the date you applied`;
+
+  const text = [lead, list.length ? list.join("\n") : "", caveat, scopeLine].filter(Boolean).join("\n\n");
+
+  const topKnown = known[0]?.key;
+  const chips: Array<{ id: string; label: string; value: string }> = [];
+  if (period !== "all history") {
+    chips.push({
+      id: "industry-all-history",
+      label: "Compare all history",
+      value: "Which industry should I focus on across all history?",
+    });
+  }
+  if (topKnown && topKnown !== UNKNOWN) {
+    chips.push({
+      id: "show-industry",
+      label: `Show ${topKnown} applications`,
+      value: `Show ${topKnown} applications`,
+    });
+  }
+  return { text, snapshot, chips };
 }
 
 export const INDUSTRY_BREAKDOWN_CHIPS = [
@@ -214,6 +347,8 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
   if (!raw) return false;
   // Strict create commands are never explain-last.
   if (isStrictCreateApplicationCommand(raw)) return false;
+  // Learning and industry-focus asks must never fire just because the text ends in "?".
+  if (isLearningAsk(raw)) return false;
 
   const t = raw.toLowerCase();
   const questiony =

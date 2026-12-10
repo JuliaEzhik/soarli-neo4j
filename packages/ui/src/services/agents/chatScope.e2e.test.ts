@@ -4,6 +4,7 @@
  */
 import {
   MemoryAgentStore,
+  buildMiraApplications,
   changeStatus,
   createApplication,
   migrateApplicationNotes,
@@ -19,6 +20,7 @@ import { runManager } from "./manager.ts";
 import { AGENT_REGISTRY } from "./registry.ts";
 
 const NOW_DEC9 = new Date("2026-12-09T12:00:00Z");
+const NOW_DEC10 = new Date("2026-12-10T12:00:00Z");
 const NOW_DEC16 = new Date("2026-12-16T12:00:00Z");
 
 const RUNTIME: AssistantRuntimeState = {
@@ -420,7 +422,7 @@ describe("chatScope.e2e (Phase 7)", () => {
     expect(wider.reply.text).toContain("All history · 2 of 3");
   });
 
-  it.each([false, true])("compares industries instead of replaying the review (saved fit: %s)", async saved => {
+  it.each([false, true])("ranks industries by outcomes instead of replaying the review (saved fit: %s)", async saved => {
     const applications = ["Software", "Energy", "Energy", "Logistics"].map((industry, i) => ({
       ...createApplication({ company_name: "Acme", vacancy_title: i === 1 ? "Analyst" : "Designer",
         applied_on: i === 3 ? "2026-09-01" : "2026-12-03", job_description: industry,
@@ -434,10 +436,14 @@ describe("chatScope.e2e (Phase 7)", () => {
     const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
     const answer = await runManager({ text: "what is the strongest match for me industry wise?" }, withFocus(c, review));
     expect(answer.runtime?.conversationFocus?.lastGraphKind).toBe("whereToFocus");
+    expect(answer.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
     expect(answer.reply.text).toContain("Last 30 days · 3 applications");
-    expect(answer.reply.text).not.toMatch(/What the rejections show|Logistics/);
-    expect(answer.reply.text).toMatch(saved ? /^\*\*Energy\*\*.*85%/ : /^\*\*Software\*\*.*interview signal/);
-    expect(answer.reply.text).toContain(saved ? "2 of 2 scored" : "1 of 1 reached interview or offer");
+    expect(answer.reply.text).toMatch(/only \*\*Software\*\* reached an interview/);
+    expect(answer.reply.text).toContain("1 of 1 reached interview/offer");
+    expect(answer.reply.text).toContain("Energy");
+    expect(answer.reply.text).not.toMatch(/What the rejections show|Logistics|position:/);
+    if (saved) expect(answer.reply.text).toMatch(/saved CV-to-posting fit is highest for Energy \(85%/);
+    else expect(answer.reply.text).not.toMatch(/85%|2 of 2 scored/);
   });
 
   it.each([false, true])("answers improvement follow-ups inside the displayed industry list (chip: %s)", async chip => {
@@ -795,5 +801,125 @@ describe("chatScope.e2e (Phase 7)", () => {
       }
       if (out.runtime) c.legacy = { runtime: out.runtime, recentMessages: [...(c.legacy?.recentMessages ?? []), out.reply] };
     }
+  });
+
+  it("ranks industries by outcomes after a 30-day review (Mira + Siemens)", async () => {
+    const siemens = changeStatus(
+      {
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          applied_on: "2026-12-05",
+          job_description: "Product Manager role at Siemens AG",
+          status: "applied",
+          now: NOW_DEC10,
+        }),
+        id: "siemens_pm",
+      },
+      "rejected",
+      { date: "2026-12-08", now: NOW_DEC10, result: "fail" },
+    );
+    const c = ctx({ applications: [...buildMiraApplications(), siemens], now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
+    expect(industry.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
+    expect(industry.reply.text).toMatch(/Too early to pick an industry|only \*\*Software\*\*/i);
+    expect(industry.reply.text).toMatch(/Software|FinTech|Logistics|Mobility|Industry not known/i);
+    expect(industry.reply.text).toMatch(/of \d+ reached interview\/offer/);
+    expect(industry.reply.text).not.toMatch(/position:/i);
+    expect(industry.reply.text).toMatch(/Last 30 days/);
+    const chip = industry.reply.rich?.kind === "choices"
+      ? industry.reply.rich.choices.find((x) => x.id === "industry-all-history" || /all history/i.test(x.label))
+      : undefined;
+    expect(chip?.value).toMatch(/industry/i);
+    expect(chip?.value).not.toMatch(/roles/i);
+
+    const all = await runManager(
+      { text: chip?.value ?? "Which industry should I focus on across all history?" },
+      withFocus(c, industry),
+    );
+    expect(all.reply.text).toMatch(/\*\*Logistics\*\*.*4 of 6|reach interviews most/i);
+    expect(all.reply.text).toMatch(/Software.*2 of 1[01]/i);
+    expect(all.reply.text).not.toMatch(/position:/i);
+    expect(all.reply.text).toMatch(/All history/);
+  });
+
+  it.each([
+    "which industry should I focus on?",
+    "which industries are best for me?",
+    "what industry fits me?",
+    "auf welche Branche sollte ich mich konzentrieren?",
+  ])("industry ask after a review does not replay it: %s", async phrase => {
+    const c = ctx({ applications: buildMiraApplications(), now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const out = await runManager({ text: phrase }, withFocus(c, review));
+    expect(out.reply.text).not.toMatch(/\*\*(All history|Last 30 days)\*\* · applications sent/);
+    expect(out.reply.text).not.toMatch(/What the rejections show|Clearest themes/);
+    expect(out.reply.text).not.toMatch(/position:/i);
+    expect(out.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
+  });
+
+  it.each([
+    "what should i learn to fit for this position?",
+    "what should I learn for this role?",
+    "what should I learn to fit these positions?",
+    "what should I learn next?",
+    "was soll ich als nächstes lernen?",
+  ])("learning ask after a review goes to Learning Coach: %s", async phrase => {
+    const c = ctx({ applications: buildMiraApplications(), now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const out = await runManager({ text: phrase }, withFocus(c, review));
+    expect(out.run.route.intent).not.toBe("explain_last");
+    expect(out.reply.text).not.toMatch(/\*\*(All history|Last 30 days)\*\* · applications sent/);
+    expect(out.reply.text).not.toMatch(/What the rejections show|Clearest themes/);
+    if (/this position|this role|these positions/i.test(phrase)) {
+      expect(out.run.route.intent === "ask_position_target" || out.run.agents.includes("learningCoach")).toBe(true);
+    } else {
+      expect(out.run.agents).toContain("learningCoach");
+    }
+  });
+
+  it("resolves this/these positions from the last search-targets answer", async () => {
+    const make = (id: string, day: string, title: string, company: string) =>
+      changeStatus(
+        {
+          ...createApplication({
+            company_name: company,
+            vacancy_title: title,
+            job_description: "Software analytics",
+            applied_on: day,
+            status: "applied",
+            now: NOW_DEC10,
+          }),
+          id,
+        },
+        "interviewing",
+        { now: NOW_DEC10 },
+      );
+    const c = ctx({
+      applications: [
+        make("p1", "2026-12-02", "Senior Data Analyst", "Kranich"),
+        make("p2", "2026-12-02", "Analytics Engineer", "ParcelFox"),
+        make("p3", "2026-12-03", "Senior / Staff Product Analyst", "Alexander Thamm"),
+      ],
+      now: NOW_DEC10,
+    });
+    const targets = await runManager({ text: "Which industries and roles should I target across all history?" }, c);
+    expect(targets.runtime?.conversationFocus?.lastAnswer?.kind).toBe("searchTargets");
+    expect(targets.runtime?.conversationFocus?.lastAnswer?.rows.length).toBeGreaterThanOrEqual(1);
+
+    const ask = await runManager({ text: "what should i learn to fit for this position?" }, withFocus(c, targets));
+    if ((targets.runtime?.conversationFocus?.lastAnswer?.rows.flatMap((r) => r.positions ?? []) ?? []).length > 1) {
+      expect(ask.run.route.intent).toBe("ask_position_target");
+      expect(ask.reply.text).toMatch(/Which position/i);
+      expect(ask.reply.rich?.kind).toBe("choices");
+    } else {
+      expect(ask.run.agents).toContain("learningCoach");
+      expect(ask.reply.text).toMatch(/Senior Data Analyst|Analytics Engineer|Product Analyst/i);
+    }
+
+    const plural = await runManager({ text: "what should I learn to fit these positions?" }, withFocus(c, targets));
+    expect(plural.run.agents).toContain("learningCoach");
+    expect(plural.reply.text).not.toMatch(/What the rejections show/);
   });
 });

@@ -20,6 +20,13 @@ export interface FocusOffer {
 
 export type LearningFeedbackPending = "rate" | "reason" | "format";
 
+/** One shown position from a search-target / industry answer (ids only). */
+export interface LastAnswerPosition {
+  applicationId: string;
+  title: string;
+  company: string;
+}
+
 /** One row from the last analytic answer (ids only — never CV/note text). */
 export interface LastAnswerRow {
   key: string;
@@ -31,11 +38,14 @@ export interface LastAnswerRow {
   companies?: string[];
   applicationIds?: string[];
   rejectionIds?: string[];
+  industry?: string;
+  roleFamily?: string;
+  positions?: LastAnswerPosition[];
 }
 
 /** Snapshot of the last analytic answer for local follow-ups. */
 export interface LastAnswerSnapshot {
-  kind: GraphReadKind | "learningPlan" | "rejectionReview";
+  kind: GraphReadKind | "learningPlan" | "rejectionReview" | "searchTargets" | "industryFocus";
   period?: string | null;
   rows: LastAnswerRow[];
   totals: { applications: number; rejections: number; open: number; rate: number };

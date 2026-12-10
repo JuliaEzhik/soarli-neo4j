@@ -2,12 +2,14 @@ import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/lea
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
 import { isExplainLastQuestion, isStrictCreateApplicationCommand } from "../industryBreakdown.ts";
+import { isAnswerScopeFresh } from "../answerScope.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import { extractSkills } from "../skills.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
-import { asksSearchFocus } from "./registry.ts";
+import { resolvePositionTarget } from "./positionTarget.ts";
+import { asksIndustryFocus, asksSearchFocus, isLearningAsk } from "./registry.ts";
 import { hardRoute, scoreIntents } from "./score.ts";
 
 export interface FollowUpResolution {
@@ -78,6 +80,49 @@ export function resolveFollowUp(
   if (!raw) return null;
   const companies = hints.companies ?? [];
   const tEarly = normalizeText(raw);
+
+  // Learning asks before search-focus / analyze / explain-last — never replay a review.
+  if (isLearningAsk(raw) && !isStrictCreateApplicationCommand(raw)) {
+    const inherited = isAnswerScopeFresh(focus.turnsSinceFocus) ? focus.lastScope : null;
+    const period = parsePeriod(raw) ?? inherited?.period ?? undefined;
+    const target = resolvePositionTarget(raw, focus);
+    if (target.kind === "ask") {
+      return {
+        decision: decide("manager", "ask_position_target", "resolved from context: which position for learning", {
+          question: target.question,
+          chips: target.chips,
+        }),
+        note: "resolved from context: which position for learning",
+      };
+    }
+    const targetArg =
+      target.kind === "one"
+        ? {
+            title: target.position.title,
+            company: target.position.company,
+            applicationId: target.position.applicationId,
+            industry: target.row.industry,
+            roleFamily: target.row.roleFamily,
+            applicationIds: target.row.applicationIds,
+          }
+        : target.kind === "all"
+          ? {
+              titles: target.positions.map((p) => p.title),
+              applicationIds: target.rows.flatMap((r) => r.applicationIds ?? []),
+              industries: [...new Set(target.rows.map((r) => r.industry).filter(Boolean))],
+              roleFamilies: [...new Set(target.rows.map((r) => r.roleFamily).filter(Boolean))],
+            }
+          : undefined;
+    return {
+      decision: decide("learningCoach", "recommend", "resolved from context: learning ask", {
+        ...(period ? { period } : {}),
+        ...(inherited && (!period || inherited.period === period) ? { scope: inherited } : {}),
+        ...(targetArg ? { target: targetArg } : {}),
+      }),
+      note: "resolved from context: learning ask",
+    };
+  }
+
   if (focus.lastScope && focus.lastAgent === "manager" &&
       (focus.lastGraphKind === "rejectionsByIndustry" || focus.lastGraphKind === "whatWentWrong") &&
       /^(?:(?:and|so)\s+)?(?:what (?:should|can|could) i (?:improve|work on|do better|change)|how (?:can|could|should) i improve)(?: (?:first|next|here|my applications|based on my rejections|for these applications))?[?!. ]*$/i.test(raw)) {
@@ -87,7 +132,10 @@ export function resolveFollowUp(
 
   if ((focus.lastScope || focus.lastAnswer) && asksSearchFocus(raw)) {
     return {
-      decision: decide("manager", "general", "resolved from context: recommend search targets", { graphKind: "whereToFocus" }),
+      decision: decide("manager", "general", "resolved from context: recommend search targets", {
+        graphKind: "whereToFocus",
+        industryOnly: asksIndustryFocus(raw),
+      }),
       note: "resolved from context: recommend search targets",
     };
   }
@@ -96,7 +144,8 @@ export function resolveFollowUp(
   if (focus.lastScope && (focus.lastAnswer?.kind === "rejectionReview" || focus.lastGraphKind === "whatWentWrong") &&
       /\b(because|cause[ds]?|due to|reason|blame|factor|affect|driv(?:e|ing)|could it be|is it|was it|what if|do you think|the problem|responsible|liegt es an|wegen)\b/i.test(raw) &&
       !/^(?:please\s+)?(?:draft|write|learn|schedule|move|show|list|review|filter|search)\b/i.test(raw) &&
-      !isStrictCreateApplicationCommand(raw)) {
+      !isStrictCreateApplicationCommand(raw) &&
+      !isLearningAsk(raw)) {
     const industry = inferIndustry(raw)?.name;
     const skill = extractSkills(raw)[0];
     const factor = industry || /\b(industr(?:y|ies)|sector|field|branche)\b/i.test(raw) ? "industry"
@@ -111,8 +160,8 @@ export function resolveFollowUp(
   }
 
   // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
-  // Never restate the review for search-target asks — those already resolved above via asksSearchFocus.
-  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw) && !asksSearchFocus(raw)) {
+  // Never restate the review for search-target or learning asks.
+  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw) && !asksSearchFocus(raw) && !isLearningAsk(raw)) {
     if (
       focus.lastGraphKind === "whatWentWrong" &&
       /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&

@@ -602,17 +602,45 @@ async function buildRecommendResult(
   };
 }
 
+function targetLead(args: Record<string, unknown> | undefined): string | null {
+  const target = args?.target;
+  if (!target || typeof target !== "object") return null;
+  const t = target as Record<string, unknown>;
+  if (typeof t.title === "string" && t.title.trim()) {
+    const company = typeof t.company === "string" && t.company.trim() ? t.company.trim() : null;
+    const industry = typeof t.industry === "string" && t.industry.trim() ? t.industry.trim() : null;
+    const where = [company, industry].filter(Boolean).join(", ");
+    return where
+      ? `For **${t.title.trim()}** roles (like ${where})…`
+      : `For **${t.title.trim()}** roles…`;
+  }
+  if (Array.isArray(t.titles) && t.titles.length) {
+    const names = t.titles.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 3);
+    if (names.length) return `For these roles (**${names.join("**, **")}**)…`;
+  }
+  return null;
+}
+
 async function recommend(req: AgentRequest, ctx: AgentContext): Promise<Result> {
   const text = String(req.text ?? "");
   const acceptThin = /\bstay with\b/i.test(text);
   const { scope, statedDefault } = resolveLearningScope(req, ctx);
-  return buildRecommendResult(ctx, {
+  const lead = targetLead(req.args);
+  const result = await buildRecommendResult(ctx, {
     intent: "recommend",
     screen: req.args?.screen === "learnNext",
     scope,
     statedDefault,
     acceptThin,
+    introNote: lead ?? undefined,
   });
+  if (lead && !result.data.plan.introNote) {
+    result.data.plan.introNote = lead;
+    result.text = formatLearningPlanMarkdown(result.data.plan, { forChat: true });
+  } else if (lead && result.data.plan.introNote && !result.text.startsWith(lead.slice(0, 12))) {
+    result.text = `${lead}\n\n${result.text}`;
+  }
+  return result;
 }
 
 function emptyData(plan: LearningPlan): LearningCoachData {

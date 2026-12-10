@@ -4,6 +4,11 @@ export * from "./normalize.ts";
 export * from "./corpus.ts";
 export * from "./context.ts";
 export { resolveFollowUp, type FollowUpResolution } from "./resolveFollowUp.ts";
+export {
+  resolvePositionTarget,
+  positionAskFromApps,
+  type PositionTarget,
+} from "./positionTarget.ts";
 export { scoreIntents, hardRoute, routeByScoredRules, type ScoredIntent } from "./score.ts";
 export {
   nanoRouterPrompt,

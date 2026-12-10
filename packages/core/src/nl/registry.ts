@@ -23,10 +23,45 @@ export function asksIndustryFit(text: string): boolean {
       /\b(which|what)\s+(industr(?:y|ies)|sectors?|fields?)\s+(suits?|fits?|matches?)\s+(me|my)\b/i.test(text));
 }
 
+/**
+ * Industry-only targeting (not industry+role combinations).
+ * "which industries and roles…" stays on the combination answer.
+ */
+export function asksIndustryFocus(text: string): boolean {
+  if (/\b(roles?|positions?|job titles?)\b/i.test(text) &&
+      /\b(industr(?:y|ies)|sectors?|fields?|branche)\b/i.test(text)) {
+    return false;
+  }
+  const industry = /\b(industr(?:y|ies)|sectors?|fields?|branche)\b/i.test(text);
+  const aim =
+    /\b(focus|focused|focusing|target|best|fit|fits|suits?|prioriti\w*|konzentrier\w*|passt)\b/i.test(text);
+  return industry && aim;
+}
+
+/** Learning Coach asks — never explain-last / rejection replay. */
+export function isLearningAsk(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (/\blearn(?:ing)? from (?:my )?rejections\b/i.test(t)) return false;
+  if (/\bimprove (?:based on my rejections|my (?:cv|resume|cover))\b/i.test(t)) return false;
+  if (/\bcover letter\b/i.test(t)) return false;
+  return (
+    /\b(learn|study|courses?|resources?|tips?)\b/i.test(t) ||
+    /\bskills?\s+i'?m\s+missing\b/i.test(t) ||
+    /\bwhat should i practise\b/i.test(t) ||
+    /\bto fit (?:for )?(?:this|these|that) (?:positions?|roles?)\b/i.test(t) ||
+    /\bto get (?:this|these) jobs?\b/i.test(t) ||
+    /\b(lernen|kurse|üben)\b/i.test(t) ||
+    /\bwas fehlt mir für diese stelle\b/i.test(t) ||
+    /\bwas soll ich(?: als nächstes)? lernen\b/i.test(t)
+  );
+}
+
 /** Search targeting rather than an industry rejection count or a CV edit. */
 export function asksSearchFocus(text: string): boolean {
-  if (asksIndustryFit(text)) return true;
+  if (asksIndustryFit(text) || asksIndustryFocus(text)) return true;
   if (/\b(cv|resume|cover letter|courses?|skills?|prep)\b/i.test(text)) return false;
+  if (isLearningAsk(text)) return false;
   if (/\bwhere (?:should i|to) focus\b|\bgetting traction\b|\bdeprioriti[sz]/i.test(text)) return true;
   const dim = /\b(industr(?:y|ies)|sectors?|roles?|positions?|job titles?|fields?)\b/i.test(text);
   // Match focus/focused/focusing and casual "more focused on".

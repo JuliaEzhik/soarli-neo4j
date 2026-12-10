@@ -1,6 +1,7 @@
 import {
   AGENT_META,
   asksIndustryFit,
+  asksIndustryFocus,
   buildAnswerScope,
   buildClarification,
   buildIndustryBreakdown,
@@ -419,15 +420,37 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
       ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies })
       : null;
+  if (earlyFollow?.decision.intent === "ask_position_target") {
+    const question = typeof earlyFollow.decision.args.question === "string"
+      ? earlyFollow.decision.args.question
+      : "Which position should I plan for?";
+    const chips = Array.isArray(earlyFollow.decision.args.chips)
+      ? (earlyFollow.decision.args.chips as Array<{ id: string; label: string; value: string }>)
+      : [];
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: question,
+      intent: "ask_position_target",
+      reason: earlyFollow.note,
+      source: "context",
+      rich: chips.length ? { kind: "choices", choices: chips } : undefined,
+      focus: updateFocusFromTurn({
+        prev: focusIn,
+        primary: { agent: "manager", intent: "ask_position_target", ok: true, args: earlyFollow.decision.args },
+        graphKind: focusIn?.lastGraphKind ?? null,
+        scope: focusIn?.lastScope ?? null,
+        lastAnswer: focusIn?.lastAnswer ?? null,
+      }),
+    });
+  }
   if ((earlyFollow?.decision.intent === "analyze_review" || earlyFollow?.decision.intent === "improve_applications") && focusIn?.lastScope) {
     const { intent, args, reason } = earlyFollow.decision;
     const analysis = intent === "improve_applications" ? await applicationAdvice(ctx, focusIn.lastScope)
       : await analyzeReview(ctx, focusIn.lastScope, args);
     return managerDirectOutcome({ ...req, text }, ctx, {
-      text: analysis, intent, args, reason, source: "context",
+      text: analysis.text, intent, args, reason, source: "context",
       focus: updateFocusFromTurn({
         prev: focusIn, primary: { agent: "manager", intent, ok: true, args },
-        graphKind: focusIn.lastGraphKind, scope: focusIn.lastScope, lastAnswer: focusIn.lastAnswer,
+        graphKind: focusIn.lastGraphKind, scope: focusIn.lastScope, lastAnswer: analysis.snapshot,
       }),
     });
   }
@@ -439,23 +462,32 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       apps: ctx.applications, period, now: ctx.now.getTime(), source: "review",
       industry: inherited?.industry, company: inherited?.company,
     });
-    const advice = await recommendSearchTargets(ctx, scope, asksIndustryFit(text));
+    const industryOnly = Boolean(earlyFollow.decision.args.industryOnly) || asksIndustryFocus(text) || asksIndustryFit(text);
+    const advice = await recommendSearchTargets(ctx, scope, { industryOnly });
+    const richChoices = advice.chips?.length
+      ? advice.chips
+      : scope.period !== "all history"
+        ? [{
+            id: "target-all-history",
+            label: "Compare all history",
+            value: industryOnly
+              ? "Which industry should I focus on across all history?"
+              : "Which industries and roles should I target across all history?",
+          }]
+        : undefined;
     return managerDirectOutcome({ ...req, text }, ctx, {
-      text: advice,
+      text: advice.text,
       intent: "general",
       reason: earlyFollow.note,
       source: "context",
-      args: { graphKind: "whereToFocus" },
-      rich: scope.period !== "all history"
-        ? { kind: "choices", choices: [{ id: "target-all-history", label: "Compare all history", value: asksIndustryFit(text)
-          ? "Which industry fits me best across all history?" : "Which industries and roles should I target across all history?" }] }
-        : undefined,
+      args: { graphKind: "whereToFocus", industryOnly },
+      rich: richChoices?.length ? { kind: "choices", choices: richChoices } : undefined,
       focus: updateFocusFromTurn({
         prev: focusIn,
-        primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus" } },
+        primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus", industryOnly } },
         graphKind: "whereToFocus",
         scope,
-        lastAnswer: focusIn.lastAnswer,
+        lastAnswer: advice.snapshot,
       }),
     });
   }
@@ -588,17 +620,13 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         args: decision.args,
       });
     }
+    // Never re-print a rejection review for explain_last — ask with chips instead.
     if (focusPrev?.lastScope && (focusPrev.lastGraphKind === "whatWentWrong" || decision.args.kind === "rejectionReview")) {
       const period = (focusPrev.lastScope.period as ReviewPeriod) || "all history";
-      let apps = ctx.applications;
-      if (focusPrev.lastScope.industry) {
-        const want = focusPrev.lastScope.industry;
-        apps = apps.filter((a) => inferIndustry(`${a.company_name} ${a.job_description} ${a.vacancy_title}`)?.name === want);
-      }
-      const report = rejectionReport(apps, period, ctx.now.getTime());
+      const periodLabel = period === "last week" ? "Last week" : period === "last 30 days" ? "Last 30 days" : "All history";
       const focus = updateFocusFromTurn({
         prev: focusPrev,
-        primary: { agent: "manager", intent: "explain_last", ok: true, args: decision.args, handoffs: [], choices: [] },
+        primary: { agent: "manager", intent: "clarify", ok: true, args: decision.args, handoffs: [], choices: [] },
         graphKind: "whatWentWrong",
         period,
         scope: focusPrev.lastScope,
@@ -606,9 +634,17 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         now: Date.now(),
       });
       return managerDirectOutcome({ ...req, text }, ctx, {
-        text: report,
-        intent: "explain_last",
-        reason: decision.reason || "explain last review",
+        text: "What should we look at next for this review?",
+        intent: "clarify",
+        reason: "explain_last without a snapshot answer — chips instead of replaying the review",
+        rich: {
+          kind: "choices",
+          choices: [
+            { id: "improve", label: "What should I improve?", value: "What should I improve based on my rejections?" },
+            { id: "learn", label: "What should I learn next?", value: "What should I learn next?" },
+            { id: "rereview", label: `Review again (${periodLabel})`, value: `Review my rejections for ${periodLabel}` },
+          ],
+        },
         focus,
         source: decision.source,
         args: decision.args,
@@ -694,6 +730,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       : null);
 
   let targetScope: AnswerScope | undefined;
+  let searchAnswer: Awaited<ReturnType<typeof recommendSearchTargets>> | null = null;
   if (graphKind === "whereToFocus") {
     const inherited = isAnswerScopeFresh(focusIn?.turnsSinceFocus) ? focusIn?.lastScope : null;
     const period = parsePeriod(text) ?? inherited?.period ?? "all history";
@@ -701,7 +738,10 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       apps: ctx.applications, period, now: ctx.now.getTime(), source: "review",
       industry: inherited?.industry, company: inherited?.company,
     });
-    graphText = await recommendSearchTargets(ctx, targetScope, asksIndustryFit(text));
+    const industryOnly =
+      Boolean(decision.args.industryOnly) || asksIndustryFocus(text) || asksIndustryFit(text);
+    searchAnswer = await recommendSearchTargets(ctx, targetScope, { industryOnly });
+    graphText = searchAnswer.text;
   }
 
   // Industry breakdown: always from tracker applications (apps + rejections + rates).
@@ -798,13 +838,13 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         choices: [],
       },
       graphKind,
-      lastAnswer: industrySnapshot,
+      lastAnswer: searchAnswer?.snapshot ?? industrySnapshot,
       scope: scope ?? null,
       period: industrySnapshot?.period ?? scope?.period ?? null,
       replyChoices:
         graphKind === "rejectionsByIndustry"
           ? INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value }))
-          : undefined,
+          : searchAnswer?.chips,
       now: Date.now(),
     });
     return managerDirectOutcome({ ...req, text }, ctx, {
@@ -813,13 +853,9 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       reason: decision.reason || `local ${graphKind}`,
       rich:
         graphKind === "rejectionsByIndustry"
-          ? {
-              kind: "choices",
-              choices: INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value })),
-            }
-          : targetScope && targetScope.period !== "all history"
-            ? { kind: "choices", choices: [{ id: "target-all-history", label: "Compare all history", value: asksIndustryFit(text)
-              ? "Which industry fits me best across all history?" : "Which industries and roles should I target across all history?" }] }
+          ? { kind: "choices", choices: INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value })) }
+          : searchAnswer?.chips?.length
+            ? { kind: "choices", choices: searchAnswer.chips }
             : undefined,
       focus,
       source: decision.source,
