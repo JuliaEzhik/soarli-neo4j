@@ -3,12 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-describe("AgentChip and choice chip styles", () => {
+describe("Reply footer and choice chip styles", () => {
   const cssPath = join(dirname(fileURLToPath(import.meta.url)), "../../styles/app.css");
   const css = readFileSync(cssPath, "utf8");
 
-  it("never clips long labels like Learning Coach (wrap, not ellipsis)", () => {
-    const block = css.match(/\.jw-agent-chip\s*\{[^}]+\}/)?.[0] ?? "";
+  it("never clips long via labels like Learning Coach (wrap, not ellipsis)", () => {
+    const block = css.match(/\.jw-reply-foot\s*\{[^}]+\}/)?.[0] ?? "";
     expect(block).toMatch(/white-space:\s*normal/);
     expect(block).toMatch(/overflow-wrap:\s*anywhere/);
     expect(block).not.toMatch(/text-overflow:\s*ellipsis/);

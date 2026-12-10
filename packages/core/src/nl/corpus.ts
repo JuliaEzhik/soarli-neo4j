@@ -53,6 +53,10 @@ graph/whatWentWrong | Analysiere meine Absagen der letzten Woche
 graph/rejectionsByIndustry | which industries reject me most
 graph/rejectionsByIndustry | am i getting more nos in fintech than in health?
 graph/whereToFocus | where should I focus my search
+graph/whereToFocus | so which industry and positions i can be more focus on
+graph/whereToFocus | which positions i should be more focused on?
+graph/whereToFocus | what is the strongest match for me industry wise?
+graph/whereToFocus | which sector suits my background best?
 graph/whereToFocus | which kind of roles am I actually getting traction in?
 graph/whatToLearnNext | what should i learn next
 graph/whatToLearnNext | what skills would help me most right now

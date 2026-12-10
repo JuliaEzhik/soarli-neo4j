@@ -16,6 +16,8 @@ export * from "./applicationNotes.ts";
 export * from "./answerScope.ts";
 export * from "./industryBreakdown.ts";
 export * from "./rejectionReport.ts";
+export * from "./reply/soarliReply.ts";
+export * from "./reply/normalizeLegacy.ts";
 export * from "./period.ts";
 export * from "./periodEvidence.ts";
 export * from "./motivation.ts";

@@ -14,6 +14,28 @@ const pos = (terms: string[], weight: number, mode: SignalGroup["mode"] = "anyOf
 const neg = (terms: string[], weight: number, mode: SignalGroup["mode"] = "anyOf"): SignalGroup =>
   pos(terms, weight, mode);
 
+/** Compare sectors themselves, not open vacancies within one sector. */
+export function asksIndustryFit(text: string): boolean {
+  return /\b(industr(?:y|ies)|sectors?|fields?)\b/i.test(text) &&
+    !/\b(jobs?|vacanc(?:y|ies)|openings?|listings?|cover letter|draft|courses?)\b/i.test(text) &&
+    (/\b(best|strongest|closest|better|good)\b/i.test(text) &&
+      /\b(match(?:es)?|fits?|suited|suits?|aligned)\b/i.test(text) ||
+      /\b(which|what)\s+(industr(?:y|ies)|sectors?|fields?)\s+(suits?|fits?|matches?)\s+(me|my)\b/i.test(text));
+}
+
+/** Search targeting rather than an industry rejection count or a CV edit. */
+export function asksSearchFocus(text: string): boolean {
+  if (asksIndustryFit(text)) return true;
+  if (/\b(cv|resume|cover letter|courses?|skills?|prep)\b/i.test(text)) return false;
+  if (/\bwhere (?:should i|to) focus\b|\bgetting traction\b|\bdeprioriti[sz]/i.test(text)) return true;
+  const dim = /\b(industr(?:y|ies)|sectors?|roles?|positions?|job titles?|fields?)\b/i.test(text);
+  // Match focus/focused/focusing and casual "more focused on".
+  const aim =
+    /\bfocus|\btarget|\bprioriti|\bconcentrate|\bpursue|\bgo for\b|\bapply (?:to|for) more\b/i.test(text);
+  const ask = /\b(which|what|where|should|can i)\b/i.test(text);
+  return dim && aim && ask;
+}
+
 export const INTENT_REGISTRY: IntentDef[] = [
   {
     id: "chat.greeting",
@@ -176,11 +198,17 @@ export const INTENT_REGISTRY: IntentDef[] = [
     examples: [
       "where am I getting furthest",
       "which role types actually progress",
+      "which sectors and job titles should I target next",
+      "what sector is the best fit for my profile",
+      "which positions should I be more focused on",
       "should I deprioritise some sectors",
       "wo komme ich am weitesten",
       "worauf soll ich die suche legen",
     ],
-    positive: [pos(["where should i focus", "where to focus", "depriorit", "traction", "furthest", "konzentrier"], 0.85)],
+    positive: [pos(["where should i focus", "where to focus", "depriorit", "traction", "furthest", "konzentrier", "focused on", "more focused"], 0.85),
+      pos(["positions", "focus"], 0.9, "allOf"),
+      pos(["positions", "focused"], 0.9, "allOf"),
+      pos(["industry", "focus"], 0.9, "allOf")],
     negative: [neg(["cv tip", "cover letter", "course"], 0.6)],
   },
   {

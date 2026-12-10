@@ -24,7 +24,7 @@ const finite = (n: unknown): n is number => typeof n === "number" && Number.isFi
 const applicationDay = applicationAppliedDay;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-function fit(app: Application): number | null {
+export function savedApplicationFit(app: Application): number | null {
   const c = app.card;
   if (!c || c.hasFit === false || !finite(c.matchScore) || c.matchScore < 0 || c.matchScore > 100) return null;
   return c.hasFit || c.matchScore > 0 ? c.matchScore : null;
@@ -33,7 +33,7 @@ function fit(app: Application): number | null {
 const completedSteps = (app: Application) =>
   (app.interview_steps ?? []).filter(s => s.status === "complete" || s.status === "passed" || s.status === "failed");
 const progressStatus = (s: string | null) => s === "interviewing" || s === "offer";
-function progressed(app: Application): boolean {
+export function reachedInterviewOrOffer(app: Application): boolean {
   return progressStatus(app.status) || completedSteps(app).length > 0 ||
     (app.status_history ?? []).some(e => progressStatus(e.to_status) || progressStatus(e.from_status));
 }
@@ -141,7 +141,7 @@ function observationDetail(app: Application): string {
   const stageBit = stage === "cv_screen"
     ? "stopped before any interview was recorded (CV screening)"
     : `stopped after ${REJECTION_STAGE_SHORT[stage]}`;
-  const score = fit(app);
+  const score = savedApplicationFit(app);
   const scoreBit = score === null ? "No fit score saved" : `Fit score ${Math.round(score)}%`;
   const notes = quoteNotes(app);
   const evidence = notes ? `${scoreBit}. ${notes}` : `${scoreBit}. No notes saved`;
@@ -211,7 +211,7 @@ export function rejectionReport(apps: Application[], period: Period, now = Date.
   const { insights, inPeriodApps, undatedExcluded, rejectedInPeriod } =
     computePeriodInsightsFromApplications("local", apps, period, now);
   const rejected = rejectedInPeriod;
-  const progress = inPeriodApps.filter(a => a.status !== "rejected" && progressed(a));
+  const progress = inPeriodApps.filter(a => a.status !== "rejected" && reachedInterviewOrOffer(a));
   const open = inPeriodApps.filter(isOpen);
   const offers = inPeriodApps.filter(a => a.status === "offer");
   const sorted = sortInsights(insights);
@@ -228,7 +228,7 @@ export function rejectionReport(apps: Application[], period: Period, now = Date.
   const sentBits: string[] = [];
   sentBits.push(`${count(rejected.length, "rejection")}`);
   if (progress.length || offers.length) {
-    const reached = inPeriodApps.filter(a => progressed(a) && a.status !== "rejected").length;
+    const reached = progress.length;
     if (reached) sentBits.push(`${reached} reached interview/offer`);
   }
   if (open.length) sentBits.push(`${open.length} still open`);

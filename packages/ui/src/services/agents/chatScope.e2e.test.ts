@@ -353,6 +353,146 @@ describe("chatScope.e2e (Phase 7)", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([0, 3])("tests an industry hypothesis against the reviewed cohort (%i open Software applications)", async softOpen => {
+    const industries = ["Software", "Software", "Health", "Logistics", "FinTech",
+      ...Array<string>(softOpen).fill("Software"), ...Array<string>(4 - softOpen).fill("Health")];
+    const applications = industries.map((industry, i) => {
+      const a = { ...createApplication({ company_name: `Company ${i}`, vacancy_title: "Data Analyst",
+        job_description: industry, applied_on: "2026-12-03", status: "applied", now: NOW_DEC9 }), id: `app_${i}` };
+      return i < 5 ? changeStatus(a, "rejected", { now: NOW_DEC9 }) : a;
+    });
+    const c = ctx({ applications: [...applications, rejectApp({
+      company: "Older Software", title: "Data Analyst", applied: "2026-09-01", id: "outside",
+    })] });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const follow = await runManager({ text: "what you think could my rejections be because of the industry i applying?" }, withFocus(c, review));
+    expect(follow.run.route.intent).toBe("analyze_review");
+    expect(follow.reply.text).toContain("5 of 9 (56%)");
+    expect(follow.reply.text).toContain(softOpen ? "2 of 5 (40%)" : "2 of 2 (100%)");
+    expect(follow.reply.text).toContain(softOpen ? "no higher in Software" : "higher in Software");
+    expect(follow.reply.text).toContain("Possible pattern · 2 of 5");
+    expect(follow.reply.text).toContain("Pattern · 5 of 5");
+    expect(follow.reply.text).toContain("4 applications are still open");
+    expect(follow.reply.text).not.toContain("Clearest themes");
+  });
+
+  it("routes focused-on positions after a review instead of replaying it", async () => {
+    const make = (id: string, day: string, title: string) => ({
+      ...createApplication({ company_name: "Acme", vacancy_title: title, job_description: "Software",
+        applied_on: day, status: "applied", now: NOW_DEC9 }), id,
+    });
+    const c = ctx({ applications: [
+      changeStatus(make("hit", "2026-12-02", "Data Analyst"), "interviewing", { now: NOW_DEC9 }),
+      make("pending", "2026-12-02", "Product Manager"),
+      rejectApp({ id: "rej", company: "Acme", title: "Data Analyst", applied: "2026-12-03", job_description: "Software" }),
+    ] });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const out = await runManager({ text: "which positions i should be more focused on?" }, withFocus(c, review));
+    expect(out.runtime?.conversationFocus?.lastGraphKind).toBe("whereToFocus");
+    expect(out.reply.text).toMatch(/Data Analyst|interview|offer/i);
+    expect(out.reply.text).not.toMatch(/What the rejections show|Clearest themes/);
+  });
+
+  it.each([false, true])("recommends actual positions from the reviewed period (graph: %s)", async linked => {
+    const make = (id: string, day: string, title: string) => ({
+      ...createApplication({ company_name: "Acme", vacancy_title: title, job_description: "Software",
+        applied_on: day, status: "applied", now: NOW_DEC9 }), id,
+    });
+    const c = ctx({ applications: [
+      changeStatus(make("hit", "2026-12-02", "Data Analyst"), "interviewing", { now: NOW_DEC9 }),
+      make("pending", "2026-12-02", "Data Analyst"),
+      changeStatus(make("older", "2026-09-01", "Product Designer"), "offer", { now: NOW_DEC9 }),
+    ] });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const follow = withFocus(c, review);
+    if (linked) follow.graph = { run: vi.fn(async () => ({ rows: ["hit", "pending"].map(applicationId => ({
+      applicationId, industries: ["Energy"], roles: ["Data & Analytics"],
+    })), columns: [], stats: {} })) };
+    const out = await runManager({ text: "so which industry and positions i can be more focus on" }, follow);
+    expect(out.runtime?.conversationFocus?.lastGraphKind).toBe("whereToFocus");
+    expect(out.reply.text).toContain(linked ? "Energy" : "Software");
+    expect(out.reply.text).toContain("position: Data Analyst");
+    expect(out.reply.text).toContain("Last 30 days · 1 of 2");
+    expect(out.reply.text).toContain("One result is a lead to test");
+    expect(out.reply.text).not.toMatch(/Product Designer|What the rejections show/);
+    const wider = await runManager({ text: "Which industries and roles should I target across all history?" }, withFocus(follow, out));
+    expect(wider.reply.text).toContain("Product Designer");
+    expect(wider.reply.text).toContain("All history · 2 of 3");
+  });
+
+  it.each([false, true])("compares industries instead of replaying the review (saved fit: %s)", async saved => {
+    const applications = ["Software", "Energy", "Energy", "Logistics"].map((industry, i) => ({
+      ...createApplication({ company_name: "Acme", vacancy_title: i === 1 ? "Analyst" : "Designer",
+        applied_on: i === 3 ? "2026-09-01" : "2026-12-03", job_description: industry,
+        status: i === 0 ? "interviewing" : "rejected", now: NOW_DEC9,
+        card: saved ? { jobId: `${i}`, sourceId: "", title: "", url: "", company: "", location: "",
+          postedLabel: "", summary: "", missing: "", cvTip: "", hrContact: null, linkedinMessage: "",
+          matchScore: [64, 80, 90, 99][i]!, hasFit: true, matchBy: "LOCAL", applyUrl: "" } : null,
+      }), id: `app_${i}`,
+    }));
+    const c = ctx({ applications });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const answer = await runManager({ text: "what is the strongest match for me industry wise?" }, withFocus(c, review));
+    expect(answer.runtime?.conversationFocus?.lastGraphKind).toBe("whereToFocus");
+    expect(answer.reply.text).toContain("Last 30 days · 3 applications");
+    expect(answer.reply.text).not.toMatch(/What the rejections show|Logistics/);
+    expect(answer.reply.text).toMatch(saved ? /^\*\*Energy\*\*.*85%/ : /^\*\*Software\*\*.*interview signal/);
+    expect(answer.reply.text).toContain(saved ? "2 of 2 scored" : "1 of 1 reached interview or offer");
+  });
+
+  it.each([false, true])("answers improvement follow-ups inside the displayed industry list (chip: %s)", async chip => {
+    const make = (industry: string, i: number, applied = "2026-12-02") => rejectApp({
+      id: `app_${i}`, company: `Company ${i}`, title: "Data Analyst", job_description: industry, applied,
+    });
+    const c = ctx({ applications: [make("Software", 1), make("Software", 2),
+      ...[3,4].map(i => ({ ...make("Software", i), status: "applied" as const })),
+      make("FinTech", 5), make("Software", 6, "2026-09-01")] });
+    const table = await runManager({ text: "which industries reject me most in the last 30 days?" }, c);
+    const list = await runManager({ text: "Show Software applications" }, withFocus(c, table));
+    expect(list.reply.text).toContain("Software** (4)");
+    expect(list.runtime?.conversationFocus?.lastScope?.applicationIds).toEqual(["app_1","app_2","app_3","app_4"]);
+    const follow = withFocus(c, list);
+    if (chip) follow.graph = { run: vi.fn(async () => ({ rows: [1,2].map(i => ({
+      applicationId: `app_${i}`, gaps: ["SQL", "SQL"],
+    })), columns: [], stats: {} })) };
+    const choice = list.reply.rich?.kind === "choices" && list.reply.rich.choices.find(c => c.label === "What should I improve?");
+    expect(choice).toBeTruthy();
+    const answer = await runManager({ text: chip && choice ? choice.value : "what should i improve?" }, follow);
+    expect(answer.run.route.intent).toBe("improve_applications");
+    expect(answer.reply.text).toMatch(chip ? /start with \*\*sql/i : /matching achievement near the top of your CV/);
+    expect(answer.reply.text).toContain("Possible pattern · 2 of 2 rejections");
+    expect(answer.reply.text).toContain("Last 30 days · 2 rejections in 4 Software applications");
+    expect(answer.reply.text).not.toMatch(/FinTech|where your applications land|Overall:/i);
+  });
+
+  it("does not recommend a target from rejections alone", async () => {
+    const c = ctx({ applications: [rejectApp({ id: "no", company: "Software", title: "Analyst", applied: "2026-12-02" })] });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const out = await runManager({ text: "which roles should I target last week?" }, withFocus(c, review));
+    expect(out.reply.text).toContain("Last week");
+    expect(out.reply.text).toContain("wouldn’t narrow your search");
+  });
+
+  it("uses linked industries and skill gaps without dropping applications missing from the mirror", async () => {
+    const applications = [
+      rejectApp({ id: "linked", company: "Acme", title: "Analyst", applied: "2026-12-04" }),
+      rejectApp({ id: "tracker", company: "Other Bank", title: "Analyst", applied: "2026-12-04" }),
+    ];
+    const c = ctx({ applications });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const run = vi.fn(async () => ({ rows: [{ applicationId: "linked", industries: ["Energy"],
+      roles: ["Data & Analytics"], gaps: ["dbt"] }], columns: [], stats: {} }));
+    const follow = withFocus(c, review);
+    follow.graph = { run };
+    const industry = await runManager({ text: "Could Energy be the reason?" }, follow);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ name: "query.reviewFactors",
+      params: { userId: "u1", applicationIds: ["linked", "tracker"] } }));
+    expect(industry.reply.text).toContain("In **Energy**, 1 of 1 (100%)");
+    expect(industry.reply.text).toContain("other known industries");
+    const skill = await runManager({ text: "Was it because of dbt?" }, withFocus(follow, industry));
+    expect(skill.reply.text).toMatch(/dbt was recorded as a gap in 1/i);
+  });
+
   it("1. Last 30 days learn: dbt Pattern · 5, Data & Analytics · 10 of 12", async () => {
     const c = await primedCtx();
     const month = await runManager({ text: "Review my rejections for Last 30 days" }, c, AGENT_REGISTRY);

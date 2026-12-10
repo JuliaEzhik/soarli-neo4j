@@ -279,10 +279,21 @@ export function explainLastAnswer(
   text: string,
   snapshot: LastAnswerSnapshot,
   args: ExplainLastArgs = {},
-): { text: string; choices?: Array<{ label: string; value: string }> } {
+): { text: string; selectedIndustry?: string; choices?: Array<{ label: string; value: string }> } {
   const de = args.lang === "de" || isGerman(text);
   const key = args.key ?? findRowKey(text, snapshot.rows);
   const t = text.toLowerCase();
+  const selected = snapshot.rows.find(r => r.key === key);
+  if (key && !selected) return { text: de ? `Keine Bewerbungen in **${key}** in diesem Zeitraum.` : `No applications in **${key}** in this period.` };
+  if (selected && /\bshow\b.{0,40}\bapplications?\b/i.test(t)) {
+    const names = (selected.companies ?? []).slice(0, 12);
+    const industry = selected.key === UNKNOWN ? "Industry not known" : selected.key;
+    return {
+      text: `Applications in **${industry}** (${selected.applications}):\n\n${names.map(c => `- ${c}`).join("\n") || "(no company names stored)"}`,
+      selectedIndustry: selected.key,
+      choices: [INDUSTRY_BREAKDOWN_CHIPS[2]],
+    };
+  }
 
   // "why is unknown industry there?"
   if (
@@ -360,13 +371,6 @@ export function explainLastAnswer(
   if (key) {
     const row = snapshot.rows.find((r) => r.key === key)!;
     const top = snapshot.rows[0];
-    if (/\bshow\b.{0,20}\bapplications?\b/i.test(t)) {
-      const cos = (row.companies ?? []).slice(0, 12);
-      const body = de
-        ? `Bewerbungen in **${row.key === UNKNOWN ? "Industry not known" : row.key}** (${row.applications}):\n\n${cos.map((c) => `- ${c}`).join("\n") || "- (keine Firmennamen gespeichert)"}`
-        : `Applications in **${row.key === UNKNOWN ? "Industry not known" : row.key}** (${row.applications}):\n\n${cos.map((c) => `- ${c}`).join("\n") || "- (no company names stored)"}`;
-      return { text: body };
-    }
     if (row.applications < 3 && /\bbetter|worse|compare|focus|few\b/i.test(t)) {
       return {
         text: de

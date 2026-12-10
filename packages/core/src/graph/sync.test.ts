@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { skillId } from "../agents/ids.ts";
 import { changeStatus, createApplication, emptyStep, type Application } from "../tracker.ts";
 import { openNodeGraph } from "./nodeDriver.ts";
-import { whatToLearnNext, whatWentWrong } from "./queries.ts";
+import { reviewFactors, whatToLearnNext, whatWentWrong } from "./queries.ts";
 import { applySchema, runOrThrow } from "./session.ts";
 import { buildLearningFeedbackDoc } from "../agents/learningFeedback.ts";
 import { isNoResponse, seedVerifiedCatalogueCourses, syncLearningFeedback, syncRevealedGap, syncUserApplications } from "./sync.ts";
@@ -32,6 +32,22 @@ describe("isNoResponse", () => {
 });
 
 describe("syncUserApplications", () => {
+  it("reads industry and role for open as well as rejected applications, scoped by owner and review IDs", async () => {
+    const session = openNodeGraph({ uri: ":memory:" });
+    try {
+      await applySchema(session);
+      const apps = ["sent", "rejected", "outside"].map(id => app({
+        id, company_name: "ACME Software", vacancy_title: "Data Analyst",
+        status: id === "rejected" ? "rejected" : "applied",
+      }));
+      await syncUserApplications(session, { userId: "owner", applications: apps, now: new Date() });
+      const ids = ["sent", "rejected"];
+      const { rows } = await runOrThrow(session, reviewFactors("owner", ids));
+      expect(rows.map(r => r.applicationId).sort()).toEqual([...ids].sort());
+      for (const row of rows) expect(row).toMatchObject({ industries: ["Software"], roles: ["Data & Analytics"] });
+      expect((await runOrThrow(session, reviewFactors("other", ids))).rows).toHaveLength(0);
+    } finally { session.close?.(); }
+  });
   it("stores appliedAt and job posted time from the application card on Application and Job nodes", async () => {
     const session = openNodeGraph({ uri: ":memory:" });
     try {

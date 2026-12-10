@@ -1,5 +1,6 @@
 import {
   AGENT_META,
+  asksIndustryFit,
   buildAnswerScope,
   buildClarification,
   buildIndustryBreakdown,
@@ -40,6 +41,7 @@ import { mirrorApplicationsToGraph } from "./graphMirror.ts";
 import { companyHints, hasPendingTrackerFlow, routeRequest } from "./route.ts";
 import { runLegacyEngine } from "./specialists/legacy.ts";
 import { appendRun } from "./traceLog.ts";
+import { analyzeReview, applicationAdvice, recommendSearchTargets } from "./reviewAnalysis.ts";
 
 export interface ManagerRequest {
   text: string;
@@ -67,6 +69,7 @@ function reviewPeriod(text: string): ReviewPeriod | null {
 async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: RouteDecision | null): Promise<ManagerOutcome | null> {
   if (req.route || hasPendingTrackerFlow(ctx.legacy?.runtime)) return null;
   const focus = ctx.legacy?.runtime?.conversationFocus;
+  if (follow?.args.graphKind === "whereToFocus") return null;
   const followGraph = follow?.args?.graphKind === "whatWentWrong" || follow?.args?.expandEvidence;
   const period =
     reviewPeriod(req.text) ||
@@ -416,6 +419,46 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
       ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies })
       : null;
+  if ((earlyFollow?.decision.intent === "analyze_review" || earlyFollow?.decision.intent === "improve_applications") && focusIn?.lastScope) {
+    const { intent, args, reason } = earlyFollow.decision;
+    const analysis = intent === "improve_applications" ? await applicationAdvice(ctx, focusIn.lastScope)
+      : await analyzeReview(ctx, focusIn.lastScope, args);
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: analysis, intent, args, reason, source: "context",
+      focus: updateFocusFromTurn({
+        prev: focusIn, primary: { agent: "manager", intent, ok: true, args },
+        graphKind: focusIn.lastGraphKind, scope: focusIn.lastScope, lastAnswer: focusIn.lastAnswer,
+      }),
+    });
+  }
+  // Search-target follow-ups must not fall through to explain_last / rejection replay.
+  if (earlyFollow?.decision.args?.graphKind === "whereToFocus" && focusIn) {
+    const inherited = isAnswerScopeFresh(focusIn.turnsSinceFocus) ? focusIn.lastScope : null;
+    const period = parsePeriod(text) ?? inherited?.period ?? "all history";
+    const scope = inherited?.period === period ? inherited : buildAnswerScope({
+      apps: ctx.applications, period, now: ctx.now.getTime(), source: "review",
+      industry: inherited?.industry, company: inherited?.company,
+    });
+    const advice = await recommendSearchTargets(ctx, scope, asksIndustryFit(text));
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: advice,
+      intent: "general",
+      reason: earlyFollow.note,
+      source: "context",
+      args: { graphKind: "whereToFocus" },
+      rich: scope.period !== "all history"
+        ? { kind: "choices", choices: [{ id: "target-all-history", label: "Compare all history", value: asksIndustryFit(text)
+          ? "Which industry fits me best across all history?" : "Which industries and roles should I target across all history?" }] }
+        : undefined,
+      focus: updateFocusFromTurn({
+        prev: focusIn,
+        primary: { agent: "manager", intent: "general", ok: true, args: { graphKind: "whereToFocus" } },
+        graphKind: "whereToFocus",
+        scope,
+        lastAnswer: focusIn.lastAnswer,
+      }),
+    });
+  }
   const review = await rejectionReview({ ...req, text }, ctx, earlyFollow?.decision ?? null);
   if (review) return review;
 
@@ -513,13 +556,24 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         key: typeof decision.args.key === "string" ? decision.args.key : null,
         compare: Boolean(decision.args.compare),
       });
+      const period = parsePeriod(snapshot.period ?? "") ?? "all history";
+      const row = snapshot.rows.find(r => r.key === explained.selectedIndustry);
+      const base = buildAnswerScope({ apps: ctx.applications, period, now: snapshot.at, source: "review" });
+      // Use the displayed row, not the overall breakdown or a new calendar window.
+      const selection = row && !row.applicationIds
+        ? buildIndustryBreakdown(ctx.applications, { period, now: snapshot.at }).rows.find(r => r.key === row.key)
+        : row;
+      const scope = { ...base, industry: row?.key,
+        applicationIds: row ? selection?.applicationIds ?? [] : snapshot.applicationIds ?? base.applicationIds,
+        rejectionIds: row ? selection?.rejectionIds ?? [] : snapshot.rejectionIds ?? base.rejectionIds,
+      };
       const focus = updateFocusFromTurn({
         prev: focusPrev,
         primary: { agent: "manager", intent: "explain_last", ok: true, args: decision.args, handoffs: [], choices: [] },
         graphKind: focusPrev?.lastGraphKind ?? "rejectionsByIndustry",
         lastAnswer: snapshot,
         period: snapshot.period ?? focusPrev?.lastPeriod,
-        scope: focusPrev?.lastScope,
+        scope,
         now: Date.now(),
       });
       return managerDirectOutcome({ ...req, text }, ctx, {
@@ -639,6 +693,17 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       ? argsGraph
       : null);
 
+  let targetScope: AnswerScope | undefined;
+  if (graphKind === "whereToFocus") {
+    const inherited = isAnswerScopeFresh(focusIn?.turnsSinceFocus) ? focusIn?.lastScope : null;
+    const period = parsePeriod(text) ?? inherited?.period ?? "all history";
+    targetScope = inherited?.period === period ? inherited : buildAnswerScope({
+      apps: ctx.applications, period, now: ctx.now.getTime(), source: "review",
+      industry: inherited?.industry, company: inherited?.company,
+    });
+    graphText = await recommendSearchTargets(ctx, targetScope, asksIndustryFit(text));
+  }
+
   // Industry breakdown: always from tracker applications (apps + rejections + rates).
   if (graphKind === "rejectionsByIndustry") {
     const tGraph = performance.now();
@@ -661,7 +726,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
 
   // whatToLearnNext: Learning Coach builds one plan (weaknesses + optional graph enrichment).
   // Never prepend the empty-state graph string or join with "---".
-  if (graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext" && graphKind !== "rejectionsByIndustry") {
+  if (graphKind === "everythingForCompany") {
     const tGraph = performance.now();
     try {
       if (ctx.graph) {
@@ -693,34 +758,6 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
             note: name.slice(0, 40),
           });
         }
-      } else if (graphKind === "whereToFocus") {
-        // Tracker-only fallback when Relate isn’t open.
-        const snap = buildIndustryBreakdown(ctx.applications, { now: ctx.now.getTime() });
-        const ranked = [...snap.rows]
-          .filter((r) => r.applications >= 2)
-          .sort((a, b) => b.reachedInterview / Math.max(1, b.applications) - a.reachedInterview / Math.max(1, a.applications));
-        if (ranked.length) {
-          const lines = [
-            "Where you reach interviews more often (by industry, from applications you sent):",
-            "",
-            ...ranked.slice(0, 5).map((r) => {
-              const rate = Math.round((r.reachedInterview / r.applications) * 100);
-              return `- **${r.key}**: reached interview in ${r.reachedInterview} of ${r.applications} (${rate}%)`;
-            }),
-            "",
-            "Counts only — not a diagnosis. Prefer buckets where you already reach later stages.",
-          ];
-          graphText = lines.join("\n");
-          steps.push({
-            agent: "manager",
-            action: "where to focus from tracker",
-            ok: true,
-            ms: Math.round(performance.now() - tGraph),
-            engine: "rules",
-            where: "LOCAL",
-            note: "tracker whereToFocus",
-          });
-        }
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -749,7 +786,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
           now: ctx.now.getTime(),
           source: "review",
         })
-      : undefined;
+      : targetScope;
     const focus = updateFocusFromTurn({
       prev: ctx.legacy?.runtime?.conversationFocus,
       primary: {
@@ -780,7 +817,10 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
               kind: "choices",
               choices: INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value })),
             }
-          : undefined,
+          : targetScope && targetScope.period !== "all history"
+            ? { kind: "choices", choices: [{ id: "target-all-history", label: "Compare all history", value: asksIndustryFit(text)
+              ? "Which industry fits me best across all history?" : "Which industries and roles should I target across all history?" }] }
+            : undefined,
       focus,
       source: decision.source,
       args: { graphKind, ...decision.args },

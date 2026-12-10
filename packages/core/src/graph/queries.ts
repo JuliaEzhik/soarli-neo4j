@@ -35,6 +35,23 @@ ORDER BY
   };
 }
 
+/** Relationships for the applications behind one answer, including non-rejections.
+ * Separate collections avoid counting an application twice when it has several links. */
+export function reviewFactors(userId: string, applicationIds: string[]): GraphStatement {
+  return {
+    name: "query.reviewFactors",
+    cypher: `
+MATCH (:User {id: $userId})-[:APPLIED_TO]->(a:Application)
+WHERE a.id IN $applicationIds
+OPTIONAL MATCH (a)-[:FOR]->(j:Job)-[:POSTED_BY]->(:Company)-[:IN_INDUSTRY]->(ind:Industry)
+OPTIONAL MATCH (j)-[:OF_ROLE]->(rf:RoleFamily)
+OPTIONAL MATCH (a)-[:REVEALED_GAP]->(g)
+RETURN a.id AS applicationId, collect(DISTINCT ind.name) AS industries,
+       collect(DISTINCT rf.name) AS roles, collect(DISTINCT g.name) AS gaps`,
+    params: { userId, applicationIds },
+  };
+}
+
 /** Rejections grouped by industry (chat: “from which industries was I rejected?”). */
 export function rejectionsByIndustry(p: { userId: string }): GraphStatement {
   return {

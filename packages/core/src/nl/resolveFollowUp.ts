@@ -3,9 +3,11 @@ import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
 import { isExplainLastQuestion, isStrictCreateApplicationCommand } from "../industryBreakdown.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
+import { extractSkills } from "../skills.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
+import { asksSearchFocus } from "./registry.ts";
 import { hardRoute, scoreIntents } from "./score.ts";
 
 export interface FollowUpResolution {
@@ -76,20 +78,45 @@ export function resolveFollowUp(
   if (!raw) return null;
   const companies = hints.companies ?? [];
   const tEarly = normalizeText(raw);
+  if (focus.lastScope && focus.lastAgent === "manager" &&
+      (focus.lastGraphKind === "rejectionsByIndustry" || focus.lastGraphKind === "whatWentWrong") &&
+      /^(?:(?:and|so)\s+)?(?:what (?:should|can|could) i (?:improve|work on|do better|change)|how (?:can|could|should) i improve)(?: (?:first|next|here|my applications|based on my rejections|for these applications))?[?!. ]*$/i.test(raw)) {
+    const note = "resolved from context: improve the applications just discussed";
+    return { decision: decide("manager", "improve_applications", note), note };
+  }
+
+  if ((focus.lastScope || focus.lastAnswer) && asksSearchFocus(raw)) {
+    return {
+      decision: decide("manager", "general", "resolved from context: recommend search targets", { graphKind: "whereToFocus" }),
+      note: "resolved from context: recommend search targets",
+    };
+  }
+  // Test an explanation against the reviewed cohort; a new review or a bare
+  // filter still goes through the existing review flow.
+  if (focus.lastScope && (focus.lastAnswer?.kind === "rejectionReview" || focus.lastGraphKind === "whatWentWrong") &&
+      /\b(because|cause[ds]?|due to|reason|blame|factor|affect|driv(?:e|ing)|could it be|is it|was it|what if|do you think|the problem|responsible|liegt es an|wegen)\b/i.test(raw) &&
+      !/^(?:please\s+)?(?:draft|write|learn|schedule|move|show|list|review|filter|search)\b/i.test(raw) &&
+      !isStrictCreateApplicationCommand(raw)) {
+    const industry = inferIndustry(raw)?.name;
+    const skill = extractSkills(raw)[0];
+    const factor = industry || /\b(industr(?:y|ies)|sector|field|branche)\b/i.test(raw) ? "industry"
+      : skill ? "skill" : /\b(roles?|position|job type)\b/i.test(raw) ? "role"
+      : /\b(cv|résumé|resume|screening)\b/i.test(raw) ? "screening" : null;
+    if (factor) return {
+      decision: decide("manager", "analyze_review", "resolved from context: test a rejection hypothesis", {
+        factor, ...(industry ? { industry } : {}), ...(skill ? { skill } : {}),
+      }),
+      note: "resolved from context: test a rejection hypothesis",
+    };
+  }
 
   // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
-  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw)) {
-    if (/\bwhich industry should i focus\b|\bwhere should i focus\b|\bwhich industry .{0,20}focus\b/i.test(tEarly)) {
-      return {
-        decision: decide("manager", "general", "resolved from context: where to focus after breakdown", {
-          graphKind: "whereToFocus",
-        }),
-        note: "resolved from context: where to focus after last answer",
-      };
-    }
+  // Never restate the review for search-target asks — those already resolved above via asksSearchFocus.
+  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw) && !asksSearchFocus(raw)) {
     if (
       focus.lastGraphKind === "whatWentWrong" &&
       /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&
+      !/\bpositions?\b/i.test(tEarly) &&
       !/^(?:and|only|what about|how about|und)\s+[\w &.+-]{2,40}\??$/i.test(raw.trim())
     ) {
       return {

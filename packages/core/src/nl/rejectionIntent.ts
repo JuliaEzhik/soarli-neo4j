@@ -5,6 +5,7 @@
 import { parsePeriod } from "../period.ts";
 import { findCompanyMention, looksLikePastedLetter, reportsRejection } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
+import { asksSearchFocus } from "./registry.ts";
 import type { GraphReadKind } from "./types.ts";
 
 export interface RejectionHints {
@@ -34,7 +35,6 @@ const SELF = /\b(i|i'?m|i'?ve|my|me|ich|mein|meine|mir)\b/i;
 const IMPROVE_ARTIFACT = /\bimprove my (cv|resume|lebenslauf|letter|reply|cover)\b|\btweak my cv\b|\bcv tip/i;
 const LEARN_NEXT_ONLY =
   /\bwhat should i learn next\b|\blearn next\b|\bwas soll ich als nächstes lernen\b|\bwelche skills fehlen\b|\bskills would help me\b/i;
-const FOCUS_SEARCH = /\bwhere should i focus\b|\bwhere to focus\b|\bdepriorit/i;
 const INDUSTRY =
   /\b(from which|which) (industr|sector)|\breject\w*.{0,40}(industr|sector)|(industr|sector)\w*.{0,40}reject|\bbranchen.{0,20}absage|\bnos in \w+ than|\bsector has rejected\b|\brejection rates?\b.{0,40}\bversus\b|\bversus\b.{0,40}\brejection|\bcompare .{0,48}rejection rates?\b|\brejection rates?\b.{0,40}\b(retail|saas|fintech|health|software)\b/i;
 /** One named company — not "what went wrong with my applications". */
@@ -74,7 +74,7 @@ export function classifyRejectionIntent(text: string, hints: RejectionHints = {}
   ) {
     return { kind: null, confidence: 0 };
   }
-  if (FOCUS_SEARCH.test(t)) return { kind: null, confidence: 0 };
+  if (asksSearchFocus(t)) return { kind: null, confidence: 0 };
   // Writing / interview themes are Optimizer / Interview Coach — not rejection clarify.
   if (/\bin my letters?\b|\bwrong in my letters?\b|\bwriting scores?\b/.test(t)) {
     return { kind: null, confidence: 0 };
@@ -171,7 +171,7 @@ export function detectGraphRead(text: string, hints: RejectionHints = {}): Graph
   if (rej.kind === "industry") return "rejectionsByIndustry";
 
   const t = text.trim();
-  if (/\bwhere should i focus\b|\bwhere to focus\b|\bdepriorit|\bgetting traction\b/i.test(t)) return "whereToFocus";
+  if (asksSearchFocus(t)) return "whereToFocus";
   if (
     /\bwhat should i learn next\b|\blearn next\b|\bwhat to learn\b|\bskills would help me\b|\bskill gap\b|\bholding back my search\b|\bwas soll ich als nächstes lernen\b|\bwelche skills fehlen\b|\btips for\b/i.test(
       t,

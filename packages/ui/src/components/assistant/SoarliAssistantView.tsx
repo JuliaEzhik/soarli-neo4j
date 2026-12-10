@@ -280,21 +280,26 @@ export function SoarliAssistantView({
   }
 
   function resetPendingRuntime(preserveFrom?: AssistantConversation | null) {
-    setRuntime((r) => ({
-      ...r,
-      pendingConfirmation: null,
-      pendingTemporaryClarification: null,
-      pendingIncompleteCreate: null,
-      pendingRejection: null,
-      pendingApplyConfirm: null,
-      pendingInterview: null,
-      lastInterviewList: null,
-      lastInterviewFocusIndex: null,
-      // Keep per-chat focus so follow-ups like “change the date …” still work after chat switch/reload.
-      lastFocusedCompany: preserveFrom?.lastFocusedCompany ?? null,
-      activeInterview: preserveFrom?.activeInterview ?? null,
-      conversationFocus: preserveFrom?.conversationFocus ?? null,
-    }));
+    setRuntime((r) => {
+      const next = {
+        ...r,
+        pendingConfirmation: null,
+        pendingTemporaryClarification: null,
+        pendingIncompleteCreate: null,
+        pendingRejection: null,
+        pendingApplyConfirm: null,
+        pendingInterview: null,
+        lastInterviewList: null,
+        lastInterviewFocusIndex: null,
+        // Keep per-chat focus so follow-ups like “change the date …” still work after chat switch/reload.
+        lastFocusedCompany: preserveFrom?.lastFocusedCompany ?? null,
+        activeInterview: preserveFrom?.activeInterview ?? null,
+        conversationFocus: preserveFrom?.conversationFocus ?? null,
+      };
+      // Keep the ref in sync before any immediate submit (seeded AI helpers / starters).
+      runtimeRef.current = next;
+      return next;
+    });
   }
 
   function startNewChat() {
@@ -437,12 +442,22 @@ export function SoarliAssistantView({
     }
     setBusy(true);
     try {
-      // Prefer live runtime; fall back to per-chat persisted focus after reload/chat switch.
+      // Greeting-only / freshly seeded chats must not inherit another chat's review scope
+      // (otherwise "What should I improve based on my rejections?" becomes thin CV tips).
+      const hasPriorAnswer = priorMessages.some(
+        (m) => m.role === "assistant" && m.id !== "hello" && m.id !== "pending" && m.status !== "pending",
+      );
       const runtimeForTurn = {
         ...runtimeRef.current,
-        activeInterview: runtimeRef.current.activeInterview ?? focusConvo?.activeInterview ?? null,
-        lastFocusedCompany: runtimeRef.current.lastFocusedCompany ?? focusConvo?.lastFocusedCompany ?? null,
-        conversationFocus: runtimeRef.current.conversationFocus ?? focusConvo?.conversationFocus ?? null,
+        activeInterview: hasPriorAnswer
+          ? (focusConvo?.activeInterview ?? runtimeRef.current.activeInterview ?? null)
+          : null,
+        lastFocusedCompany: hasPriorAnswer
+          ? (focusConvo?.lastFocusedCompany ?? runtimeRef.current.lastFocusedCompany ?? null)
+          : null,
+        conversationFocus: hasPriorAnswer
+          ? (focusConvo?.conversationFocus ?? runtimeRef.current.conversationFocus ?? null)
+          : null,
       };
       runtimeRef.current = runtimeForTurn;
       const historyForTurn = opts?.userMessageAlreadyPresent

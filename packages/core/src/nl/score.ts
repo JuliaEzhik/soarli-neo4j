@@ -2,7 +2,7 @@ import type { AgentId, RouteDecision } from "../agents/types.ts";
 import { parsePeriod } from "../period.ts";
 import { findCompanyMention, looksLikePastedLetter, reportsRejection } from "./guards.ts";
 import { asksRejectionInsight, classifyRejectionIntent } from "./rejectionIntent.ts";
-import { INTENT_REGISTRY } from "./registry.ts";
+import { asksIndustryFit, INTENT_REGISTRY } from "./registry.ts";
 import { allPhrasesInTokens, normalizeText, phraseInTokens, tokenize } from "./normalize.ts";
 import type { IntentDef, SignalGroup } from "./types.ts";
 import { isGraphRoute } from "./types.ts";
@@ -325,6 +325,9 @@ function preferSpecific(a: ScoredIntent, b: ScoredIntent, text: string): ScoredI
 export function routeByScoredRules(text: string, hints: RouteHints = {}): RouteDecision {
   const hard = hardRoute(text, hints);
   if (hard) return hard;
+  if (asksIndustryFit(text)) {
+    return decide("manager", "general", 0.95, "compare industries by fit", { graphKind: "whereToFocus" });
+  }
 
   const t = text.trim();
   const company = findCompanyMention(t, hints.companies);

@@ -6,6 +6,7 @@ description: Rules for which memory Soarli reads and writes when answering, and 
 # Soarli memory rules
 
 Soarli keeps all memory on the device (tracker store + Relate in OPFS). Never add a cloud memory service.
+Answer shape and width: see `soarli-reply-style`.
 
 ## Five kinds of memory
 1. **Facts**: applications, applied date, status history, stages, fit score, CV gaps. Source of truth is the tracker.

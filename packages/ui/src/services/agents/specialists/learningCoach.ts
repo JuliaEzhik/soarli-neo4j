@@ -1,6 +1,7 @@
 import {
   AGENT_META,
   appendFeedbackQuestion,
+  appsInScope,
   buildAnswerScope,
   buildLearningFeedbackDoc,
   buildLearningPlan,
@@ -314,6 +315,11 @@ function resolveLearningScope(req: AgentRequest, ctx: AgentContext): { scope: An
     (isAnswerScopeFresh(focus?.turnsSinceFocus) ? focus?.lastScope?.industry : undefined) ||
     null;
 
+  const previous = focus?.lastScope;
+  if (industry && isAnswerScopeFresh(focus?.turnsSinceFocus) &&
+      previous?.industry === industry && previous.period === resolved) {
+    return { scope: { ...previous, source: "learning" }, statedDefault };
+  }
   return {
     scope: buildAnswerScope({
       apps: ctx.applications,
@@ -449,7 +455,7 @@ async function buildRecommendResult(
 
   const periodInsights = computePeriodInsightsFromApplications(
     ctx.uid,
-    ctx.applications,
+    scope.industry ? appsInScope(ctx.applications, scope) : ctx.applications,
     scope.period,
     ctx.now.getTime(),
   );

@@ -5,6 +5,7 @@ description: Use when changing how Soarli's chat understands what the user says 
 # Soarli natural-language understanding
 
 Goal: the user can talk to Soarli the way she talks to a person — casual, indirect, short, with typos, in English (German best-effort), referring to what was just said — and Soarli does the right thing or asks ONE short question. Everything runs on the device.
+Answer shape and width: see `soarli-reply-style`.
 
 ## Pipeline (do not add a layer that sends text off the device)
 0. Sticky overrides (existing): pending multi-step tracker flows, rejection reports, pasted recruiting emails.

@@ -1,4 +1,4 @@
-import type { Application, AppStatus, InterviewStep, Preferences, RemotePreference } from "@soarli/core";
+import type { Application, AppStatus, InterviewStep, Preferences, RemotePreference, SoarliReply } from "@soarli/core";
 
 export type AssistantRole = "user" | "assistant" | "system";
 
@@ -45,6 +45,8 @@ export interface AssistantMessage {
   at: number;
   status?: "pending" | "done" | "error";
   rich?: AssistantRichContent;
+  /** Structured reply (Phase 1+). When missing, UI normalizes from text/rich. */
+  reply?: SoarliReply;
   /** Agents that produced this reply (Manager first), for the "via …" chip and the trace panel. */
   agents?: string[];
   runId?: string;
