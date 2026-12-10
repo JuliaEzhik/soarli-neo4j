@@ -13,6 +13,7 @@ import { AgentTracePanel } from "../agents/AgentTracePanel.tsx";
 import { BrandMark } from "../BrandMark.tsx";
 import { AssistantComposer } from "./AssistantComposer.tsx";
 import { AssistantMessageList } from "./AssistantMessageList.tsx";
+import { SoarliMascot } from "./SoarliMascot.tsx";
 
 const STARTERS: Array<{ label: string; hint: string; prompt: string }> = [
   {
@@ -602,6 +603,44 @@ export function SoarliAssistantView({
     </>
   );
 
+  const suggestionsBlock = !suggestionsHidden ? (
+    <div className="jw-assistant-suggestions">
+      <div className="jw-assistant-suggestions-head">
+        <div className="jw-assistant-suggestions-copy">
+          <span className="jw-assistant-suggestions-label">Try asking</span>
+          <span className="jw-assistant-suggestions-sub">Tap a prompt — I’ll answer from your tracker</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm jw-assistant-suggestions-close"
+          aria-label="Hide suggestions"
+          onClick={() => setSuggestionsVisible(false)}
+        >
+          ×
+        </button>
+      </div>
+      <div className="jw-assistant-suggestions-list">
+        {suggestions.slice(0, 7).map((s) => (
+          <button
+            key={s.prompt}
+            type="button"
+            className="jw-assistant-suggestion"
+            onClick={() => submit(s.prompt)}
+            disabled={busy}
+            title={s.prompt}
+          >
+            <span className="jw-assistant-suggestion-label">{s.label}</span>
+            <span className="jw-assistant-suggestion-hint">{s.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : (
+    <button type="button" className="btn btn-ghost btn-sm jw-assistant-suggestions-show" onClick={() => setSuggestionsVisible(true)}>
+      Show suggestions
+    </button>
+  );
+
   const chatPanel = (
     <article className="panel jw-assistant-chat">
       <div className="jw-assistant-chat-top">
@@ -628,7 +667,7 @@ export function SoarliAssistantView({
           </button>
           {focusMode ? (
             <div className="jw-assistant-focus-mascot" aria-hidden="true">
-              <exode-mascot mascot="ip-2005" src="/mascots/ip-2005.bexode" style={{ width: 72 }} />
+              <SoarliMascot size={72} />
             </div>
           ) : null}
           <span className="jw-assistant-top-spacer" aria-hidden="true" />
@@ -646,7 +685,12 @@ export function SoarliAssistantView({
           <button
             type="button"
             className="btn btn-ghost btn-sm jw-assistant-focus-toggle"
-            onClick={() => setFocusMode((v) => !v)}
+            onClick={() => {
+              setFocusMode((v) => {
+                if (!v) setHistoryOpen(false);
+                return !v;
+              });
+            }}
             aria-pressed={focusMode}
             aria-label={focusMode ? "Exit big screen" : "Open big screen"}
             title={focusMode ? "Exit big screen (Esc)" : "Open big screen"}
@@ -670,54 +714,21 @@ export function SoarliAssistantView({
         </div>
       </div>
       <AssistantMessageList messages={active.messages} busy={busy} onChoice={(value) => void submit(value)} />
-      {!suggestionsHidden ? (
-        <div className="jw-assistant-suggestions">
-          <div className="jw-assistant-suggestions-head">
-            <div className="jw-assistant-suggestions-copy">
-              <span className="jw-assistant-suggestions-label">Try asking</span>
-              <span className="jw-assistant-suggestions-sub">Tap a prompt — I’ll answer from your tracker</span>
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm jw-assistant-suggestions-close"
-              aria-label="Hide suggestions"
-              onClick={() => setSuggestionsVisible(false)}
-            >
-              ×
-            </button>
-          </div>
-          <div className="jw-assistant-suggestions-list">
-            {suggestions.slice(0, 7).map((s) => (
-              <button
-                key={s.prompt}
-                type="button"
-                className="jw-assistant-suggestion"
-                onClick={() => submit(s.prompt)}
-                disabled={busy}
-                title={s.prompt}
-              >
-                <span className="jw-assistant-suggestion-label">{s.label}</span>
-                <span className="jw-assistant-suggestion-hint">{s.hint}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="btn btn-ghost btn-sm jw-assistant-suggestions-show" onClick={() => setSuggestionsVisible(true)}>
-          Show suggestions
-        </button>
-      )}
       {focusMode ? (
         <div className="jw-assistant-compose-row">
           <div className="jw-assistant-compose-main">
+            {suggestionsBlock}
             <AssistantComposer busy={busy} onSend={submit} onStop={stopGenerating} />
           </div>
           <div className="jw-assistant-compose-mascot" aria-hidden="true">
-            <exode-mascot mascot="ip-2005" src="/mascots/ip-2005.bexode" style={{ width: 160 }} />
+            <SoarliMascot size={160} />
           </div>
         </div>
       ) : (
-        <AssistantComposer busy={busy} onSend={submit} onStop={stopGenerating} />
+        <>
+          {suggestionsBlock}
+          <AssistantComposer busy={busy} onSend={submit} onStop={stopGenerating} />
+        </>
       )}
     </article>
   );
@@ -739,7 +750,7 @@ export function SoarliAssistantView({
               <p className="jw-assistant-sign">I am here to help you</p>
             </div>
             {/* src is same-origin; Exode CDN CORS only allows app.exodeui.com */}
-            <exode-mascot className="jw-assistant-head-mascot" mascot="ip-2005" src="/mascots/ip-2005.bexode" style={{ width: 200 }} />
+            <SoarliMascot className="jw-assistant-head-mascot" size={200} />
           </div>
         </header>
       ) : null}

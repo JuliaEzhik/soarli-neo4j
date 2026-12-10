@@ -13,6 +13,30 @@ export function findCompanyMention(text: string, companies: string[] = []): stri
   return best;
 }
 
+/**
+ * Replace every known company name with spaces so industry words inside the
+ * name ("Wattwagen Mobility", "Bytewald Software") cannot hijack analytics.
+ */
+export function maskCompanyMentions(text: string, companies: string[] = []): string {
+  let out = text;
+  for (const name of companies) {
+    const words = normalizeCompany(name).split(" ").filter(Boolean);
+    if (!words.length) continue;
+    const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${words.map(esc).join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "giu");
+    out = out.replace(re, " ");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+const SPECIALIST_COMMAND =
+  /^(?:(?:please|bitte|can you|could you|help me|i need|i want|i'd like)\s+)*(?:(?:write|draft|compose|prepare|create|make|generate|schreib\w*|verfasse\w*|erstell\w*|entwirf\w*)\b.{0,40}\b(?:cover letters?|anschreiben|bewerbungsschreiben|motivation(?:al)? letters?|follow[- ]?up(?: e-?mails?| mails?| messages?)?|nachfass\w*|recruiter repl(?:y|ies)|repl(?:y|ies)|application answers?|thank[- ]you (?:e-?mail|note|message))|(?:cover letters?|anschreiben|bewerbungsschreiben)\s+(?:for|für|fuer|bei|at)\b|(?:follow up with|nachfassen bei|prepare me for (?:an? )?interview (?:at|with)|interview prep (?:for|at))\b)/i;
+
+/** Explicit Writer / Follow-up / interview-prep commands — never treated as follow-ups. */
+export function isSpecialistCommand(text: string): boolean {
+  return SPECIALIST_COMMAND.test(text.trim());
+}
+
 const PASTED_LETTER = /^(dear|hi|hello|hallo|sehr geehrte|liebe[rs]?)\b[^\n]{0,80}[,\n]/i;
 const REPORTS_REJECTION =
   /\bi(?:'ve|’ve|ve| have)?\s+been\s+rejected\b|\b(got|was)\s+rejected\b|\brejected\s+me\b|\brejected\s+(by|from)\b|\brejection\s+from\b|\b(said no|turned me down|hat mir abgesagt|went with someone else|passed on me)\b/i;

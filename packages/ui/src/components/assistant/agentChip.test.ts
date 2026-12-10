@@ -8,7 +8,8 @@ describe("Reply footer and choice chip styles", () => {
   const css = readFileSync(cssPath, "utf8");
 
   it("never clips long via labels like Learning Coach (wrap, not ellipsis)", () => {
-    const block = css.match(/\.jw-reply-foot\s*\{[^}]+\}/)?.[0] ?? "";
+    // Base rule only (not `.jw-assistant.is-focus .jw-reply-foot { … }`).
+    const block = css.match(/(?:^|\n)\.jw-reply-foot\s*\{[^}]+\}/)?.[0] ?? "";
     expect(block).toMatch(/white-space:\s*normal/);
     expect(block).toMatch(/overflow-wrap:\s*anywhere/);
     expect(block).not.toMatch(/text-overflow:\s*ellipsis/);

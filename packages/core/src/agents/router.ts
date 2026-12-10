@@ -2,7 +2,9 @@ import { coerceNanoRoute, nanoRouterPrompt } from "../nl/nano.ts";
 import { INTENT_REGISTRY } from "../nl/registry.ts";
 import {
   findCompanyMention as findCompanyMentionFromNl,
+  isSpecialistCommand as isSpecialistCommandFromNl,
   looksLikePastedLetter as looksLikePastedLetterFromNl,
+  maskCompanyMentions as maskCompanyMentionsFromNl,
   reportsRejection as reportsRejectionFromNl,
 } from "../nl/guards.ts";
 import { asksRejectionInsight as asksRejectionInsightFromNl } from "../nl/rejectionIntent.ts";
@@ -15,6 +17,8 @@ export interface RouteHints {
 }
 
 export const findCompanyMention = findCompanyMentionFromNl;
+export const maskCompanyMentions = maskCompanyMentionsFromNl;
+export const isSpecialistCommand = isSpecialistCommandFromNl;
 export const looksLikePastedLetter = looksLikePastedLetterFromNl;
 /** @deprecated Prefer import from nl — kept for existing agent tests. */
 export const asksRejectionInsight = asksRejectionInsightFromNl;

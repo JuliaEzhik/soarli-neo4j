@@ -11,6 +11,7 @@ import type {
   LastAnswerRow,
   LastAnswerSnapshot,
 } from "./nl/context.ts";
+import { maskCompanyMentions } from "./nl/guards.ts";
 import { isAnswerScopeFresh, scopePeriodLabel, type AnswerScope } from "./answerScope.ts";
 import { filterApplicationsByPeriod, parsePeriod, periodWindow, type ReviewPeriod } from "./period.ts";
 import { isLearningAsk } from "./nl/registry.ts";
@@ -545,12 +546,19 @@ function findRowKey(text: string, rows: LastAnswerRow[]): string | null {
   }
   for (const row of rows) {
     if (row.key === UNKNOWN) continue;
-    if (t.includes(row.key.toLowerCase())) return row.key;
+    const key = row.key.toLowerCase();
+    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "iu");
+    if (re.test(text)) return row.key;
   }
   return null;
 }
 
-export function isExplainLastQuestion(text: string, focus: ConversationFocus | null | undefined): boolean {
+export function isExplainLastQuestion(
+  text: string,
+  focus: ConversationFocus | null | undefined,
+  hints: { companies?: string[] } = {},
+): boolean {
   if (!focus?.lastAnswer || !isAnswerScopeFresh(focus.turnsSinceFocus)) return false;
   const raw = text.trim();
   if (!raw) return false;
@@ -560,6 +568,10 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
   if (isLearningAsk(raw)) return false;
   if (isPositionsAsk(raw)) return false;
 
+  const masked = maskCompanyMentions(raw, hints.companies);
+  const normWs = (s: string) => s.replace(/\s+/g, " ").trim();
+  const namesCompany = normWs(masked) !== normWs(raw);
+
   const t = raw.toLowerCase();
   const questiony =
     /\?$/.test(raw) ||
@@ -568,7 +580,7 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
     ) ||
     /\b(field or just volume|just (applied|volume)|applied there the most|applied mostly|passt nicht)\b/i.test(t);
 
-  const mentionsKey = Boolean(findRowKey(raw, focus.lastAnswer.rows));
+  const mentionsKey = Boolean(findRowKey(masked, focus.lastAnswer.rows));
   const pronounBack =
     /\b(that|there|it|those|das|da|dort|breakdown|you just showed|industry breakdown)\b/i.test(t);
 
@@ -586,6 +598,8 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
     return true;
   }
   if (ellipticalFilterOnly) return false;
+  // A company name alone must not explain an industry row ("status of Wattwagen Mobility?").
+  if (namesCompany && !mentionsKey && !pronounBack) return false;
   return questiony || mentionsKey || pronounBack;
 }
 

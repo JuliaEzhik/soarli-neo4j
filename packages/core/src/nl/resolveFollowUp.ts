@@ -10,7 +10,7 @@ import { isAnswerScopeFresh } from "../answerScope.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import { extractSkills } from "../skills.ts";
 import type { ConversationFocus } from "./context.ts";
-import { findCompanyMention } from "./guards.ts";
+import { findCompanyMention, isSpecialistCommand, maskCompanyMentions } from "./guards.ts";
 import { normalizeText } from "./normalize.ts";
 import { resolvePositionTarget } from "./positionTarget.ts";
 import { asksIndustryFocus, asksSearchFocus, isLearningAsk } from "./registry.ts";
@@ -82,7 +82,10 @@ export function resolveFollowUp(
   if (!focus?.lastAgent || focus.turnsSinceFocus > 3) return null;
   const raw = text.trim();
   if (!raw) return null;
+  // Explicit Writer / Follow-up / interview-prep commands skip follow-up resolution.
+  if (isSpecialistCommand(raw)) return null;
   const companies = hints.companies ?? [];
+  const rawNoCompany = maskCompanyMentions(raw, companies);
   const tEarly = normalizeText(raw);
 
   // Positions behind the last answer — before explain-last / elliptical industry filters.
@@ -158,7 +161,7 @@ export function resolveFollowUp(
       !/^(?:please\s+)?(?:draft|write|learn|schedule|move|show|list|review|filter|search)\b/i.test(raw) &&
       !isStrictCreateApplicationCommand(raw) &&
       !isLearningAsk(raw)) {
-    const industry = inferIndustry(raw)?.name;
+    const industry = inferIndustry(rawNoCompany)?.name;
     const skill = extractSkills(raw)[0];
     const factor = industry || /\b(industr(?:y|ies)|sector|field|branche)\b/i.test(raw) ? "industry"
       : skill ? "skill" : /\b(roles?|position|job type)\b/i.test(raw) ? "role"
@@ -174,7 +177,7 @@ export function resolveFollowUp(
   // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
   // Never restate the review for search-target or learning asks.
   if (
-    isExplainLastQuestion(raw, focus) &&
+    isExplainLastQuestion(raw, focus, { companies }) &&
     !isStrictCreateApplicationCommand(raw) &&
     !asksSearchFocus(raw) &&
     !isLearningAsk(raw) &&
@@ -194,7 +197,7 @@ export function resolveFollowUp(
         note: "resolved from context: explain last review",
       };
     }
-    const industryHintEarly = inferIndustry(raw);
+    const industryHintEarly = inferIndustry(rawNoCompany);
     const unknown =
       /\bunknown industry\b|\bindustry not known\b|\bunbekannt\b/i.test(tEarly) ? "(unknown industry)" : null;
     return {
@@ -377,7 +380,7 @@ export function resolveFollowUp(
   // Period / industry / role filters on the same graph or list intent (incl. elliptical EN/DE).
   const periodFollowUp = isPeriodFollowUp(raw);
   const period = periodFollowUp ? parsePeriod(raw) : null;
-  const industryHint = inferIndustry(raw);
+  const industryHint = inferIndustry(rawNoCompany);
   const roleHint = /\bonly\b/i.test(t) ? inferRoleFamily(raw) : null;
   const ellipticalPeriod =
     Boolean(period) &&

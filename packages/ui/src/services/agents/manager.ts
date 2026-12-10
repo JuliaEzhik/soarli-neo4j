@@ -357,23 +357,7 @@ async function runOne(
   let result: AgentResult;
   try {
     if (agent && agent.meta.intents.includes(intent)) result = await agent.run(req, ctx);
-    else if (agentId === "manager") {
-      // Never send manager/general follow-ups to the cloud planner — answer or clarify locally.
-      result = {
-        agent: "manager",
-        intent,
-        ok: true,
-        text: "Do you mean the ranking or review above? I can list the positions, compare another period, or show what to learn.",
-        data: null,
-        engine: "rules",
-        where: "LOCAL",
-        stored: [],
-        choices: [
-          { label: "Which positions?", value: "and which positions?" },
-          { label: "What should I learn next?", value: "What should I learn next?" },
-        ],
-      };
-    } else result = await runLegacyEngine("manager", { ...req, intent: "general" }, ctx);
+    else result = await runLegacyEngine("manager", { ...req, intent: "general" }, ctx);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (isAbort(e) || opts.rethrow) {
