@@ -33,7 +33,16 @@ function familyAdjustment(cvFamily: string, jobTitle: string): number {
 }
 
 /** Domains rather than tools; the anonymized profile lists tools, like "Python, Spark, dbt". */
-const CATEGORY_SKILLS = new Set(["Product analytics", "Data quality", "KPI dashboards", "Stakeholder", "Agile", "Marketplace", "ETL", "Data modeling"]);
+export const CATEGORY_SKILLS = new Set([
+  "Product analytics",
+  "Data quality",
+  "KPI dashboards",
+  "Stakeholder",
+  "Agile",
+  "Marketplace",
+  "ETL",
+  "Data modeling",
+]);
 
 export function extractProfileFacts(cvText: string, now = new Date()): ProfileFacts {
   const head = cvText.split("\n").slice(0, 12).join("\n");

@@ -13,7 +13,17 @@ import {
 
 export type DeviceStatus = LanguageModelAvailability | "no-api";
 
-const TEXT_ONLY = { expectedInputs: [{ type: "text" as const, languages: ["en"] }], expectedOutputs: [{ type: "text" as const, languages: ["en"] }] };
+const TEXT_ONLY = {
+  expectedInputs: [{ type: "text" as const, languages: ["en"] }],
+  expectedOutputs: [{ type: "text" as const, languages: ["en"] }],
+};
+
+function textSessionOptions(languages: string[] = ["en"]) {
+  return {
+    expectedInputs: [{ type: "text" as const, languages }],
+    expectedOutputs: [{ type: "text" as const, languages }],
+  };
+}
 
 function languageModel(): LanguageModelStatic | undefined {
   return typeof LanguageModel !== "undefined" ? LanguageModel : (globalThis as { LanguageModel?: LanguageModelStatic }).LanguageModel;
@@ -29,6 +39,13 @@ export async function deviceStatus(): Promise<DeviceStatus> {
     return "unavailable";
   }
 }
+
+export type RunnerTextOpts = {
+  /** Prompt API languages (Chrome supports en, ja, es, de, fr). Default en. */
+  languages?: string[];
+  /** Override the ONLY_ON_DEVICE timeout (default 8s; Writer cover letters use ~40s). */
+  timeoutMs?: number;
+};
 
 export function whereFrom(response: EnhancedGenerateContentResponse, mode: Mode): Where {
   if (response.inferenceSource === InferenceSource.ON_DEVICE) return "LOCAL";
@@ -56,15 +73,18 @@ export class FirebaseRunner implements ModelRunner {
     private cfg: () => RoutingConfig,
   ) {}
 
-  model(mode: Mode, schema?: object, extra?: Partial<ModelParams>): GenerativeModel {
-    const key = `${mode}:${schema ? JSON.stringify(schema).length : 0}:${extra ? JSON.stringify(extra) : ""}`;
+  model(mode: Mode, schema?: object, extra?: Partial<ModelParams>, languages: string[] = ["en"]): GenerativeModel {
+    const key = `${mode}:${schema ? JSON.stringify(schema).length : 0}:${extra ? JSON.stringify(extra) : ""}:${languages.join(",")}`;
     let m = this.models.get(key);
     if (!m) {
       const generationConfig = schema ? { responseMimeType: "application/json", responseSchema: schema as ObjectSchemaRequest } : undefined;
       m = getGenerativeModel(this.ai, {
         mode: InferenceMode[mode],
         inCloudParams: { model: this.cfg().cloudModel, generationConfig, ...extra },
-        onDeviceParams: { createOptions: TEXT_ONLY, promptOptions: schema ? { responseConstraint: schema } : undefined },
+        onDeviceParams: {
+          createOptions: textSessionOptions(languages),
+          promptOptions: schema ? { responseConstraint: schema } : undefined,
+        },
       });
       this.models.set(key, m);
     }
@@ -81,15 +101,27 @@ export class FirebaseRunner implements ModelRunner {
     if (mode === "ONLY_ON_DEVICE" && (await deviceStatus()) !== "available") throw new Error("Gemini Nano is not ready on this device.");
   }
 
-  private async generateWithBudget(mode: Mode, prompt: string, schema?: object): Promise<EnhancedGenerateContentResponse> {
-    const ms = mode === "ONLY_ON_DEVICE" ? 8000 : 45000;
-    const work = this.model(mode, schema).generateContent(prompt).then((r) => r.response);
+  private async generateWithBudget(
+    mode: Mode,
+    prompt: string,
+    schema?: object,
+    opts?: RunnerTextOpts,
+  ): Promise<EnhancedGenerateContentResponse> {
+    const ms = opts?.timeoutMs ?? (mode === "ONLY_ON_DEVICE" ? 8000 : 45000);
+    const languages = opts?.languages?.length ? opts.languages : ["en"];
+    const work = this.model(mode, schema, undefined, languages).generateContent(prompt).then((r) => r.response);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
         work,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(mode === "ONLY_ON_DEVICE" ? "On-device model timed out." : "Cloud model timed out.")), ms);
+          timer = setTimeout(
+            () =>
+              reject(
+                new Error(mode === "ONLY_ON_DEVICE" ? "On-device model timed out." : "Cloud model timed out."),
+              ),
+            ms,
+          );
         }),
       ]);
     } finally {
@@ -103,9 +135,9 @@ export class FirebaseRunner implements ModelRunner {
     return { data: parseModelJson(response.text()), where: whereFrom(response, mode) };
   }
 
-  async text(mode: Mode, prompt: string): Promise<{ text: string; where: Where }> {
+  async text(mode: Mode, prompt: string, opts?: RunnerTextOpts): Promise<{ text: string; where: Where }> {
     await this.ensureDevice(mode);
-    const response = await this.generateWithBudget(mode, prompt);
+    const response = await this.generateWithBudget(mode, prompt, undefined, opts);
     return { text: response.text(), where: whereFrom(response, mode) };
   }
 

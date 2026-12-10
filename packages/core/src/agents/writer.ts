@@ -2,7 +2,26 @@ import { detectLanguage } from "../parseLocal.ts";
 import { guessName } from "../privacyRouter.ts";
 import { extractSkills, normalizeSkill } from "../skills.ts";
 import type { ProfileFacts } from "../types.ts";
+import {
+  adBriefForNano,
+  currentRole,
+  cvAchievements,
+  firstPerson,
+  letterParts,
+  letterTitle,
+  type Evidence,
+} from "./coverLetter.ts";
 import type { FollowUpPlan } from "./followUp.ts";
+
+export {
+  adFocusClause,
+  criticCoverLetter,
+  currentRole,
+  cvAchievements,
+  letterParts,
+  letterTitle,
+  pickEvidence,
+} from "./coverLetter.ts";
 
 export type DraftKind = "cover_letter" | "recruiter_reply" | "follow_up_email" | "application_answer";
 
@@ -153,8 +172,44 @@ function kindInstructions(input: DraftInput): string[] {
   }
 }
 
-/** Gemini Nano prompt. Contains the CV, so it must only ever run ONLY_ON_DEVICE. */
+function coverLetterNanoPrompt(input: DraftInput, cvText: string): string {
+  const lang = draftLanguage(input);
+  const company = displayCompany(input.company);
+  const title = letterTitle(displayTitle(input.title), company);
+  const parts = letterParts(cvText, input.jobDescription ?? "", input.jobSkills ?? [], company, input.title);
+  const role = currentRole(cvText);
+  const evidenceLines = parts.evidence.map((e, i) => {
+    const match = [...e.skills, ...e.shared].slice(0, 4).join(", ") || "role fit";
+    return `${i + 1}. At ${e.a.employer || "prior role"}: "${e.a.text}" (matches: ${match})`;
+  });
+  const fewShot =
+    lang === "de"
+      ? `Beispiel (andere Person, anderer Job — nur die Form):\nSehr geehrte Damen und Herren,\n\nIn Ihrer Anzeige spricht mich besonders an: „Metriken für Lieferzuverlässigkeit besitzen“. Ich arbeite als Data Analyst bei Beispiel GmbH mit 5+ Jahren Erfahrung.\n\nEin Beispiel aus meiner Arbeit bei Beispiel GmbH: Built Looker dashboards for 30 ops KPIs. Ein weiteres: Designed A/B tests for pricing.\n\nGerne erzähle ich mehr dazu in einem Gespräch.\n\nViele Grüße\n[Your name]`
+      : `Example (different person, different job — form only):\nDear Example Mobility team,\n\nWhat draws me to the Data Analyst role at Example Mobility is the chance to own delivery reliability metrics. I work as a Data Analyst at Sample GmbH with 5+ years of experience, so this is what I do every day.\n\nAt Sample GmbH I built Looker dashboards for 30 ops KPIs — matching the ad's Looker. I also designed A/B tests for pricing — matching the ad's statistics.\n\nI'd be glad to walk you through these projects and hear where Example Mobility wants to take this team.\n\nBest regards,\n[Your name]`;
+
+  return [
+    `You are Soarli's Writer. Draft a cover letter for "${title}" at ${company}, in ${lang === "de" ? "German" : "English"}, first person.`,
+    "Use ONLY the facts listed below. Never invent employers, numbers, dates, tools, degrees or achievements.",
+    "Hard rules: 3 short paragraphs, 130–180 words. Open with the concrete thing about the job (from the ad focus), never \"I am writing to apply\" / \"I'm applying for\" / \"Hiermit bewerbe ich mich\". Second paragraph: each achievement as a sentence with why it matters for this job. Third: one sentence offering a conversation.",
+    "Use numbers exactly as given. No other facts. Personal gaps as [bracket placeholders]. No filler (\"passionate\", \"team player\").",
+    styleLine(input.style),
+    input.contactName ? `Address ${firstName(input.contactName)}.` : "No contact name is known; use a neutral greeting.",
+    role
+      ? `Current role: ${role.role} at ${role.employer}${role.current ? " (current)" : ""}${input.style ? "" : ""}.`
+      : "",
+    evidenceLines.length ? `Achievements to use (verbatim from the CV):\n${evidenceLines.join("\n")}` : "No scored achievements — keep placeholders honest.",
+    `Ad focus (responsibilities / must-haves only):\n"""${adBriefForNano(input.jobDescription ?? "").slice(0, 900)}"""`,
+    parts.focus ? `Preferred opening focus clause: ${parts.focus}` : "",
+    fewShot,
+    "Return only the letter text; end with [Your name].",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Gemini Nano prompt. Contains CV evidence, so it must only ever run ONLY_ON_DEVICE. */
 export function writerPromptOnDevice(input: DraftInput, cvText: string): string {
+  if (input.kind === "cover_letter") return coverLetterNanoPrompt(input, cvText);
   const lang = draftLanguage(input) === "de" ? "German" : "English";
   return [
     `You are Soarli's Writer. Write a ${DRAFT_LABEL[input.kind]} for a job seeker applying to "${displayTitle(input.title)}" at ${displayCompany(input.company)}, in ${lang}, first person.`,
@@ -170,6 +225,17 @@ export function writerPromptOnDevice(input: DraftInput, cvText: string): string 
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** Evidence used for the cover-letter template / Nano critic. */
+export function coverLetterEvidence(input: DraftInput, cvText: string): Evidence[] {
+  return letterParts(
+    cvText,
+    input.jobDescription ?? "",
+    input.jobSkills ?? [],
+    displayCompany(input.company),
+    input.title,
+  ).evidence;
 }
 
 /** Cloud prompt: anonymized profile + public job facts only. Pasted messages stay on the device. */
@@ -213,7 +279,10 @@ export function roleAsFieldOrTitle(roleFamily: string | null | undefined): { fie
   return { field: role };
 }
 
-/** 1–2 CV bullet lines that mention a number (prefer shared skills; else any quantified result). */
+/**
+ * 1–2 experience-section bullets that mention a number (prefer shared skills).
+ * Never picks SUMMARY / SKILLS / LANGUAGES lines.
+ */
 export function cvResultLines(cvText: string, skills: string[]): string[] {
   if (!cvText.trim()) return [];
   const skillRe = skills.length
@@ -221,16 +290,15 @@ export function cvResultLines(cvText: string, skills: string[]): string[] {
     : null;
   const withSkill: string[] = [];
   const anyQuant: string[] = [];
-  for (const line of cvText.split("\n")) {
-    const t = line.trim().replace(/^[-•*]\s*/, "");
+  for (const a of cvAchievements(cvText)) {
+    const t = a.text;
     if (t.length < 24 || t.length > 220) continue;
     if (!/\d/.test(t)) continue;
     if (skillRe?.test(t)) withSkill.push(t);
     else anyQuant.push(t);
     if (withSkill.length >= 2) break;
   }
-  const out = (withSkill.length ? withSkill : anyQuant).slice(0, 2);
-  return out;
+  return (withSkill.length ? withSkill : anyQuant).slice(0, 2);
 }
 
 /** Deterministic draft. Claims only skills that are on the CV *and* in the posting. */
@@ -273,18 +341,27 @@ export function templateDraft(
     const bye = `Viele Grüße\n${signer === "[Your name]" ? "[Ihr Name]" : signer}`;
     const skillsDe = top.length ? `Meine Erfahrung mit ${list(top, "de")} passt gut zu den Anforderungen.` : "[Ein Satz, warum Ihr Profil zur Stelle passt.]";
     switch (input.kind) {
-      case "cover_letter":
+      case "cover_letter": {
+        const richDe = richCoverLetterDe(input, { skills: ctx.skills, facts: ctx.facts, cvText: ctx.cvText ?? "" }, {
+          hello,
+          bye,
+          company,
+        });
+        if (richDe) return richDe;
         return [
           hello,
-          `ich bewerbe mich auf die Stelle als ${title} bei ${company}.${roleDe}`,
+          `In Ihrer Anzeige spricht mich besonders an: „[was Sie an der Rolle oder dem Unternehmen reizt]“.${roleDe}`,
           skillsDe,
-          projectLine,
-          `Ich freue mich auf ein Gespräch darüber, wie ich ${company} unterstützen kann.`,
+          projectLine.startsWith("[")
+            ? `Ein Beispiel aus meiner Arbeit: ${projectLine}`
+            : `Ein Beispiel aus meiner Arbeit: ${projectLine}`,
+          `Gerne erzähle ich mehr dazu in einem Gespräch.`,
           bye,
           missing.length ? `\n_Fill in: ${missing.join("; ")}._` : "",
         ]
           .filter(Boolean)
           .join("\n\n");
+      }
       case "recruiter_reply":
         return [hello, `vielen Dank für Ihre Nachricht zur Position ${title}. Ich bin interessiert und freue mich auf ein Gespräch.`, "[Ihre verfügbaren Termine]", bye].join("\n\n");
       case "follow_up_email": {
@@ -306,17 +383,24 @@ export function templateDraft(
   const bye = `${s.signoff ?? "Best regards"},\n${signer}`;
   const skillsLine = top.length ? `The role lines up with what I do every day: ${list(top, "en")}.` : "[One sentence on why your background fits this role.]";
   switch (input.kind) {
-    case "cover_letter":
+    case "cover_letter": {
+      const rich = richCoverLetterEn(
+        input,
+        { skills: ctx.skills, facts: ctx.facts, cvText: ctx.cvText ?? "" },
+        { hello, bye, signer, im, id, company, years },
+      );
+      if (rich) return rich;
       return [
         hello,
         `${im} applying for the ${title} role at ${company}.${roleEn} ${skillsLine}`,
         projectLine,
-        `${id} welcome a conversation about how I can help ${company}.`,
+        `${id} be glad to walk you through these projects and hear where ${company} wants to take this team.`,
         bye,
         missing.length ? `\n_Fill in: ${missing.join("; ")}._` : "",
       ]
         .filter(Boolean)
         .join("\n\n");
+    }
     case "recruiter_reply":
       return [hello, `Thank you for reaching out about the ${title} role at ${company}. ${im} interested and would be glad to talk.`, "[Your available time slots]", bye].join("\n\n");
     case "follow_up_email": {
@@ -336,4 +420,95 @@ export function templateDraft(
         results[0] || "[One example from your work with your real result.]",
       ].join(" ");
   }
+}
+
+function richCoverLetterEn(
+  input: DraftInput,
+  ctx: { skills: string[]; facts?: ProfileFacts | null; cvText: string },
+  f: { hello: string; bye: string; signer: string; im: string; id: string; company: string; years: number },
+): string | null {
+  const jd = input.jobDescription ?? "";
+  const parts = letterParts(ctx.cvText, jd, input.jobSkills ?? [], f.company, input.title);
+  if (!parts.evidence.length) return null;
+  const title = letterTitle(displayTitle(input.title), f.company);
+  const first = currentRole(ctx.cvText) ?? parts.evidence[0]!.a;
+  const yrs = f.years ? ` with ${f.years}+ years of experience` : "";
+  const { field, titlePhrase } = roleAsFieldOrTitle(ctx.facts?.roleFamily);
+  const who =
+    first.role && first.employer
+      ? first.current
+        ? ` I work as a ${first.role} at ${first.employer}${yrs}, so this is what I do every day.`
+        : ` I worked as a ${first.role} at ${first.employer}.`
+      : titlePhrase
+        ? ` ${f.im === "I am" ? "I am" : "I’m"} a ${titlePhrase}${yrs}.`
+        : field
+          ? ` I work in ${field}${yrs}.`
+          : "";
+  const open = parts.focus
+    ? `What draws me to the ${title} role at ${f.company} is the chance to ${parts.focus.replace(/^(.)/, (c) => c.toLowerCase())}.${who}`
+    : `${f.im} applying for the ${title} role at ${f.company}.${who}${
+        parts.focus ? "" : ` [One sentence on what draws you to ${f.company}: the product, the mission or the team.]`
+      }`;
+  const lines = parts.evidence.map((e, i) => {
+    const fp = firstPerson(e.a.text);
+    const same = i > 0 && e.a.employer === parts.evidence[i - 1]!.a.employer;
+    const at = same
+      ? "I also"
+      : e.a.employer
+        ? i === 0
+          ? `At ${e.a.employer}`
+          : e.a.current
+            ? `At ${e.a.employer}`
+            : `Earlier, at ${e.a.employer}`
+        : i === 0
+          ? "For example"
+          : "Also";
+    const body = same
+      ? fp
+        ? fp.replace(/^I /, "I also ")
+        : `Also: ${e.a.text}`
+      : fp
+        ? `${at} ${fp}`
+        : `${at}: ${e.a.text}`;
+    const link = e.skills.length
+      ? ` — matching the ad’s ${list(
+          e.skills.slice(0, 3).map((k) => (k === "Statistics" ? "statistics" : k)),
+          "en",
+        )}`
+      : e.shared.length
+        ? ` — close to the ${list(e.shared.slice(0, 2), "en")} work in the ad`
+        : "";
+    return `${body}${link}.`;
+  });
+  const proof = lines.join(" ");
+  const close = `${f.id} be glad to walk you through these projects and hear where ${f.company} wants to take this team.`;
+  return [f.hello, open, proof, close, f.bye].join("\n\n");
+}
+
+function richCoverLetterDe(
+  input: DraftInput,
+  ctx: { skills: string[]; facts?: ProfileFacts | null; cvText: string },
+  f: { hello: string; bye: string; company: string },
+): string | null {
+  const jd = input.jobDescription ?? "";
+  const parts = letterParts(ctx.cvText, jd, input.jobSkills ?? [], f.company, input.title);
+  if (!parts.evidence.length) return null;
+  const title = letterTitle(displayTitle(input.title), f.company);
+  const first = currentRole(ctx.cvText) ?? parts.evidence[0]!.a;
+  const years = ctx.facts?.years && ctx.facts.years > 0 ? ctx.facts.years : 0;
+  const yrs = years ? ` mit ${years}+ Jahren Erfahrung` : "";
+  const who =
+    first.role && first.employer
+      ? first.current
+        ? ` Ich arbeite als ${first.role} bei ${first.employer}${yrs}.`
+        : ` Ich habe als ${first.role} bei ${first.employer} gearbeitet.`
+      : "";
+  const open = parts.focus
+    ? `In Ihrer Anzeige spricht mich besonders an: „${parts.focus}“.${who}`
+    : `Die Stelle als ${title} bei ${f.company} interessiert mich.${who} [Ein Satz, was Sie an ${f.company} reizt: Produkt, Mission oder Team.]`;
+  const proof = parts.evidence
+    .map((e) => `Ein Beispiel aus meiner Arbeit bei ${e.a.employer || "meiner letzten Station"}: ${e.a.text}.`)
+    .join(" ");
+  const close = `Gerne erzähle ich mehr dazu in einem Gespräch.`;
+  return [f.hello, open, proof, close, f.bye].join("\n\n");
 }

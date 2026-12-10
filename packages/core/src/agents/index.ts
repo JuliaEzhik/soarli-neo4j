@@ -9,6 +9,7 @@ export * from "./jobScout.ts";
 export * from "./tracker.ts";
 export * from "./followUp.ts";
 export * from "./writer.ts";
+export * from "./coverLetter.ts";
 export * from "./interviewCoach.ts";
 export * from "./optimizer.ts";
 export * from "./learningCoach.ts";

@@ -24,12 +24,16 @@ describe("Writer", () => {
     const skills = sharedSkills(CV, ["SQL", "Python", "Snowflake"]);
     expect(skills).toContain("SQL");
     expect(skills).not.toContain("Snowflake");
-    const text = templateDraft(input(), { skills, facts: { years: 5, roleFamily: "data analytics", skills: [], city: "Berlin" } });
-    expect(text).toMatch(/Senior Data Analyst role at Kranich Delivery\./);
-    expect(text).toMatch(/I work in data analytics with 5\+ years/);
+    const text = templateDraft(input(), {
+      skills,
+      facts: { years: 5, roleFamily: "data analytics", skills: [], city: "Berlin" },
+      cvText: CV,
+    });
+    expect(text).toMatch(/Senior Data Analyst role at Kranich Delivery/);
+    expect(text).toMatch(/Lindenpark Mobility|I work as a Senior Data Analyst/i);
     expect(text).not.toMatch(/Snowflake/);
-    expect(text).toMatch(/\[One concrete project/);
     expect(text).not.toMatch(/\(demo\)/);
+    expect(text).not.toMatch(/English C2/i);
   });
 
   it("follow-up uses the plan the Follow-up agent stored", () => {
@@ -59,11 +63,14 @@ describe("Writer", () => {
     expect(templateDraft(input({ kind: "recruiter_reply", userText }), { skills: [] })).toMatch(/vielen Dank für Ihre Nachricht/);
   });
 
-  it("keeps the CV out of the cloud prompt", () => {
+  it("keeps the CV out of the cloud prompt; Nano cover letter gets evidence only", () => {
     const cloud = writerPromptCloud(input(), "5+ yrs data analytics; SQL, Python; Berlin", ["SQL"]);
     const firstCvLine = CV.split("\n").find((l) => l.trim().length > 40)!;
     expect(cloud).not.toContain(firstCvLine.trim());
-    expect(writerPromptOnDevice(input(), CV)).toContain(firstCvLine.trim());
+    const nano = writerPromptOnDevice(input({ kind: "cover_letter" }), CV);
+    expect(nano).toContain("Owned the BigQuery");
+    expect(nano).not.toContain("mira.beispiel@example.com");
+    expect(nano).toMatch(/never .+I'm applying for/i);
   });
 
   it("routes draft requests to the Writer, pasted replies included", () => {

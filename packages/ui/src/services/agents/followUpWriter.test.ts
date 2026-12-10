@@ -83,9 +83,21 @@ describe("Follow-up → Writer via the Manager", () => {
     expect(ask.results[0].ok).toBe(false);
     expect(ask.reply.rich?.kind === "choices" && ask.reply.rich.choices[0].value).toBe("Write a cover letter for Kranich Delivery GmbH");
 
+    const nanoLetter = [
+      "Dear Kranich Delivery team,",
+      "",
+      "What draws me to the Senior Data Analyst role at Kranich Delivery is the chance to build Tableau dashboards for operations. I work as a Data Analyst with 5 years of experience in e-commerce analytics, so this is what I do every day.",
+      "",
+      "I built Tableau dashboards for the operations team and automated weekly reporting in Python — matching the ad's Tableau and Python. Across those projects I cut reporting time by 73% and later managed 14 people at Kranich while keeping the SQL models trustworthy for stakeholders.",
+      "",
+      "I'd be glad to walk you through these projects and hear where Kranich Delivery wants to take this team next year.",
+      "",
+      "Best regards,",
+      "Mira Beispiel",
+    ].join("\n");
     const nano = setup([app("a1", "Kranich Delivery GmbH")], {
       device: "available",
-      runner: { text: async () => ({ text: "I cut reporting time by 73% and managed 14 people at Kranich.", where: "LOCAL" }) } as never,
+      runner: { text: async () => ({ text: nanoLetter, where: "LOCAL" }) } as never,
     });
     const out = await runManager({ text: "Write a cover letter for Kranich Delivery GmbH" }, nano.ctx, nano.registry);
     const w = out.results[0].data as WriterData;

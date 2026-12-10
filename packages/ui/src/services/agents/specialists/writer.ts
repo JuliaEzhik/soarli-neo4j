@@ -1,11 +1,14 @@
 import {
   AGENT_META,
   companyId,
+  coverLetterEvidence,
+  criticCoverLetter,
   displayCompany,
-  displayTitle,
+  draftLanguage,
   DRAFT_LABEL,
   guardInventedNumbers,
   learnStyle,
+  letterTitle,
   NUMBER_PLACEHOLDER,
   sharedSkills,
   stableId,
@@ -117,10 +120,31 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
   // After cloud failure (or when cloud wasn't asked), try Nano before the template.
   if (!draft && ctx.app.device === "available" && cvText.trim().length > 50) {
     try {
-      const res = await ctx.app.runner.text("ONLY_ON_DEVICE", writerPromptOnDevice(input, cvText));
+      const lang = draftLanguage(input);
+      const res = await ctx.app.runner.text("ONLY_ON_DEVICE", writerPromptOnDevice(input, cvText), {
+        languages: [lang],
+        // Cover letters need more than the 8s routing budget; other drafts keep the default.
+        timeoutMs: kind === "cover_letter" ? 40_000 : undefined,
+      });
       if (res.where === "LOCAL" && res.text.trim()) {
-        draft = res.text.trim();
-        engine = "nano";
+        const nanoDraft = res.text.trim();
+        if (kind === "cover_letter") {
+          const verdict = criticCoverLetter({
+            draft: nanoDraft,
+            cvText,
+            jobDescription: target.description,
+            evidence: coverLetterEvidence(input, cvText),
+            lang,
+          });
+          if (verdict.ok) {
+            draft = nanoDraft;
+            engine = "nano";
+          }
+          // Critic rejected → fall through to the evidence template.
+        } else {
+          draft = nanoDraft;
+          engine = "nano";
+        }
       }
     } catch {
       // Nano busy or timed out: the template below still gives a grounded draft.
@@ -151,14 +175,20 @@ export async function runWriter(req: AgentRequest, ctx: AgentContext): Promise<R
   };
   await ctx.store.put("drafts", doc);
 
-  const by = engine === "nano" ? "Gemini Nano on this device" : engine === "cloud" ? "cloud Gemini (anonymized profile only)" : "a template from your CV and the job ad";
+  const by =
+    engine === "nano"
+      ? "the on-device model"
+      : engine === "cloud"
+        ? "cloud Gemini (anonymized profile only)"
+        : "a template from your CV and the ad";
   const tail = [
     guarded.replaced.length ? `I replaced ${guarded.replaced.length} number(s) that weren’t in your CV or the ad with ${NUMBER_PLACEHOLDER}.` : "",
     /\[[^\]]+\]/.test(draft) ? "Fill in the [brackets] with your real details before sending." : "",
     engine === "rules" && !skills.length && cvText.trim().length <= 50 ? "Import your CV in Settings for a draft that uses your real skills." : "",
   ].filter(Boolean);
   if (fu?.action === "wait") note = [note, `Follow-up suggests sending this on **${fu.dueOn}**, not yet — keep it for then.`].filter(Boolean).join(" ");
-  const head = `${note ? `${note}\n\n` : ""}Draft ${DRAFT_LABEL[kind]} for **${displayTitle(target.title)}** at ${displayCompany(target.company)} — written by ${by}:`;
+  const niceTitle = letterTitle(target.title, displayCompany(target.company));
+  const head = `${note ? `${note}\n\n` : ""}Draft ${DRAFT_LABEL[kind]} for **${niceTitle}** at ${displayCompany(target.company)} — written by ${by}:`;
 
   const choices =
     engine !== "cloud" && ctx.app.online && ctx.app.cloudAvailable !== false && !cloudFailed
