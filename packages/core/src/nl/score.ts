@@ -281,7 +281,10 @@ function preferSpecific(a: ScoredIntent, b: ScoredIntent, text: string): ScoredI
   if (/\brepost\b|\bduplicate\b|\bseen this job\b/.test(t)) {
     return pick("tracker.check_duplicate") ?? pick("graph.already_applied") ?? (a.score >= b.score ? a : b);
   }
-  if (/\balready applied|did i (already )?apply|have i applied|looks familiar|sent an application already|have i sent\b/.test(t)) {
+  if (
+    /\balready applied|did i already apply|have i applied|looks familiar|sent an application already|have i sent\b/.test(t) &&
+    !/\bmostly\b|\bthe most\b|\bapplied there\b|\beverything i applied\b/.test(t)
+  ) {
     return pick("graph.already_applied") ?? pick("tracker.check_duplicate") ?? (a.score >= b.score ? a : b);
   }
   if (/\bgood jobs\b|\bjobs for me\b|\bpassen am besten\b|\bpositions suit\b|\broles match\b/.test(t)) {

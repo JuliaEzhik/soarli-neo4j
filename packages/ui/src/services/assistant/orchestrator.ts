@@ -824,9 +824,34 @@ function mergeCreateApplication(
 function createMissingPrompt(action: Extract<AssistantAction, { type: "CREATE_APPLICATION" }>): string {
   const needCompany = !action.company.trim();
   const needRole = !action.role.trim();
-  if (needCompany && needRole) return "I need both company and role to create an application.";
+  if (needCompany && needRole) return "Which company and role should I add?";
   if (needCompany) return `Got the role (${action.role}). Which company should I track it under?`;
   return `Got the company (${action.company}). What’s the role/title so I can add it locally?`;
+}
+
+function looksLikePendingCreateSlot(text: string): boolean {
+  const bare = text.trim();
+  if (!bare || bare.length > 80) return false;
+  const words = bare.split(/\s+/).filter(Boolean);
+  if (words.length > 6) return false;
+  if (/[?]/.test(bare)) return false;
+  if (/\b(did|do|have|why|what|which|how|breakdown|answer|you just showed|mean|industry|volume|field)\b/i.test(bare)) {
+    return false;
+  }
+  return true;
+}
+
+function unclearCreateClarification(text: string): { reply: string; choices: AssistantChoiceOption[] } {
+  const de = /\b(heißt|bedeutet|oder|beworben|branche)\b/i.test(text);
+  return {
+    reply: de
+      ? "Meinst du die Branchen-Übersicht oben, oder soll ich eine neue Bewerbung anlegen?"
+      : "Do you mean the industry breakdown above, or do you want to add a new application?",
+    choices: [
+      { id: "explain-breakdown", label: de ? "Übersicht erklären" : "Explain the breakdown", value: "Explain the breakdown" },
+      { id: "add-application", label: de ? "Bewerbung hinzufügen" : "Add an application", value: "Add an application" },
+    ],
+  };
 }
 
 function parseInterviewOrdinal(text: string): number | null {
@@ -2110,12 +2135,7 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
         .replace(/^(?:the\s+)?(?:company|role|position|title)\s*(?:is|:)?\s*/i, "")
         .replace(/[.,;:!?]+$/g, "")
         .trim();
-      const looksLikeLabel =
-        bare.length >= 2 &&
-        bare.length <= 80 &&
-        !/[?]/.test(bare) &&
-        !/\b(status|interview|filter|research|cloud|confirm|cancel|undo|suit|fit|overall)\b/i.test(bare);
-      if (looksLikeLabel && (needCompany || needRole)) {
+      if (looksLikePendingCreateSlot(bare) && (needCompany || needRole)) {
         let company = pending.company;
         let role = pending.role;
         if (needCompany && needRole) {
@@ -2188,7 +2208,8 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
             const n = a.company_name.toLowerCase();
             return n === companyKey || n.includes(companyKey) || companyKey.includes(n);
           });
-          if (atCompany.length === 1) {
+          // Only treat as duplicate when a role was never named (blank). A different role creates a new app.
+          if (atCompany.length === 1 && !/\bas\b|\bfor\b/i.test(trimmed)) {
             return {
               reply: msg(
                 `You’re already tracking ${atCompany[0].company_name} — ${atCompany[0].vacancy_title}. Say if you want status/details, or name a different role to add.`,
@@ -2213,11 +2234,27 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
     const validation = validateAction(action);
     if (!validation.ok) {
       if (action.type === "CREATE_APPLICATION") {
+        const needBoth = !action.company.trim() && !action.role.trim();
+        // Unclear text without a strict create command → clarify, don't open pending create.
+        if (needBoth && !/\b(add|create|track|log|save)\b.{0,20}\b(application|job)\b/i.test(trimmed) && !/^(i|ich).{0,12}(applied|beworben)\s+(to|at|for|with|bei|als)\b/i.test(trimmed)) {
+          const clar = unclearCreateClarification(trimmed);
+          return {
+            reply: {
+              ...msg(clar.reply),
+              rich: { kind: "choices", choices: clar.choices },
+            },
+            runtime: {
+              ...input.runtime,
+              pendingIncompleteCreate: null,
+              lastFocusedCompany: focusedCompany,
+            },
+          };
+        }
         return {
           reply: msg(createMissingPrompt(action)),
           runtime: {
             ...input.runtime,
-            pendingIncompleteCreate: action,
+            pendingIncompleteCreate: needBoth ? null : action,
             lastFocusedCompany: action.company.trim() || focusedCompany,
           },
         };

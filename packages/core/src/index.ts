@@ -14,6 +14,7 @@ export * from "./card.ts";
 export * from "./tracker.ts";
 export * from "./applicationNotes.ts";
 export * from "./answerScope.ts";
+export * from "./industryBreakdown.ts";
 export * from "./rejectionReport.ts";
 export * from "./period.ts";
 export * from "./periodEvidence.ts";

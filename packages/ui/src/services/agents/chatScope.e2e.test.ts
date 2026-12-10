@@ -535,14 +535,125 @@ describe("chatScope.e2e (Phase 7)", () => {
     for (const phrase of [
       "my Siemens interview moved to next month",
       "Ist alles gut?",
-      "show me everything I applied to",
       "what should I focus on this month?",
     ]) {
       expect(resolveFollowUp(phrase, focus, { companies: ["Siemens"] }), phrase).toBeNull();
     }
+    // After a review, “everything I applied to” is a tracker list — never a create.
+    expect(resolveFollowUp("show me everything I applied to", focus, { companies: ["Siemens"] })?.decision.agent).toBe(
+      "tracker",
+    );
     // Real elliptical switches still work after a Last week review.
     expect(resolveFollowUp("and this month?", focus, { companies: ["Siemens"] })?.decision.args.period).toBe(
       "last 30 days",
     );
+  });
+
+  it("9. Industry breakdown follow-ups stay local with application vs rejection counts", async () => {
+    const c = await primedCtx();
+    // Seed open Software apps so Software has more applications than rejections.
+    const { createApplication } = await import("@soarli/core");
+    c.applications = [
+      ...c.applications,
+      {
+        ...createApplication({
+          company_name: "Cloudspan Software",
+          vacancy_title: "Data Analyst",
+          applied_on: "2026-11-12",
+          status: "applied",
+          jobId: "job_soft_open1",
+          job_description: "Software SaaS analytics platform",
+          now: NOW_DEC9,
+        }),
+        id: "soft_open1",
+      },
+      {
+        ...createApplication({
+          company_name: "Devtools Cloud",
+          vacancy_title: "Analytics Engineer",
+          applied_on: "2026-11-14",
+          status: "applied",
+          jobId: "job_soft_open2",
+          job_description: "cloud software platform SQL",
+          now: NOW_DEC9,
+        }),
+        id: "soft_open2",
+      },
+    ];
+    // Unknown industry: names/descriptions must not hit inferIndustry keywords.
+    const { changeStatus } = await import("@soarli/core");
+    c.applications.push(
+      changeStatus(
+        {
+          ...createApplication({
+            company_name: "Auto1",
+            vacancy_title: "Data Analyst",
+            applied_on: "2026-10-02",
+            jobId: "job_unk1",
+            job_description: "reporting and dashboards",
+            now: NOW_DEC9,
+          }),
+          id: "unk_auto1",
+        },
+        "rejected",
+        { date: "2026-10-02", now: NOW_DEC9, result: "fail" },
+      ),
+      changeStatus(
+        {
+          ...createApplication({
+            company_name: "Wolt",
+            vacancy_title: "Data Analyst",
+            applied_on: "2026-10-03",
+            jobId: "job_unk2",
+            job_description: "reporting and dashboards",
+            now: NOW_DEC9,
+          }),
+          id: "unk_wolt",
+        },
+        "rejected",
+        { date: "2026-10-03", now: NOW_DEC9, result: "fail" },
+      ),
+    );
+
+    const first = await runManager({ text: "which industries reject me most" }, c, AGENT_REGISTRY);
+    expect(first.reply.text).toMatch(/Overall:|Software|FinTech/i);
+    expect(first.reply.text).toMatch(/rejection/i);
+    expect(first.runtime?.conversationFocus?.lastAnswer?.kind).toBe("rejectionsByIndustry");
+    expect(first.runtime?.pendingIncompleteCreate).toBeNull();
+    c.legacy = { runtime: first.runtime!, recentMessages: [first.reply] };
+
+    const forbidden = [/I need both company and role/i, /Got the company \(/i, /No problem — I did not send anything to the cloud/i];
+
+    const followUps: Array<{ text: string; must: RegExp }> = [
+      {
+        text: "so do you think software is not good field for me, or i just applied there the most?",
+        must: /Software|volume|overall|application/i,
+      },
+      { text: "is FinTech better for me?", must: /FinTech/i },
+      { text: "did I apply mostly to software?", must: /Software|application/i },
+      { text: "why is unknown industry there?", must: /Auto1|Wolt|guess|industry/i },
+      { text: "what about logistics?", must: /Logistics/i },
+      { text: "and energy?", must: /Energy|too few/i },
+      { text: "so is it the field or just volume?", must: /volume|overall|Software/i },
+      {
+        text: "heißt das, Software passt nicht zu mir?",
+        must: /Software|Volumen|Gesamt|Bewerbung/i,
+      },
+      { text: "which industry should I focus on then?", must: /interview|focus|industry/i },
+      {
+        text: "I mean the industry breakdown you just showed",
+        must: /Overall:|Software|rejection/i,
+      },
+    ];
+
+    for (const { text, must } of followUps) {
+      const out = await runManager({ text }, c, AGENT_REGISTRY);
+      expect(out.runtime?.pendingIncompleteCreate, text).toBeNull();
+      expect(out.reply.text, text).toMatch(must);
+      for (const re of forbidden) {
+        expect(out.reply.text, `${text} must not match ${re}`).not.toMatch(re);
+      }
+      if (out.runtime) c.legacy = { runtime: out.runtime, recentMessages: [...(c.legacy?.recentMessages ?? []), out.reply] };
+    }
   });
 });

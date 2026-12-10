@@ -445,6 +445,8 @@ export const INTENT_REGISTRY: IntentDef[] = [
       neg(["weeks since i applied", "since i applied", "days since", "heard back", "no reply yet"], 0.95),
       // Duplicate / already-applied questions.
       neg(["have i applied", "looks familiar", "sent an application already", "application already", "have i sent"], 0.95),
+      // Volume / field questions — not a create/status report.
+      neg(["applied there", "applied the most", "applied mostly", "everything i applied", "or i just applied"], 0.95),
     ],
     needsCompany: true,
     slots: ["company"],

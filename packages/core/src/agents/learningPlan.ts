@@ -33,6 +33,8 @@ export interface EvidenceSummary {
   scopeLabel: string;
   rejectionCount: number;
   strongest?: ScopeThemeFinding | null;
+  /** Role-family Pattern in the same scope (when strongest is a gap). */
+  roleTheme?: ScopeThemeFinding | null;
   items: PlanItem[];
   examples?: Array<{ company: string; role: string; stage?: string }>;
   period?: AnswerScope["period"];
@@ -126,6 +128,8 @@ export interface BuildLearningPlanInput {
   rejectionExamples?: Array<{ company: string; role: string; stage?: string }>;
   /** Strongest recomputed theme inside the scope (optional). */
   strongestTheme?: ScopeThemeFinding | null;
+  /** Role-family Pattern in the same scope (when strongest is a gap). */
+  roleTheme?: ScopeThemeFinding | null;
 }
 
 function levelRankValue(level: InsightLevel): number {
@@ -371,12 +375,18 @@ export function copyFromEvidenceSummary(summary: EvidenceSummary): {
     if (gapPattern) {
       const gapName = skillDisplayName(gapPattern.gap.label);
       const ofTotal = Math.max(gapPattern.count, rejectionCount);
-      const roleTheme =
-        strongest &&
-        strongest.dimension === "roleFamily" &&
+      // Prefer an explicit role-family theme when strongest is a skill gap.
+      const roleThemeFinding =
+        strongest?.dimension === "roleFamily" &&
         (strongest.level === "pattern" || strongest.level === "possible_pattern")
-          ? ` Most of these were ${strongest.label} roles (${levelLabelPlain(strongest.level)} · ${strongest.evidenceCount} of ${strongest.rejectionTotal} rejections).`
-          : "";
+          ? strongest
+          : summary.roleTheme &&
+              (summary.roleTheme.level === "pattern" || summary.roleTheme.level === "possible_pattern")
+            ? summary.roleTheme
+            : null;
+      const roleTheme = roleThemeFinding
+        ? ` Most of these were ${roleThemeFinding.label} roles (${levelLabelPlain(roleThemeFinding.level)} · ${roleThemeFinding.evidenceCount} of ${roleThemeFinding.rejectionTotal} rejections).`
+        : "";
       return {
         scopeIntro,
         stateNote: `Here’s what repeats across these rejections: **${gapName}** · ${levelLabelPlain(gapPattern.level)} · ${gapPattern.count} of ${ofTotal} rejections.${roleTheme}`,
@@ -529,10 +539,12 @@ export function buildLearningPlan(input: BuildLearningPlanInput): LearningPlan {
   }
 
   const strongestTheme = input.strongestTheme ?? null;
+  const roleTheme = input.roleTheme ?? null;
   const evidenceSummary: EvidenceSummary = {
     scopeLabel: input.scope ? scopePeriodLabel(input.scope) : "All history",
     rejectionCount: input.rejectedCount,
     strongest: strongestTheme,
+    ...(roleTheme ? { roleTheme } : {}),
     items,
     ...(input.rejectionExamples?.length ? { examples: input.rejectionExamples } : {}),
     ...(input.scope?.period ? { period: input.scope.period } : {}),

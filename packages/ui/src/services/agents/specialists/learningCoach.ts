@@ -474,6 +474,20 @@ async function buildRecommendResult(
           rejectionTotal: periodInsights.rejectedInPeriod.length || rejectedCount,
         }
       : null;
+  const roleFamilyTheme = sortedThemes.find(
+    (t) =>
+      t.dimension === "roleFamily" && (t.level === "pattern" || t.level === "possible_pattern"),
+  );
+  const roleTheme: ScopeThemeFinding | null =
+    !emptyPeriod && roleFamilyTheme
+      ? {
+          label: roleFamilyTheme.label,
+          dimension: "roleFamily",
+          level: roleFamilyTheme.level,
+          evidenceCount: roleFamilyTheme.evidenceCount,
+          rejectionTotal: periodInsights.rejectedInPeriod.length || rejectedCount,
+        }
+      : null;
 
   const rejectionExamples = scopedRejected.slice(0, 3).map((a) => ({
     company: a.company_name || "Unknown company",
@@ -507,6 +521,7 @@ async function buildRecommendResult(
         scope,
         rejectionExamples,
         strongestTheme,
+        ...(roleTheme ? { roleTheme } : {}),
       });
 
   const matches: MatchedResource[] = plan.uniqueResources.map((u) => ({

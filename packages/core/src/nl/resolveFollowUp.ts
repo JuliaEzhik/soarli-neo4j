@@ -1,6 +1,7 @@
 import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
+import { isExplainLastQuestion, isStrictCreateApplicationCommand } from "../industryBreakdown.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import type { ConversationFocus } from "./context.ts";
 import { findCompanyMention } from "./guards.ts";
@@ -74,9 +75,47 @@ export function resolveFollowUp(
   const raw = text.trim();
   if (!raw) return null;
   const companies = hints.companies ?? [];
+  const tEarly = normalizeText(raw);
+
+  // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
+  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw)) {
+    if (/\bwhich industry should i focus\b|\bwhere should i focus\b|\bwhich industry .{0,20}focus\b/i.test(tEarly)) {
+      return {
+        decision: decide("manager", "general", "resolved from context: where to focus after breakdown", {
+          graphKind: "whereToFocus",
+        }),
+        note: "resolved from context: where to focus after last answer",
+      };
+    }
+    if (
+      focus.lastGraphKind === "whatWentWrong" &&
+      /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&
+      !/^(?:and|only|what about|how about|und)\s+[\w &.+-]{2,40}\??$/i.test(raw.trim())
+    ) {
+      return {
+        decision: decide("manager", "explain_last", "resolved from context: explain last review", {
+          kind: "rejectionReview",
+          ...(focus.lastScope ? { scope: focus.lastScope } : {}),
+        }),
+        note: "resolved from context: explain last review",
+      };
+    }
+    const industryHintEarly = inferIndustry(raw);
+    const unknown =
+      /\bunknown industry\b|\bindustry not known\b|\bunbekannt\b/i.test(tEarly) ? "(unknown industry)" : null;
+    return {
+      decision: decide("manager", "explain_last", "resolved from context: explain last answer", {
+        kind: focus.lastAnswer?.kind ?? focus.lastGraphKind ?? undefined,
+        key: unknown ?? industryHintEarly?.name ?? undefined,
+        compare: /\bbetter|worse|compare|vs\b/i.test(tEarly),
+      }),
+      note: "resolved from context: explain last answer",
+    };
+  }
+
   if (looksLikeTopicChange(raw, companies)) return null;
 
-  const t = normalizeText(raw);
+  const t = tEarly;
   const company = findCompanyMention(raw, companies);
 
   // Learning scope chips / elliptical period switch ("Use all history for tips", "and for the month?").
@@ -224,6 +263,20 @@ export function resolveFollowUp(
         company: focus.lastCompany,
       }),
       note: `resolved from context: interview prep for ${focus.lastCompany}`,
+    };
+  }
+
+  // “Show me everything I applied to” after a review → tracker list (never create).
+  if (
+    (focus.lastGraphKind === "whatWentWrong" || focus.lastAnswer?.kind === "rejectionReview" || focus.lastAnswer?.kind === "rejectionsByIndustry") &&
+    /\b(everything|all|show me).{0,24}(i )?applied\b|\bwhere i applied\b|\ball applications\b/i.test(t)
+  ) {
+    return {
+      decision: decide("tracker", "legacy", "resolved from context: list applications from last answer", {
+        ...(focus.lastPeriod ? { period: focus.lastPeriod } : {}),
+        listAllApplied: true,
+      }),
+      note: "resolved from context: list everything applied",
     };
   }
 

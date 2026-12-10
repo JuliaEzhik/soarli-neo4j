@@ -20,6 +20,33 @@ export interface FocusOffer {
 
 export type LearningFeedbackPending = "rate" | "reason" | "format";
 
+/** One row from the last analytic answer (ids only — never CV/note text). */
+export interface LastAnswerRow {
+  key: string;
+  applications: number;
+  rejections: number;
+  open: number;
+  reachedInterview: number;
+  rate: number;
+  companies?: string[];
+  applicationIds?: string[];
+  rejectionIds?: string[];
+}
+
+/** Snapshot of the last analytic answer for local follow-ups. */
+export interface LastAnswerSnapshot {
+  kind: GraphReadKind | "learningPlan" | "rejectionReview";
+  period?: string | null;
+  rows: LastAnswerRow[];
+  totals: { applications: number; rejections: number; open: number; rate: number };
+  roleTheme?: string;
+  roleThemeCount?: number;
+  roleThemeTotal?: number;
+  applicationIds?: string[];
+  rejectionIds?: string[];
+  at: number;
+}
+
 /** On-device chat focus for follow-ups (Phase 3). Never sent off-device. */
 export interface ConversationFocus {
   lastAgent: AgentId | null;
@@ -31,6 +58,8 @@ export interface ConversationFocus {
   lastPeriod: string | null;
   /** Last review/learning answer scope (period + ids). Inherited by chips/follow-ups while fresh. */
   lastScope: AnswerScope | null;
+  /** Compact snapshot of the last analytic answer (stale with lastScope freshness). */
+  lastAnswer: LastAnswerSnapshot | null;
   lastFilter: { industry?: string; roleFamily?: string; period?: string; format?: string } | null;
   pendingClarification: { question: string; options: string[] } | null;
   clarifyCount: number;
@@ -63,6 +92,7 @@ export function emptyFocus(): ConversationFocus {
     lastDraftRef: null,
     lastPeriod: null,
     lastScope: null,
+    lastAnswer: null,
     lastFilter: null,
     pendingClarification: null,
     clarifyCount: 0,
@@ -98,6 +128,7 @@ export function updateFocusFromTurn(input: {
   draftRef?: string | null;
   period?: string | null;
   scope?: AnswerScope | null;
+  lastAnswer?: LastAnswerSnapshot | null;
   now?: number;
 }): ConversationFocus {
   const prev = input.prev ?? emptyFocus();
@@ -151,6 +182,7 @@ export function updateFocusFromTurn(input: {
     lastDraftRef: input.draftRef ?? (input.primary.agent === "writer" || input.primary.agent === "optimizer" ? "last_draft" : prev.lastDraftRef),
     lastPeriod: input.period ?? input.scope?.period ?? prev.lastPeriod,
     lastScope: input.scope !== undefined ? input.scope : prev.lastScope,
+    lastAnswer: input.lastAnswer !== undefined ? input.lastAnswer : prev.lastAnswer,
     lastOffer,
     lastTurnAt: input.now ?? Date.now(),
     turnsSinceFocus: 0,

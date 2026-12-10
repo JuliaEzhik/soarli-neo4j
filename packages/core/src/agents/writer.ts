@@ -213,18 +213,23 @@ export function roleAsFieldOrTitle(roleFamily: string | null | undefined): { fie
   return { field: role };
 }
 
-/** 1–2 CV bullet lines that mention a number and a shared skill (verbatim). */
+/** 1–2 CV bullet lines that mention a number (prefer shared skills; else any quantified result). */
 export function cvResultLines(cvText: string, skills: string[]): string[] {
-  if (!cvText.trim() || !skills.length) return [];
-  const skillRe = new RegExp(skills.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i");
-  const out: string[] = [];
+  if (!cvText.trim()) return [];
+  const skillRe = skills.length
+    ? new RegExp(skills.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i")
+    : null;
+  const withSkill: string[] = [];
+  const anyQuant: string[] = [];
   for (const line of cvText.split("\n")) {
     const t = line.trim().replace(/^[-•*]\s*/, "");
     if (t.length < 24 || t.length > 220) continue;
-    if (!/\d/.test(t) || !skillRe.test(t)) continue;
-    out.push(t);
-    if (out.length >= 2) break;
+    if (!/\d/.test(t)) continue;
+    if (skillRe?.test(t)) withSkill.push(t);
+    else anyQuant.push(t);
+    if (withSkill.length >= 2) break;
   }
+  const out = (withSkill.length ? withSkill : anyQuant).slice(0, 2);
   return out;
 }
 
@@ -258,9 +263,10 @@ export function templateDraft(
     : field
       ? ` Ich arbeite im Bereich ${field}${years ? ` seit ${years}+ Jahren` : ""}.`
       : "";
+  // When we already used a real CV result line, don't also ask for one in the footer.
   const missing: string[] = [];
   if (signer === "[Your name]") missing.push("[Your name]");
-  if (!results.length) missing.push("a concrete CV result line");
+  if (!results.length && projectLine.startsWith("[")) missing.push("a concrete CV result line");
 
   if (lang === "de") {
     const hello = contact ? `Hallo ${contact},` : s.greeting === "Dear" || !s.greeting ? "Sehr geehrte Damen und Herren," : "Hallo,";

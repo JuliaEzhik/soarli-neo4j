@@ -247,9 +247,39 @@ describe("Phase 3 follow-up resolver", () => {
     });
     expect(resolveFollowUp("my Siemens interview moved to next month", f, { companies })).toBeNull();
     expect(resolveFollowUp("Ist alles gut?", f, { companies })).toBeNull();
-    expect(resolveFollowUp("show me everything I applied to", f, { companies })).toBeNull();
+    // After a review, list everything applied (tracker) — never create.
+    expect(resolveFollowUp("show me everything I applied to", f, { companies })?.decision.agent).toBe("tracker");
     // New focus ask — not an elliptical period switch.
     expect(resolveFollowUp("what should I focus on this month?", f, { companies })).toBeNull();
+  });
+
+  it("explains the last industry breakdown instead of filtering or creating", () => {
+    const f = focus({
+      lastAgent: "manager",
+      lastIntent: "general",
+      lastGraphKind: "rejectionsByIndustry",
+      lastAnswer: {
+        kind: "rejectionsByIndustry",
+        period: "all history",
+        rows: [
+          { key: "Software", applications: 9, rejections: 7, open: 2, reachedInterview: 1, rate: 7 / 9 },
+          { key: "FinTech", applications: 7, rejections: 6, open: 1, reachedInterview: 0, rate: 6 / 7 },
+        ],
+        totals: { applications: 25, rejections: 22, open: 3, rate: 22 / 25 },
+        at: Date.now(),
+      },
+    });
+    const r = resolveFollowUp(
+      "so do you think software is not good field for me, or i just applied there the most?",
+      f,
+      { companies },
+    );
+    expect(r?.decision.intent).toBe("explain_last");
+    expect(r?.decision.agent).toBe("manager");
+    expect(resolveFollowUp("is FinTech better for me?", f, { companies })?.decision.intent).toBe("explain_last");
+    expect(resolveFollowUp("which industry should I focus on then?", f, { companies })?.decision.args.graphKind).toBe(
+      "whereToFocus",
+    );
   });
 
   it("elliptical period after learning switches learning scope", () => {

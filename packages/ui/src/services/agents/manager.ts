@@ -2,9 +2,13 @@ import {
   AGENT_META,
   buildAnswerScope,
   buildClarification,
+  buildIndustryBreakdown,
   bumpFocusTurn,
+  explainLastAnswer,
   focusAfterClarifyAsk,
   focusAfterClarifyResolved,
+  formatIndustryBreakdown,
+  INDUSTRY_BREAKDOWN_CHIPS,
   inferIndustry,
   isAnswerScopeFresh,
   isSpecialist,
@@ -136,6 +140,26 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
     id: randomId("msg"), role: "assistant", at: Date.now(), status: "done", agents: ["manager"], runId, text, rich,
   };
   const ms = Math.round(performance.now() - started);
+  const reviewSnapshot =
+    answerScope && period
+      ? {
+          kind: "rejectionReview" as const,
+          period: answerScope.period,
+          rows: [],
+          totals: {
+            applications: answerScope.applicationIds.length,
+            rejections: answerScope.rejectionIds.length,
+            open: Math.max(0, answerScope.applicationIds.length - answerScope.rejectionIds.length),
+            rate:
+              answerScope.applicationIds.length > 0
+                ? answerScope.rejectionIds.length / answerScope.applicationIds.length
+                : 0,
+          },
+          applicationIds: answerScope.applicationIds,
+          rejectionIds: answerScope.rejectionIds,
+          at: Date.now(),
+        }
+      : null;
   const focusNext = updateFocusFromTurn({
     prev: focus,
     primary: { agent: "manager", intent: "general", args: { graphKind: "whatWentWrong", ...(period ? { period } : {}), ...(industry ? { industry } : {}) }, ok: true, handoffs: [], choices: [] },
@@ -143,6 +167,7 @@ async function rejectionReview(req: ManagerRequest, ctx: AgentContext, follow?: 
     replyChoices: rich?.kind === "choices" ? rich.choices : undefined,
     period: period || answerScope?.period || focus?.lastPeriod,
     scope: answerScope,
+    lastAnswer: reviewSnapshot,
     now: Date.now(),
   });
   steps.push({ agent: "manager", action: period || followGraph ? "compare saved applications" : "ask review period", engine: "rules", where: "LOCAL", ok: true, ms });
@@ -478,6 +503,85 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     }
   }
 
+  // Local answers about the last analytic reply (never cloud / create / legacy).
+  if (!req.route && decision.agent === "manager" && decision.intent === "explain_last") {
+    const focusPrev = ctx.legacy?.runtime?.conversationFocus;
+    const snapshot = focusPrev?.lastAnswer;
+    if (snapshot?.kind === "rejectionsByIndustry" || snapshot?.rows?.length) {
+      const explained = explainLastAnswer(text, snapshot, {
+        kind: typeof decision.args.kind === "string" ? decision.args.kind : snapshot.kind,
+        key: typeof decision.args.key === "string" ? decision.args.key : null,
+        compare: Boolean(decision.args.compare),
+      });
+      const focus = updateFocusFromTurn({
+        prev: focusPrev,
+        primary: { agent: "manager", intent: "explain_last", ok: true, args: decision.args, handoffs: [], choices: [] },
+        graphKind: focusPrev?.lastGraphKind ?? "rejectionsByIndustry",
+        lastAnswer: snapshot,
+        period: snapshot.period ?? focusPrev?.lastPeriod,
+        scope: focusPrev?.lastScope,
+        now: Date.now(),
+      });
+      return managerDirectOutcome({ ...req, text }, ctx, {
+        text: explained.text,
+        intent: "explain_last",
+        reason: decision.reason || "explain last answer",
+        rich: explained.choices?.length
+          ? { kind: "choices", choices: explained.choices.map((c, i) => ({ id: `explain-${i}`, label: c.label, value: c.value })) }
+          : undefined,
+        focus,
+        source: decision.source,
+        args: decision.args,
+      });
+    }
+    if (focusPrev?.lastScope && (focusPrev.lastGraphKind === "whatWentWrong" || decision.args.kind === "rejectionReview")) {
+      const period = (focusPrev.lastScope.period as ReviewPeriod) || "all history";
+      let apps = ctx.applications;
+      if (focusPrev.lastScope.industry) {
+        const want = focusPrev.lastScope.industry;
+        apps = apps.filter((a) => inferIndustry(`${a.company_name} ${a.job_description} ${a.vacancy_title}`)?.name === want);
+      }
+      const report = rejectionReport(apps, period, ctx.now.getTime());
+      const focus = updateFocusFromTurn({
+        prev: focusPrev,
+        primary: { agent: "manager", intent: "explain_last", ok: true, args: decision.args, handoffs: [], choices: [] },
+        graphKind: "whatWentWrong",
+        period,
+        scope: focusPrev.lastScope,
+        lastAnswer: focusPrev.lastAnswer,
+        now: Date.now(),
+      });
+      return managerDirectOutcome({ ...req, text }, ctx, {
+        text: report,
+        intent: "explain_last",
+        reason: decision.reason || "explain last review",
+        focus,
+        source: decision.source,
+        args: decision.args,
+      });
+    }
+    // Context said explain_last but snapshot is gone — clarify, never legacy create.
+    const focus = updateFocusFromTurn({
+      prev: focusPrev,
+      primary: { agent: "manager", intent: "clarify", ok: true, args: {}, handoffs: [], choices: [] },
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: "Do you mean the breakdown above, or do you want to add a new application?",
+      intent: "clarify",
+      reason: "explain_last without snapshot",
+      rich: {
+        kind: "choices",
+        choices: [
+          { id: "explain-breakdown", label: "Explain the breakdown", value: "Explain the breakdown" },
+          { id: "add-application", label: "Add an application", value: "Add an application" },
+        ],
+      },
+      focus,
+      source: "rules",
+    });
+  }
+
   // Capability overview when she asks for help.
   if (!req.route && decision.agent === "manager" && decision.reason === "help") {
     const focus = updateFocusFromTurn({
@@ -519,12 +623,45 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     note: rules ? routeNote(decision, rules) : `${decision.source} → ${decision.agent}/${decision.intent}`,
   });
 
-  // Part E/F: evidence-grounded graph answers (Manager reads Relate before specialists invent).
+  // Part E/F: evidence-grounded answers (honor decision.args.graphKind when text detect is null).
   let graphText: string | null = null;
-  const graphKind = detectGraphRead(text, companies);
+  let industrySnapshot: ReturnType<typeof buildIndustryBreakdown> | null = null;
+  const argsGraph =
+    typeof decision.args.graphKind === "string" ? (decision.args.graphKind as ReturnType<typeof detectGraphRead>) : null;
+  const graphKind =
+    detectGraphRead(text, companies) ||
+    (argsGraph === "whatWentWrong" ||
+    argsGraph === "whereToFocus" ||
+    argsGraph === "whatToLearnNext" ||
+    argsGraph === "everythingForCompany" ||
+    argsGraph === "alreadyApplied" ||
+    argsGraph === "rejectionsByIndustry"
+      ? argsGraph
+      : null);
+
+  // Industry breakdown: always from tracker applications (apps + rejections + rates).
+  if (graphKind === "rejectionsByIndustry") {
+    const tGraph = performance.now();
+    const period =
+      (typeof decision.args.period === "string" ? (decision.args.period as ReviewPeriod) : null) ||
+      parsePeriod(text) ||
+      "all history";
+    industrySnapshot = buildIndustryBreakdown(ctx.applications, { period, now: ctx.now.getTime() });
+    graphText = formatIndustryBreakdown(industrySnapshot);
+    steps.push({
+      agent: "manager",
+      action: "industry breakdown from tracker",
+      ok: true,
+      ms: Math.round(performance.now() - tGraph),
+      engine: "rules",
+      where: "LOCAL",
+      note: `query.rejectionsByIndustry · ${industrySnapshot.rows.length} industries`,
+    });
+  }
+
   // whatToLearnNext: Learning Coach builds one plan (weaknesses + optional graph enrichment).
   // Never prepend the empty-state graph string or join with "---".
-  if (graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext") {
+  if (graphKind && graphKind !== "alreadyApplied" && graphKind !== "whatWentWrong" && graphKind !== "whatToLearnNext" && graphKind !== "rejectionsByIndustry") {
     const tGraph = performance.now();
     try {
       if (ctx.graph) {
@@ -543,7 +680,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         }
       } else if (graphKind === "everythingForCompany") {
         const m = text.match(/(?:connected to|everything (?:about|for|on)|history with)\s+(.+?)(?:\?|$)/i);
-        const name = m?.[1]?.trim().replace(/[.?]$/, "") || "";
+        const name = m?.[1]?.trim().replace(/[.?]$/, "") || (typeof decision.args.company === "string" ? decision.args.company : "");
         if (name) {
           graphText = formatCompanyFromApplications(ctx.applications, name);
           steps.push({
@@ -554,6 +691,34 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
             engine: "rules",
             where: "LOCAL",
             note: name.slice(0, 40),
+          });
+        }
+      } else if (graphKind === "whereToFocus") {
+        // Tracker-only fallback when Relate isn’t open.
+        const snap = buildIndustryBreakdown(ctx.applications, { now: ctx.now.getTime() });
+        const ranked = [...snap.rows]
+          .filter((r) => r.applications >= 2)
+          .sort((a, b) => b.reachedInterview / Math.max(1, b.applications) - a.reachedInterview / Math.max(1, a.applications));
+        if (ranked.length) {
+          const lines = [
+            "Where you reach interviews more often (by industry, from applications you sent):",
+            "",
+            ...ranked.slice(0, 5).map((r) => {
+              const rate = Math.round((r.reachedInterview / r.applications) * 100);
+              return `- **${r.key}**: reached interview in ${r.reachedInterview} of ${r.applications} (${rate}%)`;
+            }),
+            "",
+            "Counts only — not a diagnosis. Prefer buckets where you already reach later stages.",
+          ];
+          graphText = lines.join("\n");
+          steps.push({
+            agent: "manager",
+            action: "where to focus from tracker",
+            ok: true,
+            ms: Math.round(performance.now() - tGraph),
+            engine: "rules",
+            where: "LOCAL",
+            note: "tracker whereToFocus",
           });
         }
       }
@@ -577,6 +742,14 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       graphKind === "whereToFocus" ||
       graphKind === "rejectionsByIndustry")
   ) {
+    const scope = industrySnapshot
+      ? buildAnswerScope({
+          apps: ctx.applications,
+          period: (industrySnapshot.period as ReviewPeriod) || "all history",
+          now: ctx.now.getTime(),
+          source: "review",
+        })
+      : undefined;
     const focus = updateFocusFromTurn({
       prev: ctx.legacy?.runtime?.conversationFocus,
       primary: {
@@ -588,15 +761,58 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         choices: [],
       },
       graphKind,
+      lastAnswer: industrySnapshot,
+      scope: scope ?? null,
+      period: industrySnapshot?.period ?? scope?.period ?? null,
+      replyChoices:
+        graphKind === "rejectionsByIndustry"
+          ? INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value }))
+          : undefined,
       now: Date.now(),
     });
     return managerDirectOutcome({ ...req, text }, ctx, {
       text: graphText,
       intent: "general",
       reason: decision.reason || `local ${graphKind}`,
+      rich:
+        graphKind === "rejectionsByIndustry"
+          ? {
+              kind: "choices",
+              choices: INDUSTRY_BREAKDOWN_CHIPS.map((c) => ({ id: c.id, label: c.label, value: c.value })),
+            }
+          : undefined,
       focus,
       source: decision.source,
       args: { graphKind, ...decision.args },
+    });
+  }
+
+  // Context-resolved manager/general with a graphKind must not fall through to legacy/create.
+  if (
+    decision.source === "context" &&
+    decision.agent === "manager" &&
+    typeof decision.args.graphKind === "string" &&
+    !graphText
+  ) {
+    const focus = updateFocusFromTurn({
+      prev: ctx.legacy?.runtime?.conversationFocus,
+      primary: { agent: "manager", intent: "clarify", ok: true, args: decision.args, handoffs: [], choices: [] },
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: "Do you mean the industry breakdown above, or do you want to add a new application?",
+      intent: "clarify",
+      reason: "context graphKind without local answer",
+      rich: {
+        kind: "choices",
+        choices: [
+          { id: "explain-breakdown", label: "Explain the breakdown", value: "Explain the breakdown" },
+          { id: "add-application", label: "Add an application", value: "Add an application" },
+        ],
+      },
+      focus,
+      source: "context",
+      args: decision.args,
     });
   }
 

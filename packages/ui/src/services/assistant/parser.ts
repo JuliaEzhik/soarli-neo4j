@@ -1,4 +1,4 @@
-import { todayIso, type AppStatus } from "@soarli/core";
+import { isStrictCreateApplicationCommand, todayIso, type AppStatus } from "@soarli/core";
 import * as chronoDe from "chrono-node/de";
 import * as chronoEn from "chrono-node/en";
 import { stripPromptInjection } from "./scopeGuard.ts";
@@ -233,11 +233,16 @@ function matchCompany(text: string): string | undefined {
   if (clarified) return clarified;
 
   // Prefer capitalized org names after at/from (avoid /i eating lowercase prose).
-  const m =
+  // "add application at Spotify as Data Engineer" → company Spotify (split as-role).
+  const atCompany =
+    text.match(/\bat\s+([A-Z][\w&.\- ()]{1,50}?(?:\s+as\s+.+)?)\s*$/i) ??
     text.match(/\bat\s+([A-Z][\w&.\- ()]{1,50})/) ??
     text.match(/\bfrom\s+([A-Z][\w&.\- ()]{1,50})/) ??
     text.match(/\bwith\s+([A-Z][\w&.\- ()]{1,50})\b/);
-  return cleanCompany(m?.[1]);
+  if (atCompany?.[1]) {
+    return splitCompanyAsRole(atCompany[1]).company || undefined;
+  }
+  return undefined;
 }
 
 /** High-confidence company from a recruiting letter only — never people or sentence fragments. */
@@ -313,8 +318,10 @@ function matchRole(text: string): string | undefined {
   const withCompany = text.match(/(?:for|as)\s+(?:(?:a|an|the)\s+)?([^,.]+?)\s+(?:(?:position|role|title)\s+)?(?:at|with)\b/i);
   if (withCompany?.[1]) return cleanRole(withCompany[1]);
 
-  // "I applied at Siemens as data analyst" — role after "as"
-  const asRole = text.match(/\bapplied\s+(?:here|to|at|in)\s+.+?\s+as\s+(?:(?:a|an|the)\s+)?(.+)$/i);
+  // "I applied at Siemens as data analyst" / "add application at Spotify as Data Engineer"
+  const asRole =
+    text.match(/\bapplied\s+(?:here|to|at|in)\s+.+?\s+as\s+(?:(?:a|an|the)\s+)?(.+)$/i) ??
+    text.match(/\b(?:add|create|track|log|save)\b.{0,40}\bat\s+.+?\s+as\s+(?:(?:a|an|the)\s+)?(.+)$/i);
   if (asRole?.[1]) {
     const role = cleanRole(asRole[1]);
     if (role) return role;
@@ -340,6 +347,17 @@ export function isCreateApplicationFollowUp(text: string): boolean {
     /\b(role|position|title|company)\s*(is|:)\b/.test(t) ||
     /\bfor\s+(the\s+)?(role|position)\b/.test(t)
   );
+}
+
+/** Explicit create/add only — never volume questions or “or i just applied”. */
+export function isCreateApplicationCommand(text: string, opts?: { hasFreshLastAnswer?: boolean }): boolean {
+  if (!isStrictCreateApplicationCommand(text)) return false;
+  if (opts?.hasFreshLastAnswer) {
+    // With a fresh analytic answer, require a named company (Capitalized or known).
+    const company = matchCompany(text);
+    if (!company) return false;
+  }
+  return true;
 }
 
 /** Pasted recruiting rejection letter (local handling — never treat as create-app). */
@@ -592,6 +610,8 @@ function planInterviewLookup(text: string, t: string): AssistantAction | null {
 
   // Exclude create / status-change / paste-letter intents.
   if (/\b(i (just )?applied|create application|add (an )?application)\b/.test(t)) return null;
+  // Move/reschedule is an update (ask for the new date), not a this-month list.
+  if (/\b(moved|rescheduled|verschoben|verlegt|fix the date|change the date)\b/i.test(t)) return null;
   if (looksLikeRejectionLetter(text) || looksLikeApplicationConfirmationLetter(text)) return null;
   if (looksLikePastedLongLetter(text)) return null;
 
@@ -726,17 +746,17 @@ export function planActionFromText(input: string): AssistantAction | null {
   // Application status lists / overview for every tracker status (pre_applied → withdrawn).
   const statusList = planApplicationStatusList(text);
   if (statusList) return statusList;
-  if (
-    /\bjust applied|i applied|create application|add application\b/.test(t) ||
-    isCreateApplicationFollowUp(t)
-  ) {
+  if (isCreateApplicationCommand(text) || isCreateApplicationFollowUp(t)) {
+    const companyRaw = matchCompany(text) ?? "";
+    const split = companyRaw ? splitCompanyAsRole(companyRaw) : { company: "", role: undefined };
+    const role = matchRole(text) ?? split.role ?? "";
     return {
       id: id(),
       type: "CREATE_APPLICATION",
       sourceText: text,
       requiresConfirmation: false,
-      company: matchCompany(text) ?? "",
-      role: matchRole(text) ?? "",
+      company: split.company || companyRaw,
+      role,
       positionUrl: text.match(/https?:\/\/\S+/i)?.[0] ?? "",
       appliedOn: todayIso(),
       // Chat create command is an event (sourceText), not a user note about the application.
