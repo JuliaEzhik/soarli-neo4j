@@ -4,6 +4,7 @@ import {
   buildCloudPreview,
   createApplication,
   extractProfileFacts,
+  isAnswerScopeFresh,
   ROUTES,
   todayIso,
   type Application,
@@ -1311,11 +1312,28 @@ async function hybridAssistantReply(input: TurnInput): Promise<string> {
         needsVisa: input.ctx.profile.prefs.needsVisaSponsorship,
       },
     });
-    if (!(await input.ctx.approve(preview))) return "No problem — I did not send anything to the cloud.";
+    if (!(await input.ctx.approve(preview))) {
+      return [
+        "Okay, nothing was sent.",
+        "",
+        "I can still help from your tracker — try listing positions, reviewing rejections, or asking what to learn next.",
+      ].join("\n");
+    }
     assertCloudSafe(preview);
   }
   const out = await input.ctx.runner.text(mode, `You are Soarli, a concise job-search assistant. User request:\n${input.text}\n\nRespond in <=120 words.`);
   return out.text.trim();
+}
+
+function isShortTrackerFollowUp(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  const words = t.split(/\s+/).filter(Boolean);
+  if (words.length > 8) return false;
+  return (
+    /\?$/.test(t) ||
+    /^(?:and|so|which|what|und|welche|was)\b/i.test(t)
+  );
 }
 
 /** Rebuild interview pending state when React runtime was lost but the last chat turn still asked for role/company/date. */
@@ -2429,6 +2447,36 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
 
   const parsed = parseInterviewMessage(trimmed);
   if (parsed.kind === "other") {
+    const focus = runtimeAfterDrop.conversationFocus;
+    if (
+      isShortTrackerFollowUp(trimmed) &&
+      focus &&
+      isAnswerScopeFresh(focus.turnsSinceFocus) &&
+      (focus.lastAnswer || focus.lastScope)
+    ) {
+      const kind =
+        focus.lastAnswer?.kind === "industryFocus" || focus.lastGraphKind === "whereToFocus"
+          ? "industry ranking"
+          : focus.lastAnswer?.kind === "rejectionsByIndustry"
+            ? "industry breakdown"
+            : "review";
+      return {
+        reply: {
+          ...msg(
+            `Do you mean the ${kind} above? I can list the positions, compare another period, or show what to learn.`,
+          ),
+          rich: {
+            kind: "choices",
+            choices: [
+              { id: "list-pos", label: "Which positions?", value: "and which positions?" },
+              { id: "learn", label: "What should I learn next?", value: "What should I learn next?" },
+              { id: "period", label: "Compare all history", value: "Which industry should I focus on across all history?" },
+            ],
+          },
+        },
+        runtime: runtimeAfterDrop,
+      };
+    }
     const hybrid = await hybridAssistantReply(input);
     return { reply: msg(hybrid), runtime: runtimeAfterDrop };
   }

@@ -25,6 +25,8 @@ export interface LastAnswerPosition {
   applicationId: string;
   title: string;
   company: string;
+  status?: string;
+  reached?: boolean;
 }
 
 /** One row from the last analytic answer (ids only — never CV/note text). */
@@ -34,7 +36,10 @@ export interface LastAnswerRow {
   rejections: number;
   open: number;
   reachedInterview: number;
+  /** Rejection rate (rejections ÷ applications). Never the interview rate. */
   rate: number;
+  /** Interview/offer rate (reachedInterview ÷ applications). Used for ranking only. */
+  reachedRate?: number;
   companies?: string[];
   applicationIds?: string[];
   rejectionIds?: string[];

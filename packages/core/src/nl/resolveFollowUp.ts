@@ -1,7 +1,11 @@
 import { feedbackSourceFromText, parseLearningFeedbackText } from "../agents/learningFeedback.ts";
 import type { AgentId, RouteDecision, SpecialistId } from "../agents/types.ts";
 import { inferIndustry, inferRoleFamily } from "../graph/taxonomy.ts";
-import { isExplainLastQuestion, isStrictCreateApplicationCommand } from "../industryBreakdown.ts";
+import {
+  isExplainLastQuestion,
+  isPositionsAsk,
+  isStrictCreateApplicationCommand,
+} from "../industryBreakdown.ts";
 import { isAnswerScopeFresh } from "../answerScope.ts";
 import { isPeriodFollowUp, parsePeriod } from "../period.ts";
 import { extractSkills } from "../skills.ts";
@@ -80,6 +84,14 @@ export function resolveFollowUp(
   if (!raw) return null;
   const companies = hints.companies ?? [];
   const tEarly = normalizeText(raw);
+
+  // Positions behind the last answer — before explain-last / elliptical industry filters.
+  if (isPositionsAsk(raw) && (focus.lastAnswer || focus.lastScope) && isAnswerScopeFresh(focus.turnsSinceFocus)) {
+    return {
+      decision: decide("manager", "list_positions", "resolved from context: list positions behind last answer"),
+      note: "resolved from context: list positions behind last answer",
+    };
+  }
 
   // Learning asks before search-focus / analyze / explain-last — never replay a review.
   if (isLearningAsk(raw) && !isStrictCreateApplicationCommand(raw)) {
@@ -161,7 +173,13 @@ export function resolveFollowUp(
 
   // Explain-last must run before topic-change / hardRoute (questions like "so do you think…").
   // Never restate the review for search-target or learning asks.
-  if (isExplainLastQuestion(raw, focus) && !isStrictCreateApplicationCommand(raw) && !asksSearchFocus(raw) && !isLearningAsk(raw)) {
+  if (
+    isExplainLastQuestion(raw, focus) &&
+    !isStrictCreateApplicationCommand(raw) &&
+    !asksSearchFocus(raw) &&
+    !isLearningAsk(raw) &&
+    !isPositionsAsk(raw)
+  ) {
     if (
       focus.lastGraphKind === "whatWentWrong" &&
       /\b(cv|resume|role|dbt|airflow|skill|because of)\b/i.test(tEarly) &&

@@ -5,7 +5,12 @@
 import type { Application } from "./tracker.ts";
 import { inferIndustry, inferRoleFamily } from "./graph/taxonomy.ts";
 import type { InsightLevel } from "./graph/types.ts";
-import type { ConversationFocus, LastAnswerRow, LastAnswerSnapshot } from "./nl/context.ts";
+import type {
+  ConversationFocus,
+  LastAnswerPosition,
+  LastAnswerRow,
+  LastAnswerSnapshot,
+} from "./nl/context.ts";
 import { isAnswerScopeFresh, scopePeriodLabel, type AnswerScope } from "./answerScope.ts";
 import { filterApplicationsByPeriod, parsePeriod, periodWindow, type ReviewPeriod } from "./period.ts";
 import { isLearningAsk } from "./nl/registry.ts";
@@ -36,6 +41,82 @@ function reachedInterview(app: Application): boolean {
   return (app.status_history ?? []).some((e) => e.to_status === "interviewing" || e.to_status === "offer");
 }
 
+export function positionsForApps(apps: Application[]): LastAnswerPosition[] {
+  return apps.map((a) => ({
+    applicationId: a.id,
+    title: a.vacancy_title.trim() || "Role not recorded",
+    company: a.company_name,
+    status: a.status,
+    reached: reachedInterview(a),
+  }));
+}
+
+/** Sent / rejected / open wording that always adds up; interview overlap called out. */
+export function describeOutcomeCounts(row: LastAnswerRow): string {
+  const positions = row.positions ?? [];
+  const afterInterview = positions.filter((p) => p.status === "rejected" && p.reached).length;
+  const reachedOpen = positions.filter(
+    (p) => p.reached && p.status !== "rejected" && p.status !== "withdrawn",
+  ).length;
+  const rej =
+    row.rejections > 0
+      ? afterInterview > 0
+        ? `${row.rejections} rejected (${afterInterview} after an interview)`
+        : `${row.rejections} rejected`
+      : null;
+  const open = row.open > 0 ? `${row.open} open` : null;
+  const status = [rej, open].filter(Boolean).join(", ");
+  let line = status ? `${row.applications} sent: ${status}` : `${row.applications} sent`;
+  if (reachedOpen > 0) {
+    line += ` · ${reachedOpen} reached an interview (still open)`;
+  }
+  return line;
+}
+
+/** Follow-up that asks for positions/roles/job titles behind the last answer. */
+export function isPositionsAsk(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  // "which positions should I focus on / target …" is search focus, not a list.
+  if (/\b(more\s+)?focus(?:ed|ing)?\s+on\b|\btarget\b|\bprioriti\w*\b|\bkonzentrier\w*\b/i.test(t)) return false;
+  // Follow-up specialist owns "which applications should I follow up on?".
+  if (/\bfollow[- ]?up\b/i.test(t)) return false;
+  if (/\bwelche\s+(stellen|positionen|rollen)\b/i.test(t)) return true;
+  if (/\b(positions?|roles?|job titles?)\s+behind\b/i.test(t)) return true;
+  if (
+    /^(?:(?:and|so)\s+)?(?:which|what|show(?:\s+me)?|list)(?:\s+the)?\s+(?:job\s+titles?|positions?|roles?|jobs?|applications?)\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function statusLabel(status: string | undefined, reached: boolean | undefined): string {
+  if (status === "offer") return "offer";
+  if (status === "interviewing") return "interviewing";
+  if (status === "rejected") return reached ? "rejected · reached interview" : "rejected";
+  if (status === "withdrawn") return "withdrawn";
+  return reached ? "open · reached interview" : "open";
+}
+
+function sortPositions(positions: LastAnswerPosition[]): LastAnswerPosition[] {
+  const rank = (p: LastAnswerPosition) => {
+    if (p.reached && p.status !== "rejected") return 0;
+    if (p.status === "applied" || p.status === "interviewing" || p.status === "offer") return 1;
+    if (p.status === "rejected") return 2;
+    return 3;
+  };
+  return [...positions].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+}
+
+function periodSpoken(period: string | null | undefined): string {
+  if (period === "last week") return "last week";
+  if (period === "last 30 days") return "last 30 days";
+  return "all history";
+}
+
 export function buildIndustryBreakdown(
   apps: Application[],
   opts: { period?: ReviewPeriod | null; now?: number } = {},
@@ -58,6 +139,7 @@ export function buildIndustryBreakdown(
       companies: string[];
       applicationIds: string[];
       rejectionIds: string[];
+      apps: Application[];
     }
   >();
   for (const a of inPeriod) {
@@ -71,9 +153,11 @@ export function buildIndustryBreakdown(
       companies: [],
       applicationIds: [],
       rejectionIds: [],
+      apps: [],
     };
     row.applications += 1;
     row.applicationIds.push(a.id);
+    row.apps.push(a);
     if (!row.companies.includes(a.company_name)) row.companies.push(a.company_name);
     if (a.status === "rejected") {
       row.rejections += 1;
@@ -93,9 +177,12 @@ export function buildIndustryBreakdown(
       open: r.open,
       reachedInterview: r.reachedInterview,
       rate: r.applications > 0 ? r.rejections / r.applications : 0,
+      reachedRate: r.applications > 0 ? r.reachedInterview / r.applications : 0,
       companies: r.companies,
       applicationIds: r.applicationIds,
       rejectionIds: r.rejectionIds,
+      industry: r.key === UNKNOWN ? undefined : r.key,
+      positions: positionsForApps(r.apps),
     }))
     .sort((a, b) => b.rejections - a.rejections || b.applications - a.applications || a.key.localeCompare(b.key));
 
@@ -176,7 +263,15 @@ export function rankIndustriesByOutcome(
   const rows: LastAnswerRow[] = [];
   for (const r of snap.rows) {
     if (!idSet) {
-      rows.push(r);
+      rows.push({
+        ...r,
+        industry: r.key === UNKNOWN ? undefined : r.key,
+        rate: r.applications > 0 ? r.rejections / r.applications : 0,
+        reachedRate: r.applications > 0 ? r.reachedInterview / r.applications : 0,
+        positions: r.positions?.length
+          ? r.positions
+          : positionsForApps(apps.filter((a) => (r.applicationIds ?? []).includes(a.id))),
+      });
       continue;
     }
     const applicationIds = (r.applicationIds ?? []).filter((id) => idSet.has(id));
@@ -192,9 +287,12 @@ export function rankIndustriesByOutcome(
       open,
       reachedInterview: reached,
       rate: applicationIds.length ? rejections / applicationIds.length : 0,
+      reachedRate: applicationIds.length ? reached / applicationIds.length : 0,
       applicationIds,
       rejectionIds: subset.filter((a) => a.status === "rejected").map((a) => a.id),
       companies: [...new Set(subset.map((a) => a.company_name))],
+      industry: r.key === UNKNOWN ? undefined : r.key,
+      positions: positionsForApps(subset),
     });
   }
 
@@ -202,15 +300,11 @@ export function rankIndustriesByOutcome(
   const unknown = rows.filter((r) => r.key === UNKNOWN);
   known.sort(
     (a, b) =>
-      b.reachedInterview / Math.max(1, b.applications) - a.reachedInterview / Math.max(1, a.applications) ||
+      (b.reachedRate ?? 0) - (a.reachedRate ?? 0) ||
       b.reachedInterview - a.reachedInterview ||
       a.key.localeCompare(b.key),
   );
-  const ranked: LastAnswerRow[] = [...known, ...unknown].map((r) => ({
-    ...r,
-    industry: r.key === UNKNOWN ? undefined : r.key,
-    rate: r.applications > 0 ? r.reachedInterview / r.applications : 0,
-  }));
+  const ranked: LastAnswerRow[] = [...known, ...unknown];
   const totals = ranked.reduce(
     (acc, r) => {
       acc.applications += r.applications;
@@ -250,16 +344,12 @@ export function rankIndustriesByOutcome(
 
   const list = ranked.map((r) => {
     const name = displayIndustry(r.key, r);
-    const reached = `${r.reachedInterview} of ${r.applications} reached interview/offer`;
-    const rej = r.rejections ? `${r.rejections} rejected` : null;
-    const open = r.open ? `${r.open === r.applications && !r.rejections && !r.reachedInterview ? "still open" : `${r.open} open`}` : null;
     const thin = r.applications < 3 ? " (too few to compare)" : "";
-    const bits = [reached, rej, open].filter(Boolean).join(", ");
     const pill =
       r.reachedInterview > 0
         ? ` · ${evidenceLabelPlain(evidenceLevelFromCount(r.reachedInterview))}`
         : "";
-    return `- **${name}** — ${bits}${pill}${thin}`;
+    return `- **${name}** — ${describeOutcomeCounts(r)}${pill}${thin}`;
   });
 
   const caveat = thinPeriod
@@ -291,6 +381,125 @@ export function rankIndustriesByOutcome(
     });
   }
   return { text, snapshot, chips };
+}
+
+/** List positions behind the last industry / ranking / combinations answer. */
+export function formatPositionsAnswer(
+  text: string,
+  focus: ConversationFocus,
+  apps: Application[],
+  now = Date.now(),
+): {
+  text: string;
+  chips: Array<{ id: string; label: string; value: string }>;
+  snapshot: LastAnswerSnapshot;
+} {
+  const period = (focus.lastScope?.period as ReviewPeriod) || (parsePeriod(focus.lastAnswer?.period ?? "") ?? "all history");
+  let rows = focus.lastAnswer?.rows?.length
+    ? focus.lastAnswer.rows.map((r) => ({
+        ...r,
+        positions:
+          r.positions?.length
+            ? r.positions
+            : positionsForApps(apps.filter((a) => (r.applicationIds ?? []).includes(a.id))),
+        rate: r.applications > 0 ? r.rejections / r.applications : 0,
+        reachedRate: r.applications > 0 ? r.reachedInterview / r.applications : r.reachedRate,
+      }))
+    : buildIndustryBreakdown(apps, { period, now }).rows;
+
+  if (focus.lastScope?.applicationIds?.length && (!focus.lastAnswer?.rows?.length || focus.lastAnswer.kind === "rejectionReview")) {
+    rows = rankIndustriesByOutcome(apps, focus.lastScope, now).snapshot.rows;
+  }
+
+  const named = findRowKey(text, rows);
+  const selected = named ? rows.filter((r) => r.key === named) : rows.filter((r) => (r.positions?.length ?? 0) > 0 || r.applications > 0);
+  const useRows = selected.length ? selected : rows;
+
+  const lines: string[] = [];
+  let anyReached = false;
+  for (const row of useRows) {
+    const industry = row.key === UNKNOWN ? "Industry not known" : row.key;
+    const positions = sortPositions(row.positions ?? []);
+    anyReached = anyReached || positions.some((p) => p.reached);
+    const reachedN = positions.filter((p) => p.reached).length;
+    const lead =
+      reachedN > 0
+        ? `**${industry}** (${periodSpoken(period)}, ${row.applications} application${row.applications === 1 ? "" : "s"}): ${reachedN} reached an interview.`
+        : `**${industry}** (${periodSpoken(period)}, ${row.applications} application${row.applications === 1 ? "" : "s"}):`;
+    lines.push(lead);
+    if (!positions.length) {
+      lines.push("No positions recorded in this group.");
+      continue;
+    }
+    const shown = positions.slice(0, 8);
+    for (const p of shown) {
+      const mark = p.reached && p.status !== "rejected" ? " · reached interview" : "";
+      lines.push(`- **${p.title}** — ${p.company} · ${statusLabel(p.status, p.reached).replace(/ · reached interview$/, "")}${mark}`);
+    }
+    if (positions.length > 8) lines.push(`- + ${positions.length - 8} more`);
+    if (reachedN > 0) {
+      lines.push(`${evidenceLabelPlain(evidenceLevelFromCount(reachedN))} · ${reachedN} of ${row.applications} reached interview/offer`);
+    }
+    lines.push("");
+  }
+
+  if (!anyReached) {
+    lines.unshift("None of these reached an interview or offer yet.");
+  }
+
+  const win = periodWindow(period, now);
+  const totalApps = useRows.reduce((s, r) => s + r.applications, 0);
+  const scopeLine =
+    period === "all history"
+      ? `All history · ${totalApps} applications · by the date you applied`
+      : `${scopePeriodLabel({ period } as AnswerScope)} · ${win.sentLabel} · by the date you applied`;
+
+  const snapshot: LastAnswerSnapshot = {
+    kind: focus.lastAnswer?.kind === "searchTargets" ? "searchTargets" : "industryFocus",
+    period,
+    rows: useRows,
+    totals: {
+      applications: totalApps,
+      rejections: useRows.reduce((s, r) => s + r.rejections, 0),
+      open: useRows.reduce((s, r) => s + r.open, 0),
+      rate: totalApps ? useRows.reduce((s, r) => s + r.rejections, 0) / totalApps : 0,
+    },
+    applicationIds: useRows.flatMap((r) => r.applicationIds ?? []),
+    rejectionIds: useRows.flatMap((r) => r.rejectionIds ?? []),
+    at: now,
+  };
+
+  const topPos = sortPositions(useRows.flatMap((r) => r.positions ?? [])).find((p) => p.reached && p.status !== "rejected")
+    ?? sortPositions(useRows.flatMap((r) => r.positions ?? []))[0];
+  const chips: Array<{ id: string; label: string; value: string }> = [];
+  if (period !== "all history") {
+    chips.push({
+      id: "positions-all-history",
+      label: "Compare all history",
+      value: named ? `Which positions in ${named === UNKNOWN ? "Industry not known" : named} across all history?` : "Which positions across all history?",
+    });
+  }
+  if (topPos) {
+    chips.push({
+      id: "learn-top-pos",
+      label: `What should I learn for ${topPos.title}?`.slice(0, 48),
+      value: `What should I learn for ${topPos.title} at ${topPos.company}?`,
+    });
+  }
+  const showKey = useRows.length === 1 ? useRows[0]!.key : named;
+  if (showKey && showKey !== UNKNOWN) {
+    chips.push({
+      id: "show-industry-apps",
+      label: `Show ${showKey} applications`,
+      value: `Show ${showKey} applications`,
+    });
+  }
+
+  return {
+    text: [...lines, scopeLine].filter(Boolean).join("\n").replace(/\n{3,}/g, "\n\n"),
+    chips,
+    snapshot,
+  };
 }
 
 export const INDUSTRY_BREAKDOWN_CHIPS = [
@@ -349,6 +558,7 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
   if (isStrictCreateApplicationCommand(raw)) return false;
   // Learning and industry-focus asks must never fire just because the text ends in "?".
   if (isLearningAsk(raw)) return false;
+  if (isPositionsAsk(raw)) return false;
 
   const t = raw.toLowerCase();
   const questiony =
@@ -365,9 +575,10 @@ export function isExplainLastQuestion(text: string, focus: ConversationFocus | n
   // Elliptical filter only (not a question about fit): leave for the filter rule.
   // After a rejection review, "and FinTech?" / "only Software" re-filters the report.
   // After an industry breakdown, those phrases explain the named row instead.
+  // Never treat "and which positions?" as an industry filter.
   const ellipticalFilterOnly =
     /^(?:and|only|what about|how about|und)(?:\s+(?:for|about|bei))?\s+[\w &.+-]{2,40}\??$/i.test(raw.trim()) &&
-    !/\b(better|worse|good|bad|fit|volume|field|most|mostly|think|mean|why|compare|few|passt)\b/i.test(t);
+    !/\b(better|worse|good|bad|fit|volume|field|most|mostly|think|mean|why|compare|few|passt|positions?|roles?|stellen|job titles?)\b/i.test(t);
 
   if (ellipticalFilterOnly && focus.lastAnswer.kind !== "rejectionsByIndustry") return false;
   // Bare industry filter after a breakdown still explains that row (mentionsKey).
@@ -421,10 +632,13 @@ export function explainLastAnswer(
   const selected = snapshot.rows.find(r => r.key === key);
   if (key && !selected) return { text: de ? `Keine Bewerbungen in **${key}** in diesem Zeitraum.` : `No applications in **${key}** in this period.` };
   if (selected && /\bshow\b.{0,40}\bapplications?\b/i.test(t)) {
-    const names = (selected.companies ?? []).slice(0, 12);
     const industry = selected.key === UNKNOWN ? "Industry not known" : selected.key;
+    const positions = sortPositions(selected.positions ?? []);
+    const lines = positions.length
+      ? positions.slice(0, 12).map((p) => `- **${p.title}** — ${p.company}`)
+      : (selected.companies ?? []).slice(0, 12).map((c) => `- ${c}`);
     return {
-      text: `Applications in **${industry}** (${selected.applications}):\n\n${names.map(c => `- ${c}`).join("\n") || "(no company names stored)"}`,
+      text: `Applications in **${industry}** (${selected.applications}):\n\n${lines.join("\n") || "(no company names stored)"}`,
       selectedIndustry: selected.key,
       choices: [INDUSTRY_BREAKDOWN_CHIPS[2]],
     };

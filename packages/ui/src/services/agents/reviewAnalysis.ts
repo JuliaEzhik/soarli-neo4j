@@ -189,7 +189,7 @@ export async function recommendSearchTargets(
     total: number;
     hits: number;
     applicationIds: string[];
-    positions: Array<{ applicationId: string; title: string; company: string }>;
+    positions: Array<{ applicationId: string; title: string; company: string; status?: string; reached?: boolean }>;
   };
   const groups = new Map<string, Group>();
   for (const c of cases) {
@@ -207,18 +207,26 @@ export async function recommendSearchTargets(
     };
     g.total++;
     g.applicationIds.push(c.id);
-    if (c.reached) {
-      g.hits++;
-      if (c.title) g.positions.push({ applicationId: c.id, title: c.title, company: c.company });
+    const app = appsInScope(ctx.applications, scope).find((a) => a.id === c.id);
+    if (c.title) {
+      g.positions.push({
+        applicationId: c.id,
+        title: c.title,
+        company: c.company,
+        status: app?.status,
+        reached: c.reached,
+      });
     }
+    if (c.reached) g.hits++;
     groups.set(key, g);
   }
   const ranked = [...groups.values()].filter(g => g.hits)
     .sort((a,b) => b.hits - a.hits || b.hits/b.total - a.hits/a.total || a.label.localeCompare(b.label));
   const top = ranked.slice(0, 3);
   const options = top.map(g => {
-    const titles = g.positions.map(p => p.title).slice(0, 2).join(", ");
-    return `**${g.label}** — ${g.hits} of ${g.total} reached interview/offer${titles ? `; ${g.positions.length === 1 ? "position" : "positions"}: ${titles}` : ""}. ${evidenceLabelPlain(evidenceLevelFromCount(g.hits))} · ${g.hits} progressed.`;
+    const reachedTitles = g.positions.filter((p) => p.reached).map((p) => p.title);
+    const titles = reachedTitles.slice(0, 2).join(", ");
+    return `**${g.label}** — ${g.hits} of ${g.total} reached interview/offer${titles ? `; ${reachedTitles.length === 1 ? "position" : "positions"}: ${titles}` : ""}. ${evidenceLabelPlain(evidenceLevelFromCount(g.hits))} · ${g.hits} progressed.`;
   });
   const text = [
     reached.length === 1 ? "For your next applications, test roles like the one that progressed:" : "For your next applications, prioritize the combinations where you’ve reached interviews or offers:",

@@ -19,7 +19,12 @@ function positionsFromFocus(focus: ConversationFocus | null | undefined): {
   rows: LastAnswerRow[];
 } {
   const snap = focus?.lastAnswer;
-  if (!snap || (snap.kind !== "searchTargets" && snap.kind !== "industryFocus")) {
+  if (
+    !snap ||
+    (snap.kind !== "searchTargets" &&
+      snap.kind !== "industryFocus" &&
+      snap.kind !== "rejectionsByIndustry")
+  ) {
     return { positions: [], rows: [] };
   }
   const rows = snap.rows.filter((r) => (r.positions?.length ?? 0) > 0);

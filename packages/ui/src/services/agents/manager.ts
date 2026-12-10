@@ -10,9 +10,11 @@ import {
   focusAfterClarifyAsk,
   focusAfterClarifyResolved,
   formatIndustryBreakdown,
+  formatPositionsAnswer,
   INDUSTRY_BREAKDOWN_CHIPS,
   inferIndustry,
   isAnswerScopeFresh,
+  isPositionsAsk,
   isSpecialist,
   matchesClarifyChip,
   maybeRejectionReview,
@@ -355,7 +357,23 @@ async function runOne(
   let result: AgentResult;
   try {
     if (agent && agent.meta.intents.includes(intent)) result = await agent.run(req, ctx);
-    else result = await runLegacyEngine("manager", { ...req, intent: "general" }, ctx);
+    else if (agentId === "manager") {
+      // Never send manager/general follow-ups to the cloud planner — answer or clarify locally.
+      result = {
+        agent: "manager",
+        intent,
+        ok: true,
+        text: "Do you mean the ranking or review above? I can list the positions, compare another period, or show what to learn.",
+        data: null,
+        engine: "rules",
+        where: "LOCAL",
+        stored: [],
+        choices: [
+          { label: "Which positions?", value: "and which positions?" },
+          { label: "What should I learn next?", value: "What should I learn next?" },
+        ],
+      };
+    } else result = await runLegacyEngine("manager", { ...req, intent: "general" }, ctx);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (isAbort(e) || opts.rethrow) {
@@ -420,6 +438,42 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
       ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies })
       : null;
+  if (earlyFollow?.decision.intent === "list_positions" && focusIn) {
+    const listed = formatPositionsAnswer(text, focusIn, ctx.applications, ctx.now.getTime());
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: listed.text,
+      intent: "list_positions",
+      reason: earlyFollow.note,
+      source: "context",
+      rich: listed.chips.length ? { kind: "choices", choices: listed.chips } : undefined,
+      focus: updateFocusFromTurn({
+        prev: focusIn,
+        primary: { agent: "manager", intent: "list_positions", ok: true, args: {} },
+        graphKind: focusIn.lastGraphKind,
+        scope: focusIn.lastScope,
+        lastAnswer: listed.snapshot,
+      }),
+    });
+  }
+  if (!earlyFollow && isPositionsAsk(text) && !(focusIn?.lastAnswer || focusIn?.lastScope)) {
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: "Positions in which industry or period? I can list all your applications.",
+      intent: "clarify",
+      reason: "positions ask without focus",
+      source: "rules",
+      rich: {
+        kind: "choices",
+        choices: [
+          { id: "all-apps", label: "All applications", value: "Show all my applications" },
+          { id: "open-apps", label: "Open applications", value: "Show my open applications" },
+        ],
+      },
+      focus: updateFocusFromTurn({
+        prev: focusIn,
+        primary: { agent: "manager", intent: "clarify", ok: true, args: {} },
+      }),
+    });
+  }
   if (earlyFollow?.decision.intent === "ask_position_target") {
     const question = typeof earlyFollow.decision.args.question === "string"
       ? earlyFollow.decision.args.question
@@ -920,6 +974,43 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
         },
       };
     }
+  }
+
+  // Context-resolved manager intents must stay local — never fall through to the legacy cloud planner.
+  if (
+    decision.source === "context" &&
+    decision.agent === "manager" &&
+    !isSpecialist(decision.agent) &&
+    decision.intent !== "explain_last" &&
+    decision.intent !== "daily_plan" &&
+    decision.intent !== "clarify" &&
+    decision.intent !== "ask_position_target" &&
+    decision.intent !== "list_positions" &&
+    decision.intent !== "analyze_review" &&
+    decision.intent !== "improve_applications" &&
+    typeof decision.args.graphKind !== "string"
+  ) {
+    const focus = updateFocusFromTurn({
+      prev: ctx.legacy?.runtime?.conversationFocus,
+      primary: { agent: "manager", intent: "clarify", ok: true, args: decision.args, handoffs: [], choices: [] },
+      now: Date.now(),
+    });
+    return managerDirectOutcome({ ...req, text }, ctx, {
+      text: "Do you mean the ranking or review above? I can list the positions, compare another period, or show what to learn.",
+      intent: "clarify",
+      reason: "context manager without local handler",
+      rich: {
+        kind: "choices",
+        choices: [
+          { id: "list-pos", label: "Which positions?", value: "and which positions?" },
+          { id: "learn", label: "What should I learn next?", value: "What should I learn next?" },
+          { id: "all-history", label: "Compare all history", value: "Which industry should I focus on across all history?" },
+        ],
+      },
+      focus,
+      source: "context",
+      args: decision.args,
+    });
   }
 
   const results: AgentResult[] = [];

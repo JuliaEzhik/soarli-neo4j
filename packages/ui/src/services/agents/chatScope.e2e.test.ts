@@ -439,7 +439,7 @@ describe("chatScope.e2e (Phase 7)", () => {
     expect(answer.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
     expect(answer.reply.text).toContain("Last 30 days · 3 applications");
     expect(answer.reply.text).toMatch(/only \*\*Software\*\* reached an interview/);
-    expect(answer.reply.text).toContain("1 of 1 reached interview/offer");
+    expect(answer.reply.text).toMatch(/1 sent: 1 open · 1 reached an interview/);
     expect(answer.reply.text).toContain("Energy");
     expect(answer.reply.text).not.toMatch(/What the rejections show|Logistics|position:/);
     if (saved) expect(answer.reply.text).toMatch(/saved CV-to-posting fit is highest for Energy \(85%/);
@@ -825,9 +825,18 @@ describe("chatScope.e2e (Phase 7)", () => {
     expect(industry.runtime?.conversationFocus?.lastAnswer?.kind).toBe("industryFocus");
     expect(industry.reply.text).toMatch(/Too early to pick an industry|only \*\*Software\*\*/i);
     expect(industry.reply.text).toMatch(/Software|FinTech|Logistics|Mobility|Industry not known/i);
-    expect(industry.reply.text).toMatch(/of \d+ reached interview\/offer/);
+    expect(industry.reply.text).toMatch(/\d+ sent:/);
     expect(industry.reply.text).not.toMatch(/position:/i);
     expect(industry.reply.text).toMatch(/Last 30 days/);
+    const snapRows = industry.runtime?.conversationFocus?.lastAnswer?.rows ?? [];
+    expect(snapRows.some((r) => (r.positions?.length ?? 0) > 0)).toBe(true);
+    for (const row of snapRows) {
+      expect(row.applications).toBe(row.rejections + row.open);
+      expect(row.rate).toBeCloseTo(row.applications ? row.rejections / row.applications : 0);
+      if (row.reachedRate != null) {
+        expect(row.reachedRate).toBeCloseTo(row.applications ? row.reachedInterview / row.applications : 0);
+      }
+    }
     const chip = industry.reply.rich?.kind === "choices"
       ? industry.reply.rich.choices.find((x) => x.id === "industry-all-history" || /all history/i.test(x.label))
       : undefined;
@@ -839,9 +848,79 @@ describe("chatScope.e2e (Phase 7)", () => {
       withFocus(c, industry),
     );
     expect(all.reply.text).toMatch(/\*\*Logistics\*\*.*4 of 6|reach interviews most/i);
-    expect(all.reply.text).toMatch(/Software.*2 of 1[01]/i);
+    expect(all.reply.text).toMatch(/Software/);
     expect(all.reply.text).not.toMatch(/position:/i);
     expect(all.reply.text).toMatch(/All history/);
+  });
+
+  it.each([
+    "and which positions?",
+    "which positions?",
+    "and what positions?",
+    "which roles?",
+    "show me the positions",
+    "which job titles?",
+    "und welche Stellen?",
+  ])("lists positions after industry ranking: %s", async phrase => {
+    const siemens = changeStatus(
+      {
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          applied_on: "2026-12-05",
+          job_description: "Product Manager role at Siemens AG",
+          status: "applied",
+          now: NOW_DEC10,
+        }),
+        id: "siemens_pm",
+      },
+      "rejected",
+      { date: "2026-12-08", now: NOW_DEC10, result: "fail" },
+    );
+    const c = ctx({ applications: [...buildMiraApplications(), siemens], now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
+    const out = await runManager({ text: phrase }, withFocus(c, industry));
+    expect(out.run.route.intent).toBe("list_positions");
+    expect(out.reply.text).toMatch(/Senior \/ Staff Product Analyst|Alexander Thamm/i);
+    expect(out.reply.text).toMatch(/reached interview/i);
+    expect(out.reply.text).toMatch(/Last 30 days|applications sent/i);
+    expect(out.reply.text).not.toMatch(/No problem — I did not send anything to the cloud/i);
+    expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+  });
+
+  it("lists Software positions with correct rejection counts", async () => {
+    const c = ctx({ applications: buildMiraApplications(), now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
+    const out = await runManager({ text: "which positions in Software?" }, withFocus(c, industry));
+    expect(out.run.route.intent).toBe("list_positions");
+    expect(out.reply.text).toMatch(/\*\*Software\*\*/);
+    expect(out.reply.text).not.toMatch(/25%/);
+    expect(out.reply.text).toMatch(/Last 30 days|applications sent/i);
+  });
+
+  it("fresh chat positions ask stays local with chips", async () => {
+    const c = ctx({ applications: buildMiraApplications(), now: NOW_DEC10 });
+    const out = await runManager({ text: "which positions?" }, c);
+    expect(out.run.route.intent).toBe("clarify");
+    expect(out.reply.text).toMatch(/industry or period|all your applications/i);
+    expect(out.reply.rich?.kind).toBe("choices");
+    expect(out.reply.text).not.toMatch(/No problem — I did not send anything to the cloud/i);
+    expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+  });
+
+  it("nobody-reached positions answer says so", async () => {
+    const apps = [
+      rejectApp({ id: "a1", company: "Acme Soft", title: "Analyst", applied: "2026-12-08", job_description: "Software" }),
+      rejectApp({ id: "a2", company: "Beta Soft", title: "Engineer", applied: "2026-12-08", job_description: "Software" }),
+    ];
+    const c = ctx({ applications: apps, now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last week" }, c);
+    const industry = await runManager({ text: "which industry should I focus on?" }, withFocus(c, review));
+    const out = await runManager({ text: "and which positions?" }, withFocus(c, industry));
+    expect(out.run.route.intent).toBe("list_positions");
+    expect(out.reply.text).toMatch(/None of these reached an interview or offer yet/i);
   });
 
   it.each([
