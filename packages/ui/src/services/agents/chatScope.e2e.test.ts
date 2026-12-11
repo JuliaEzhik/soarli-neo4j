@@ -856,15 +856,11 @@ describe("chatScope.e2e (Phase 7)", () => {
   });
 
   it.each([
-    "and which positions?",
-    "which positions?",
-    "and what positions?",
-    "which roles?",
     "show me the positions",
     "Show all positions",
-    "which job titles?",
-    "und welche Stellen?",
-  ])("lists positions after industry ranking: %s", async phrase => {
+    "which positions in Software?",
+    "which positions did I apply to?",
+  ])("explicit list after industry ranking: %s", async phrase => {
     const siemens = changeStatus(
       {
         ...createApplication({
@@ -885,10 +881,42 @@ describe("chatScope.e2e (Phase 7)", () => {
     const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
     const out = await runManager({ text: phrase }, withFocus(c, industry));
     expect(out.run.route.intent).toBe("list_positions");
-    expect(out.reply.text).toMatch(/Senior \/ Staff Product Analyst|Alexander Thamm/i);
-    expect(out.reply.text).toMatch(/reached interview/i);
+    expect(out.reply.text).toMatch(/Senior \/ Staff Product Analyst|Alexander Thamm|Software/i);
+    expect(out.reply.text).toMatch(/reached interview|None of these reached/i);
     expect(out.reply.text).toMatch(/Last 30 days|applications sent/i);
     expect(out.reply.text).not.toMatch(/No problem — I did not send anything to the cloud/i);
+    expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
+  });
+
+  it.each([
+    "and which positions?",
+    "which positions?",
+    "and which roles?",
+    "und welche Stellen?",
+  ])("after industry ranking, %s advises one position (not the full list)", async phrase => {
+    const siemens = changeStatus(
+      {
+        ...createApplication({
+          company_name: "Siemens",
+          vacancy_title: "Product Manager",
+          applied_on: "2026-12-05",
+          job_description: "Product Manager role at Siemens AG",
+          status: "applied",
+          now: NOW_DEC10,
+        }),
+        id: "siemens_pm",
+      },
+      "rejected",
+      { date: "2026-12-08", now: NOW_DEC10, result: "fail" },
+    );
+    const c = ctx({ applications: [...buildMiraApplications(), siemens], now: NOW_DEC10 });
+    const review = await runManager({ text: "Review my rejections for Last 30 days" }, c);
+    const industry = await runManager({ text: "which industry i should be focused?" }, withFocus(c, review));
+    const out = await runManager({ text: phrase }, withFocus(c, industry));
+    expect(out.run.route.intent).toBe("general");
+    expect(out.reply.text).toMatch(/Senior \/ Staff Product Analyst/);
+    expect(out.reply.text).toMatch(/1 of 4 reached interview\/offer/);
+    expect(out.reply.text).not.toMatch(/Looker Labs|Rhine Pay|Industry not known/);
     expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
   });
 
@@ -913,7 +941,7 @@ describe("chatScope.e2e (Phase 7)", () => {
     expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
   });
 
-  it("nobody-reached positions answer says so", async () => {
+  it("nobody-reached: position advice says so; Show all positions still lists", async () => {
     const apps = [
       rejectApp({ id: "a1", company: "Acme Soft", title: "Analyst", applied: "2026-12-08", job_description: "Software" }),
       rejectApp({ id: "a2", company: "Beta Soft", title: "Engineer", applied: "2026-12-08", job_description: "Software" }),
@@ -921,9 +949,12 @@ describe("chatScope.e2e (Phase 7)", () => {
     const c = ctx({ applications: apps, now: NOW_DEC10 });
     const review = await runManager({ text: "Review my rejections for Last week" }, c);
     const industry = await runManager({ text: "which industry should I focus on?" }, withFocus(c, review));
-    const out = await runManager({ text: "and which positions?" }, withFocus(c, industry));
-    expect(out.run.route.intent).toBe("list_positions");
-    expect(out.reply.text).toMatch(/None of these reached an interview or offer yet/i);
+    const advice = await runManager({ text: "and which positions?" }, withFocus(c, industry));
+    expect(advice.run.route.intent).toBe("general");
+    expect(advice.reply.text).toMatch(/no interview or offer|0 of 2/i);
+    const list = await runManager({ text: "Show all positions" }, withFocus(c, industry));
+    expect(list.run.route.intent).toBe("list_positions");
+    expect(list.reply.text).toMatch(/None of these reached an interview or offer yet/i);
   });
 
   it.each([
@@ -1093,10 +1124,14 @@ describe("chatScope.e2e (Phase 7)", () => {
       expect(out.run.steps.every((s) => s.where !== "CLOUD")).toBe(true);
     });
 
-    it("keeps plural list and rejection table", async () => {
+    it("Show all positions lists; and which positions? after industry advises; rejection table stays", async () => {
       const c = await afterReview30();
       const industry = await runManager({ text: "which industry i can focus more?" }, c, AGENT_REGISTRY);
-      const list = await runManager({ text: "and which positions?" }, withFocus(c, industry), AGENT_REGISTRY);
+      const advice = await runManager({ text: "and which positions?" }, withFocus(c, industry), AGENT_REGISTRY);
+      expect(advice.run.route.intent).toBe("general");
+      expect(advice.reply.text).toMatch(/Senior \/ Staff Product Analyst/);
+      expect(advice.reply.text).not.toMatch(/Looker Labs|Rhine Pay|Industry not known/);
+      const list = await runManager({ text: "Show all positions" }, withFocus(c, industry), AGENT_REGISTRY);
       expect(list.run.route.intent).toBe("list_positions");
       const rej = await runManager({ text: "which industry rejected me most?" }, withFocus(c, industry), AGENT_REGISTRY);
       expect(rej.reply.text).toMatch(/rejection/i);

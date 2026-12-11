@@ -2465,7 +2465,7 @@ export async function handleAssistantTurn(input: TurnInput): Promise<TurnOutput>
           rich: {
             kind: "choices",
             choices: [
-              { id: "list-pos", label: "Which positions?", value: "and which positions?" },
+              { id: "list-pos", label: "Show all positions", value: "Show all positions" },
               { id: "learn", label: "What should I learn next?", value: "What should I learn next?" },
               { id: "period", label: "Compare all history", value: "Which industry should I focus on across all history?" },
             ],

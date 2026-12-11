@@ -190,8 +190,10 @@ export function routerPromptFull(text: string, companies: string[] = []): string
 }
 
 export interface NanoMeaningWindow {
-  /** Last answer kind / graph label. */
+  /** Last answer kind / graph label (legacy). */
   lastAnswerKind?: string | null;
+  /** Plain-language last answer for Nano (preferred over lastAnswerKind). */
+  lastAnswerSummary?: string | null;
   /** Local conversation snippets — on-device only. */
   recentConversation?: ConversationTurnSnippet[];
 }
@@ -228,7 +230,11 @@ export function nanoMeaningPrompt(
     "Use the recent conversation. Prefer a meaning that names its own request over reusing the previous answer, unless the message is a short follow-up (why?, and FinTech?).",
     "Return only a meaning id from the list.",
     "Also return period: the period named in the message, the period of the last answer, or \"all history\".",
-    window.lastAnswerKind ? `Last answer kind: ${window.lastAnswerKind}.` : "",
+    window.lastAnswerSummary
+      ? `Last answer: ${window.lastAnswerSummary}.`
+      : window.lastAnswerKind
+        ? `Last answer kind: ${window.lastAnswerKind}.`
+        : "",
     "Recent turns (local, on-device only):",
     turnLines,
     "Meanings:",

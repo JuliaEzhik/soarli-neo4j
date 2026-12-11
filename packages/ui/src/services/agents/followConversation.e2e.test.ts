@@ -159,7 +159,8 @@ async function afterRanking(base = ctx()): Promise<AgentContext> {
 
 async function afterPositions(base = ctx()): Promise<AgentContext> {
   const ranked = await afterRanking(base);
-  const positions = await runManager({ text: "and which positions?" }, ranked, AGENT_REGISTRY);
+  // Explicit list chip wording — not "and which positions?" (advice after industry).
+  const positions = await runManager({ text: "Show all positions" }, ranked, AGENT_REGISTRY);
   return withFocus(ranked, positions);
 }
 
@@ -285,12 +286,11 @@ describe("followConversation.e2e", () => {
 
   describe("genuine follow-ups still resolve from context", () => {
     it.each([
-      "and which positions?",
-      "in which positions?",
-      "which positions?",
-      "und welche Stellen?",
+      "Show all positions",
+      "show all positions",
       "which positions in Software?",
-    ])("after ranking, %s lists positions", async (text) => {
+      "which positions did I apply to?",
+    ])("after ranking, explicit list %s lists positions", async (text) => {
       const c = await afterRanking();
       const out = await runManager({ text }, c, AGENT_REGISTRY);
       expect(out.run.route.intent).toBe("list_positions");
@@ -301,8 +301,12 @@ describe("followConversation.e2e", () => {
       "and which position?",
       "and in which position?",
       "which position?",
-      "und welche Stelle?",
-    ])("after ranking, %s advises one position", async (text) => {
+      "and which positions?",
+      "which positions?",
+      "and which roles?",
+      "und welche Stellen?",
+      "Which positions?",
+    ])("after ranking, %s advises one position (conversation, not plural=list)", async (text) => {
       const c = await afterRanking();
       const out = await runManager({ text }, c, AGENT_REGISTRY);
       expect(out.run.route.intent).toBe("general");
@@ -322,7 +326,7 @@ describe("followConversation.e2e", () => {
       expect(out.run.route.intent).toBe("explain_last");
     });
 
-    it.each(["and FinTech?", "Last week", "and which positions?", "What should I improve?"])(
+    it.each(["and FinTech?", "Last week", "and which positions?", "Show all positions", "What should I improve?"])(
       "after review, %s stays local",
       async (text) => {
         const c = await afterReview();

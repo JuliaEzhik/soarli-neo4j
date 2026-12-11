@@ -60,14 +60,21 @@ describe("Phase 4 Nano routing", () => {
       json: async (mode, _prompt, schema) => {
         modes.push(mode);
         schemas.push(schema);
-        const ids = (schema as { properties: { intent: { enum: string[] } } }).properties.intent.enum.filter((id) => id !== "none");
+        const props = schema as { properties: { intent?: { enum: string[] }; meaning?: { enum: string[] } } };
+        if (props.properties.meaning) {
+          return { data: { meaning: "greeting", confidence: 0.4 }, where: "LOCAL" };
+        }
+        const ids = props.properties.intent!.enum.filter((id) => id !== "none");
         return { data: { intent: ids[0], confidence: 0.88, company: "" }, where: "LOCAL" };
       },
     });
-    // Soft / empty-score phrase — invites Nano with the fallback candidate slate.
+    // Soft / empty-score phrase — meaning Nano first, then router Nano among registry candidates.
     const { decision } = await routeRequest("do the thing", ctx);
-    expect(modes).toEqual(["ONLY_ON_DEVICE"]);
-    const intentEnum = (schemas[0] as { properties: { intent: { enum: string[] } } }).properties.intent.enum;
+    expect(modes.every((m) => m === "ONLY_ON_DEVICE")).toBe(true);
+    expect(modes.length).toBeGreaterThanOrEqual(1);
+    const routerSchema = schemas.find((s) => (s as { properties: { intent?: unknown } }).properties.intent);
+    expect(routerSchema).toBeTruthy();
+    const intentEnum = (routerSchema as { properties: { intent: { enum: string[] } } }).properties.intent.enum;
     expect(intentEnum).toContain("none");
     expect(intentEnum.length).toBeGreaterThanOrEqual(2);
     expect(intentEnum.length).toBeLessThanOrEqual(4);
@@ -245,17 +252,26 @@ describe("meaning Nano on conflict", () => {
     expect(out.meaning?.id).toBe("specialist_command");
   });
 
-  it.each(["Which positions?", "and which positions?", "in which positions?", "Show all positions"])(
-    "keeps plural list ask as positions_behind even when Nano returns advice: %s",
-    async (text) => {
-      const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
-        data: { meaning: "position_advice", confidence: 0.99 },
-        where: "LOCAL",
-      }));
-      const ctx = makeCtx({ focus: focusWithWindow(), json });
-      const out = await resolveMeaningForTurn(text, ctx);
-      expect(json).not.toHaveBeenCalled();
-      expect(out.meaning?.id).toBe("positions_behind_last_answer");
-    },
-  );
+  it("asks Nano for and which positions? and accepts position_advice", async () => {
+    const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
+      data: { meaning: "position_advice", confidence: 0.94, period: "Last 30 days" },
+      where: "LOCAL",
+    }));
+    const ctx = makeCtx({ focus: focusWithWindow(), json });
+    const out = await resolveMeaningForTurn("and which positions?", ctx);
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(out.meaning?.id).toBe("position_advice");
+    expect(out.nanoPeriod).toBe("Last 30 days");
+  });
+
+  it("does not call Nano for Show all positions (explicit list)", async () => {
+    const json = vi.fn(async (): Promise<{ data: unknown; where: "LOCAL" | "CLOUD" }> => ({
+      data: { meaning: "position_advice", confidence: 0.99 },
+      where: "LOCAL",
+    }));
+    const ctx = makeCtx({ focus: focusWithWindow(), json });
+    const out = await resolveMeaningForTurn("Show all positions", ctx);
+    expect(json).not.toHaveBeenCalled();
+    expect(out.meaning?.id).toBe("positions_behind_last_answer");
+  });
 });

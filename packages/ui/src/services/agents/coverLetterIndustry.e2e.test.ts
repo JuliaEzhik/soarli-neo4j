@@ -271,11 +271,14 @@ describe("coverLetterIndustry.e2e", () => {
     expect(out.run.route.intent).toBe("explain_last");
   });
 
-  it("and which positions? still lists positions after ranking", async () => {
+  it("and which positions? after industry ranking advises one position; Show all positions lists", async () => {
     const { c } = await afterRanking(ctx());
-    const out = await runManager({ text: "and which positions?" }, c, AGENT_REGISTRY);
-    expect(out.run.route.intent).toBe("list_positions");
-    expect(out.reply.text).toMatch(/position|Senior|Analyst|reached interview/i);
+    const advice = await runManager({ text: "and which positions?" }, c, AGENT_REGISTRY);
+    expect(advice.run.route.intent).toBe("general");
+    expect(advice.reply.text).toMatch(/reached interview\/offer|position:/i);
+    const list = await runManager({ text: "Show all positions" }, c, AGENT_REGISTRY);
+    expect(list.run.route.intent).toBe("list_positions");
+    expect(list.reply.text).toMatch(/position|Senior|Analyst|reached interview/i);
   });
 
   it("learning asks still go to Learning Coach after ranking", async () => {

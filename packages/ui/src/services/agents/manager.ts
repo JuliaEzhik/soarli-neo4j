@@ -439,12 +439,12 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   const earlyMeaning =
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
       ? await resolveMeaningForTurn(text, ctx)
-      : { meaning: null, conflict: false, candidates: [] };
+      : null;
   const earlyFollow =
     !req.route && !hasPendingTrackerFlow(ctx.legacy?.runtime)
       ? resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, {
           companies,
-          meaning: earlyMeaning.meaning,
+          meaning: earlyMeaning?.meaning ?? null,
         })
       : null;
   if (earlyFollow?.decision.intent === "list_positions" && focusIn) {
@@ -468,8 +468,8 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   // Fresh chat: meaning decides focus recommendation / apply / bare-positions clarify.
   if (!earlyFollow && !(focusIn?.lastAnswer || focusIn?.lastScope)) {
     const freshPick =
-      earlyMeaning.meaning ??
-      pickMeaning(meaningCandidates(text, focusIn, { companies }), text, companies)?.pick ??
+      earlyMeaning?.meaning ??
+      pickMeaning(meaningCandidates(text, focusIn, { companies }), text, companies, focusIn)?.pick ??
       null;
     if (
       freshPick?.id === "search_focus" ||
@@ -575,7 +575,11 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   // Search-target follow-ups must not fall through to explain_last / rejection replay.
   if (earlyFollow?.decision.args?.graphKind === "whereToFocus" && focusIn) {
     const inherited = isAnswerScopeFresh(focusIn.turnsSinceFocus) ? focusIn.lastScope : null;
-    const period = parsePeriod(text) ?? inherited?.period ?? "all history";
+    const period =
+      parsePeriod(text) ??
+      (earlyMeaning?.nanoPeriod ? parsePeriod(earlyMeaning.nanoPeriod) : null) ??
+      inherited?.period ??
+      "all history";
     const scope = inherited?.period === period ? inherited : buildAnswerScope({
       apps: ctx.applications, period, now: ctx.now.getTime(), source: "review",
       industry: inherited?.industry, company: inherited?.company,
@@ -628,7 +632,12 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
   if (req.route) {
     decision = { agent: req.route.agent, intent: req.route.intent, args: req.route.args ?? {}, confidence: 1, source: "ui", reason: "opened from a screen" };
   } else {
-    const routed = await routeRequest(text, ctx);
+    const routed = await routeRequest(
+      text,
+      ctx,
+      // Reuse the turn's Nano/meaning result — do not call resolveMeaningForTurn twice.
+      earlyMeaning ? { meaning: earlyMeaning } : {},
+    );
     decision = routed.decision;
     rules = routed.rules;
   }
@@ -1074,7 +1083,7 @@ export async function runManager(req: ManagerRequest, ctx: AgentContext, registr
       rich: {
         kind: "choices",
         choices: [
-          { id: "list-pos", label: "Which positions?", value: "and which positions?" },
+          { id: "list-pos", label: "Show all positions", value: "Show all positions" },
           { id: "learn", label: "What should I learn next?", value: "What should I learn next?" },
           { id: "all-history", label: "Compare all history", value: "Which industry should I focus on across all history?" },
         ],

@@ -75,8 +75,10 @@ const CONTEXT_ORDER: MeaningId[] = ["positions_behind_last_answer", "positions_l
 const ADVICE_OWN = new Set<MeaningId>(["industry_focus", "industry_advice", "search_focus", "position_advice"]);
 
 const DESCRIPTIONS: Record<MeaningId, string> = {
-  positions_behind_last_answer: "List job titles/positions behind the last analytic answer (plural)",
-  positions_list: "Show the positions behind the previous answer (plural list)",
+  positions_behind_last_answer:
+    "The user explicitly wants to see the applications/positions behind the previous answer: show/list them, which ones did I apply to, the ones in one industry",
+  positions_list:
+    "The user explicitly wants to see the applications/positions behind the previous answer: show/list them, which ones did I apply to, the ones in one industry",
   search_focus: "Recommend which industries/roles to focus the search on next",
   where_to_apply: "Job Scout: which open roles fit / can I apply to",
   learning: "Learning Coach: what to learn or practise next",
@@ -85,7 +87,8 @@ const DESCRIPTIONS: Record<MeaningId, string> = {
   explain_last: "Explain or filter a row of the last analytic answer (why?, and FinTech?)",
   industry_focus: "Which industry works better / should I focus on (outcome ranking)",
   industry_advice: "Which industry works better / is better / gives more interviews / should I focus on",
-  position_advice: "Which position or role works better / should I focus on; bare singular which position?",
+  position_advice:
+    "Which position/role to focus on or works better, including a short follow-up like 'and which positions?' / 'und welche Stellen?' right after an industry recommendation",
   rejection_review: "Cross-application rejection review / what went wrong",
   industry_rejections: "Where am I rejected most by industry",
   tracker: "Tracker status update or list applications",
@@ -162,10 +165,63 @@ function preferOrder(list: MeaningCandidate[], order: MeaningId[]): MeaningCandi
   return list[0]!;
 }
 
-/** Bare plural positions follow-ups that reuse the last answer (not singular advice). */
+/**
+ * Explicit list request: show/list the positions, which ones I applied to, or positions in one industry.
+ * Not a bare "and which positions?" after an industry recommendation (that is advice).
+ */
+export function isExplicitPositionsListAsk(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (
+    /^(?:(?:and|so|und)\s+)?(?:please\s+)?(?:show(?:\s+me)?|list)(?:\s+all)?(?:\s+the)?\s+(?:job\s+titles?|positions|roles|jobs|stellen|positionen|rollen)\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  if (/\b(?:which|what|welche[nrs]?)\s+(?:positions?|roles?|jobs?|stellen)\b.+\b(?:did i|have i)\s+apply\b/i.test(t)) {
+    return true;
+  }
+  if (
+    /^(?:(?:and|so|und)\s+)?(?:which|what|welche[nrs]?)\s+(?:job\s+titles?|positions|roles|jobs|stellen)(?:\s+in\s+[\w &/+.-]+)\??$/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Last answer was an industry recommendation (whereToFocus industry ranking). */
+export function isIndustryRecommendationFocus(focus: ConversationFocus | null | undefined): boolean {
+  return focus?.lastAnswer?.kind === "industryFocus" && focus?.lastGraphKind === "whereToFocus";
+}
+
+/** Plain-language last-answer summary for the on-device Nano prompt. */
+export function describeLastAnswerForNano(focus: ConversationFocus | null | undefined): string | null {
+  if (!focus?.lastAnswer && !focus?.lastGraphKind) return null;
+  const period = focus.lastAnswer?.period ?? focus.lastScope?.period ?? null;
+  const periodBit = period ? `, ${period}` : "";
+  const kind = focus.lastAnswer?.kind;
+  if (kind === "industryFocus" || (focus.lastGraphKind === "whereToFocus" && kind !== "searchTargets")) {
+    const top = focus.lastAnswer?.rows?.find((r) => r.key && r.key !== "(unknown industry)")?.key;
+    return `industry recommendation${periodBit}${top ? `, best lead ${top}` : ""}`;
+  }
+  if (kind === "searchTargets") {
+    const top = focus.lastAnswer?.rows?.[0]?.key;
+    return `position recommendation${periodBit}${top ? `, ${top}` : ""}`;
+  }
+  if (kind === "rejectionReview") return `rejection review${periodBit}`;
+  if (kind === "rejectionsByIndustry") return `rejection-by-industry table${periodBit}`;
+  if (focus.lastGraphKind) return `${focus.lastGraphKind}${periodBit}`;
+  return focus.lastIntent ? `${focus.lastIntent}${periodBit}` : null;
+}
+
+/** Bare plural positions follow-ups (grammar only — conversation decides list vs advice). */
 export function isBarePositionsFollowUp(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
+  if (isExplicitPositionsListAsk(t)) return true;
   if (
     /^(?:(?:and|so|und)\s+)?(?:in\s+)?(?:which|what)\s+(?:job\s+titles?|positions|roles|jobs)(?:\s+in\s+[\w &/+.-]+)?\??$/i.test(
       t,
@@ -177,20 +233,21 @@ export function isBarePositionsFollowUp(text: string): boolean {
     return true;
   }
   if (/^(?:und\s+)?welche[nrs]?\s+(?:Stellen|Positionen|Rollen)\??$/i.test(t)) return true;
-  // Chip wording: label and value are "Show all positions"
-  if (
-    /^(?:(?:and|so|und)\s+)?(?:please\s+)?(?:show(?:\s+me)?|list)(?:\s+all)?(?:\s+the)?\s+(?:job\s+titles?|positions|roles|jobs|stellen|positionen|rollen)\??$/i.test(
-      t,
-    )
-  ) {
-    return true;
-  }
   return false;
 }
 
 /** Prefer context reuse only for genuinely elliptical follow-ups. */
-export function prefersContextReuse(text: string, companies: string[] = []): boolean {
+export function prefersContextReuse(
+  text: string,
+  companies: string[] = [],
+  focus?: ConversationFocus | null,
+): boolean {
   if (isElliptical(text, companies)) return true;
+  if (isExplicitPositionsListAsk(text)) return true;
+  // After an industry recommendation, bare "and which positions?" is advice, not a list.
+  if (isIndustryRecommendationFocus(focus) && isPositionsAsk(text) && !asksWhereToApply(text)) {
+    return false;
+  }
   if (hasLeadIn(text) && isPositionsAsk(text) && !asksPositionAdvice(text) && isBarePositionsFollowUp(text)) {
     return true;
   }
@@ -239,11 +296,27 @@ export function meaningCandidates(
         positionAdvice: true,
       }),
     );
+  } else if (
+    isIndustryRecommendationFocus(focus) &&
+    isPositionsAsk(raw) &&
+    !asksWhereToApply(raw) &&
+    !isExplicitPositionsListAsk(raw)
+  ) {
+    // After industry advice, "and which positions?" means which position to focus on.
+    out.push(
+      mk("position_advice", "own", "manager", "general", {
+        graphKind: "whereToFocus",
+        industryOnly: false,
+        positionAdvice: true,
+      }),
+    );
   }
 
-  // Candidate only — exemptions removed from isPositionsAsk; specificity decides later.
-  if (isPositionsAsk(raw) && !asksPositionAdvice(raw)) {
-    out.push(mk("positions_behind_last_answer", "context", "manager", "list_positions"));
+  // List the positions behind the last answer (explicit show/list, or not after an industry recommendation).
+  if (isPositionsAsk(raw) && !asksPositionAdvice(raw) && !asksWhereToApply(raw)) {
+    if (isExplicitPositionsListAsk(raw) || !isIndustryRecommendationFocus(focus)) {
+      out.push(mk("positions_behind_last_answer", "context", "manager", "list_positions"));
+    }
   }
 
   if (isExplainLastQuestion(raw, focus, { companies })) {
@@ -265,13 +338,14 @@ export function pickMeaning(
   candidates: MeaningCandidate[],
   text: string,
   companies: string[] = [],
+  focus?: ConversationFocus | null,
 ): MeaningPick | null {
   if (!candidates.length) return null;
 
   const own = candidates.filter((c) => c.kind === "own");
   const context = candidates.filter((c) => c.kind === "context");
   const hasAdviceOwn = own.some((c) => ADVICE_OWN.has(c.id));
-  let elliptical = prefersContextReuse(text, companies);
+  let elliptical = prefersContextReuse(text, companies, focus);
   if (hasAdviceOwn && !refersToLastAnswer(text)) {
     elliptical = false;
   }

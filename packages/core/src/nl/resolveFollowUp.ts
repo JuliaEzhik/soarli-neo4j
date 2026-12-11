@@ -271,7 +271,7 @@ export function resolveFollowUp(
   const meaning =
     hints.meaning !== undefined
       ? hints.meaning
-      : pickMeaning(meaningCandidates(raw, focus, { companies }), raw, companies)?.pick ?? null;
+      : pickMeaning(meaningCandidates(raw, focus, { companies }), raw, companies, focus)?.pick ?? null;
 
   if (meaning) {
     const fromMeaning = followUpFromMeaning(meaning, raw, focus, companies);

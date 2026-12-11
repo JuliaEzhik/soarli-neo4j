@@ -2,7 +2,8 @@ import {
   candidateFromCatalogId,
   coerceNanoMeaningDetailed,
   coerceNanoRoute,
-  isBarePositionsFollowUp,
+  describeLastAnswerForNano,
+  isExplicitPositionsListAsk,
   isSpecialistCommand,
   meaningCandidates,
   meaningCatalog,
@@ -33,6 +34,13 @@ export function companyHints(ctx: Pick<AgentContext, "applications" | "jobs">): 
   const feed = ctx.jobs.map((j) => j.company.replace(/\s*\(demo\)\s*$/i, "").trim());
   return [...new Set([...ctx.applications.map((a) => a.company_name), ...feed].filter(Boolean))];
 }
+
+export type MeaningForTurn = {
+  meaning: MeaningCandidate | null;
+  conflict: boolean;
+  candidates: MeaningCandidate[];
+  nanoPeriod?: string | null;
+};
 
 /**
  * Gemini Nano arbiter (on-device only). Null when Nano is unavailable, skipped as sure,
@@ -67,38 +75,29 @@ async function classifyOnDevice(text: string, companies: string[], ctx: AgentCon
 
 /**
  * Ask on-device Nano for every question with the full meaning catalog + conversation.
- * Never overrides specialist commands or pending tracker flows. Falls back to word-list pick.
+ * Exceptions: specialist commands, pending tracker flows, explicit list asks ("Show all positions").
+ * Nano wins over word lists; falls back when unavailable / unsure / CLOUD.
  */
-export async function resolveMeaningForTurn(
-  text: string,
-  ctx: AgentContext,
-): Promise<{
-  meaning: MeaningCandidate | null;
-  conflict: boolean;
-  candidates: MeaningCandidate[];
-  nanoPeriod?: string | null;
-}> {
+export async function resolveMeaningForTurn(text: string, ctx: AgentContext): Promise<MeaningForTurn> {
   const companies = companyHints(ctx);
   const focus = ctx.legacy?.runtime?.conversationFocus;
   const candidates = meaningCandidates(text, focus, { companies });
-  const picked = pickMeaning(candidates, text, companies);
-  if (!picked) return { meaning: null, conflict: false, candidates };
+  const picked = pickMeaning(candidates, text, companies, focus);
 
-  // Plural "which positions?" / "Show all positions" chip must list — never re-advise.
-  const listLocked =
-    isBarePositionsFollowUp(text) ||
-    picked.pick.id === "positions_behind_last_answer" ||
-    picked.pick.id === "positions_list";
+  const listLocked = isExplicitPositionsListAsk(text);
+  if (isSpecialistCommand(text) || hasPendingTrackerFlow(ctx.legacy?.runtime) || listLocked) {
+    return {
+      meaning: picked?.pick ?? null,
+      conflict: picked?.conflict ?? false,
+      candidates,
+    };
+  }
 
-  if (
-    ctx.app.device === "available" &&
-    !isSpecialistCommand(text) &&
-    !listLocked &&
-    !hasPendingTrackerFlow(ctx.legacy?.runtime)
-  ) {
+  if (ctx.app.device === "available") {
     try {
       const catalog = meaningCatalog();
       const prompt = nanoMeaningPrompt(text, catalog, {
+        lastAnswerSummary: describeLastAnswerForNano(focus),
         lastAnswerKind: focus?.lastAnswer?.kind ?? focus?.lastGraphKind ?? focus?.lastIntent ?? null,
         recentConversation: focus?.recentConversation ?? [],
       });
@@ -109,19 +108,9 @@ export async function resolveMeaningForTurn(
           resolveId: candidateFromCatalogId,
         });
         if (nano) {
-          // Never let Nano turn a plural list ask into industry/position advice.
-          if (
-            (nano.meaning.id === "position_advice" ||
-              nano.meaning.id === "search_focus" ||
-              nano.meaning.id === "industry_advice" ||
-              nano.meaning.id === "industry_focus") &&
-            isBarePositionsFollowUp(text)
-          ) {
-            return { meaning: picked.pick, conflict: picked.conflict, candidates };
-          }
           return {
             meaning: nano.meaning,
-            conflict: picked.conflict,
+            conflict: picked?.conflict ?? false,
             candidates,
             nanoPeriod: nano.period,
           };
@@ -132,15 +121,28 @@ export async function resolveMeaningForTurn(
     }
   }
 
-  return { meaning: picked.pick, conflict: picked.conflict, candidates };
+  return {
+    meaning: picked?.pick ?? null,
+    conflict: picked?.conflict ?? false,
+    candidates,
+  };
 }
+
+export type RouteRequestOpts = {
+  /** Reuse a meaning already resolved this turn (avoids a second Nano call). */
+  meaning?: MeaningForTurn;
+};
 
 /**
  * Manager routing: (0) conversation follow-ups, (1) sticky tracker flows / rejection reports / pasted
  * emails, (2) scored rules; when unsure, Gemini Nano arbiter among top-3. High-confidence rules beat
  * Nano when they disagree.
  */
-export async function routeRequest(text: string, ctx: AgentContext): Promise<{ decision: RouteDecision; rules: RouteDecision }> {
+export async function routeRequest(
+  text: string,
+  ctx: AgentContext,
+  opts: RouteRequestOpts = {},
+): Promise<{ decision: RouteDecision; rules: RouteDecision }> {
   const companies = companyHints(ctx);
   const rules = routeByRules(text, { companies });
 
@@ -148,8 +150,11 @@ export async function routeRequest(text: string, ctx: AgentContext): Promise<{ d
     return { decision: { agent: "tracker", intent: "legacy", args: {}, confidence: 1, source: "sticky", reason: "continuing a multi-step tracker flow" }, rules };
   }
 
-  const { meaning } = await resolveMeaningForTurn(text, ctx);
-  const follow = resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, { companies, meaning });
+  const resolved = opts.meaning ?? (await resolveMeaningForTurn(text, ctx));
+  const follow = resolveFollowUp(text, ctx.legacy?.runtime?.conversationFocus, {
+    companies,
+    meaning: resolved.meaning,
+  });
   if (follow) {
     return { decision: { ...follow.decision, reason: follow.note }, rules };
   }
