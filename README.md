@@ -1,23 +1,26 @@
 # Soarli — a private-by-default AI job copilot
 
-![Soarli — Private AI Job Copilot powered by Relate by Neo4j](docs/screenshots/soarli_header.jpg)
+<p align="center">
+  <img src="docs/screenshots/soarli_header.jpg" alt="Soarli — Private AI Job Copilot powered by Relate by Neo4j" width="720" />
+</p>
+
 Soarli is a private job copilot; **Relate** is its on-device shared memory so agents ground answers in your applications and rejections — not guesses. [Demo video](https://www.youtube.com/watch?v=B517EgWMdzM).
 
-[![Soarli demo video](https://img.youtube.com/vi/B517EgWMdzM/hqdefault.jpg)](https://www.youtube.com/watch?v=B517EgWMdzM)
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=B517EgWMdzM"><img src="https://img.youtube.com/vi/B517EgWMdzM/hqdefault.jpg" alt="Soarli demo video" width="420" /></a>
+</p>
 
 ## Screenshots
 
-![Soarli chat — industry advice from the local graph](docs/screenshots/soarli-chat.png)
+<p align="center">
+  <img src="docs/screenshots/soarli-chat.png" alt="Soarli chat — industry advice from the local graph" width="32%" />
+  <img src="docs/screenshots/my-applications.png" alt="My applications tracker" width="32%" />
+  <img src="docs/screenshots/learn-next.png" alt="Learn next from Patterns" width="32%" />
+</p>
 
-*Soarli chat: industry advice grounded in Mira’s applications and rejections.*
-
-![My applications tracker](docs/screenshots/my-applications.png)
-
-*My applications: statuses, roadmap steps, and on-device notes.*
-
-![Learn next from Patterns](docs/screenshots/learn-next.png)
-
-*Learn next: courses under Patterns from the Relate graph.*
+<p align="center">
+  <em>Chat · My applications · Learn next</em>
+</p>
 
 Soarli finds new jobs from official company feeds and scores each one against your CV **on your device** with Gemini Nano. It only uses the cloud for work that needs it (company research with Google Search, comparing many jobs, interview prep), and **you see exactly what the cloud gets before anything is sent**.
 
