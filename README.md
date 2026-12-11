@@ -32,7 +32,7 @@ Relationships that matter: **User → Application → Rejection**, **Insight →
 
 **LinkedIn and XING are never polled or scraped.** Jobs from them enter only when you act.
 
-**Job card.** It follows the Telegram post format line by line:
+**Job card.**
 
 ```text
 💼 Senior Product Analyst – Logistics            ← links to the post
