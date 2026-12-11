@@ -1,8 +1,8 @@
-# Soarli — a private-by-default AI job copilot
-
 <p align="center">
   <img src="docs/screenshots/soarli_header.jpg" alt="Soarli — Private AI Job Copilot powered by Relate by Neo4j" width="720" />
 </p>
+
+# Soarli — a private-by-default AI job copilot
 
 Soarli is a private job copilot; **Relate** is its on-device shared memory so agents ground answers in your applications and rejections — not guesses. [Demo video](https://www.youtube.com/watch?v=B517EgWMdzM).
 
