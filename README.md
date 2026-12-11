@@ -1,6 +1,23 @@
 # Soarli — a private-by-default AI job copilot
 
+![Soarli — Private AI Job Copilot powered by Relate by Neo4j](docs/screenshots/soarli_header.jpg)
 Soarli is a private job copilot; **Relate** is its on-device shared memory so agents ground answers in your applications and rejections — not guesses. [Demo video](https://www.youtube.com/watch?v=B517EgWMdzM).
+
+[![Soarli demo video](https://img.youtube.com/vi/B517EgWMdzM/hqdefault.jpg)](https://www.youtube.com/watch?v=B517EgWMdzM)
+
+## Screenshots
+
+![Soarli chat — industry advice from the local graph](docs/screenshots/soarli-chat.png)
+
+*Soarli chat: industry advice grounded in Mira’s applications and rejections.*
+
+![My applications tracker](docs/screenshots/my-applications.png)
+
+*My applications: statuses, roadmap steps, and on-device notes.*
+
+![Learn next from Patterns](docs/screenshots/learn-next.png)
+
+*Learn next: courses under Patterns from the Relate graph.*
 
 Soarli finds new jobs from official company feeds and scores each one against your CV **on your device** with Gemini Nano. It only uses the cloud for work that needs it (company research with Google Search, comparing many jobs, interview prep), and **you see exactly what the cloud gets before anything is sent**.
 
@@ -61,6 +78,8 @@ Apply yourself on the platform. We never submit applications for you.
 - **No AI ranking of candidates** (that's an EU AI Act high-risk use).
 - Optional **Direct apply**: candidates send only what they choose (a note, a contact line, optionally their CV), and the employer sees the applications in arrival order.
 
+
+
 ## Architecture
 
 Soarli is a **Manager + specialists** multi-agent system. You only talk to the Manager (“Soarli”). It routes to **one** specialist, optionally runs Manager-planned follow-ups, and composes the answer. Specialists never call each other; they share context through Firestore (emulator) **and** a local **Relate** graph (browser OPFS / Node markdown store).
@@ -85,15 +104,21 @@ flowchart TB
   Store -. mirror apps .-> Graph
 ```
 
-| Specialist | What it does |
-|---|---|
-| **Job Scout** | Ranks jobs for your CV; CV tips that only reword what’s already there (never invents experience). |
-| **Tracker** | My applications: statuses, dates, CV version, documents; **archive** instead of delete; duplicate/repost warnings. |
-| **Follow-up** | Finds stale applications and proposes when/how to follow up; drafting goes back via the Manager to the Writer. |
+
+
+
+| Specialist          | What it does                                                                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Job Scout**       | Ranks jobs for your CV; CV tips that only reword what’s already there (never invents experience).                                                                                              |
+| **Tracker**         | My applications: statuses, dates, CV version, documents; **archive** instead of delete; duplicate/repost warnings.                                                                             |
+| **Follow-up**       | Finds stale applications and proposes when/how to follow up; drafting goes back via the Manager to the Writer.                                                                                 |
 | **Interview Coach** | On **rejected** applications: reads roadmap stage + step notes (CV screen / HR / technical / behavioural) and coaches from that — no separate Coach tab. Notes stay on-device (Nano or rules). |
-| **Writer** | Cover letters, recruiter replies, follow-up emails, form answers in your style. |
-| **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses and graph Patterns (prefer free providers). |
-| **Optimizer** | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps. |
+| **Writer**          | Cover letters, recruiter replies, follow-up emails, form answers in your style.                                                                                                                |
+| **Learning Coach**  | Real, URL-verified courses/docs/videos for stored weaknesses and graph Patterns (prefer free providers).                                                                                       |
+| **Optimizer**       | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps.                                                                                                     |
+
+
+
 
 ## How it uses Relate
 
@@ -107,11 +132,13 @@ Built on Soarli (**#BuildHybridAI**). Relate hackathon work starts after commit 
 
 **Evidence rule (never invent a reason from one rejection):**
 
-| Evidence | Insight level |
-|---|---|
-| 1 rejection | **Observation** |
+
+| Evidence                                        | Insight level        |
+| ----------------------------------------------- | -------------------- |
+| 1 rejection                                     | **Observation**      |
 | 2 sharing stage / role / industry / gap / topic | **Possible pattern** |
-| 3+, or 2 + corroborating interview notes | **Pattern** |
+| 3+, or 2 + corroborating interview notes        | **Pattern**          |
+
 
 **Privacy:** notes, rejection texts, and insights never leave the device and are never shared. Real user graphs only in browser **OPFS** (`opfs://soarli`) or a gitignored local path; only the fictional `relate-store/` Mira demo is committed. Interview notes / rejection analysis: **Gemini Nano only** (else local rules + tell the user) — never silent cloud. No telemetry from the graph layer. **Settings → Local graph → Delete my graph** wipes Relate only (Firestore untouched).
 
@@ -126,6 +153,8 @@ flowchart LR
   Course[Courses] -->|TEACHES| SkillOrGap[Skill / Weakness]
   User[User] -->|APPLIED_TO| Apps
 ```
+
+
 
 **Example questions (after Load demo data — tracker and graph stay in sync):**
 
@@ -171,6 +200,10 @@ flowchart LR
   Fn --> RC
 ```
 
+
+
+
+
 ## Where the data lives
 
 - **Demo (in the repo):** `relate-store/` — fictional Mira Beispiel (~30 applications), plus `relate-store/.relate/manifest.json` and `schema/schema.cypher` so a fresh clone opens with Relate without re-seeding.
@@ -183,6 +216,8 @@ relate query 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n ORDER BY n D
 relate query 'MATCH (i:Insight) RETURN i.level, i.evidenceCount, i.text ORDER BY i.evidenceCount DESC' -d ./relate-store
 relate query 'MATCH (i:Insight)-[:SUPPORTED_BY]->(r:Rejection) RETURN count(r) AS links' -d ./relate-store
 ```
+
+
 
 ## Setup and run
 
@@ -197,7 +232,7 @@ npm run relate:copy-wasm                # optional public/ copy; Vite also loads
 npm run dev:local                       # Emulator Suite + web app on http://localhost:5173
 ```
 
-`dev:local` runs the Auth, Firestore and Functions emulators (project `soarli-neo4j-local`, Emulator UI on http://127.0.0.1:4000) and connects the app to them when `VITE_USE_EMULATORS=true`.
+`dev:local` runs the Auth, Firestore and Functions emulators (project `soarli-neo4j-local`, Emulator UI on [http://127.0.0.1:4000](http://127.0.0.1:4000)) and connects the app to them when `VITE_USE_EMULATORS=true`.
 
 Then in the app: sign in → **Settings → Use demo CV** → **Settings → Load demo data** (My applications + OPFS graph).
 
@@ -263,16 +298,18 @@ The extension uses `firebase/auth/web-extension` and the App Check debug provide
 
 All routing lives in `packages/core/src/privacyRouter.ts` (the `ROUTES` table). Every AI result carries a **LOCAL** or **CLOUD** badge based on which model *actually* answered (`response.inferenceSource`), not on which one was requested.
 
-| Task | Where | Notes |
-|---|---|---|
-| Parse JD → JSON | `PREFER_ON_DEVICE`, JSON schema | On-device `responseConstraint` / cloud `responseSchema`. Cloud fallback only after a one-time opt-in, and only the public posting text. Without opt-in: `ONLY_ON_DEVICE`, then local rules. |
-| Fit + gaps | on-device only | `ONLY_ON_DEVICE`. A result that comes back from the cloud is discarded. Without Nano: deterministic local scoring. |
-| Dealbreakers | on-device only | Pure rules in `dealbreakers.ts`: salary floor, contract, visa, German level, city/remote. |
-| CV import | local | pdf.js text extraction in the browser, then Gemini Nano extracts the profile facts. |
-| Draft LinkedIn message | on-device first | Written alongside fit. "Redraft in cloud" uses only the anonymized profile. |
-| Company research | cloud | Grounding with Google Search. Sends the company and role only. Sources and Search suggestions are shown. |
-| Compare 10+ jobs / interview prep chat | cloud | Anonymized profile only. |
-| Employer JD quality / inclusive language | cloud | No candidate data involved. |
+
+| Task                                     | Where                           | Notes                                                                                                                                                                                       |
+| ---------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parse JD → JSON                          | `PREFER_ON_DEVICE`, JSON schema | On-device `responseConstraint` / cloud `responseSchema`. Cloud fallback only after a one-time opt-in, and only the public posting text. Without opt-in: `ONLY_ON_DEVICE`, then local rules. |
+| Fit + gaps                               | on-device only                  | `ONLY_ON_DEVICE`. A result that comes back from the cloud is discarded. Without Nano: deterministic local scoring.                                                                          |
+| Dealbreakers                             | on-device only                  | Pure rules in `dealbreakers.ts`: salary floor, contract, visa, German level, city/remote.                                                                                                   |
+| CV import                                | local                           | pdf.js text extraction in the browser, then Gemini Nano extracts the profile facts.                                                                                                         |
+| Draft LinkedIn message                   | on-device first                 | Written alongside fit. "Redraft in cloud" uses only the anonymized profile.                                                                                                                 |
+| Company research                         | cloud                           | Grounding with Google Search. Sends the company and role only. Sources and Search suggestions are shown.                                                                                    |
+| Compare 10+ jobs / interview prep chat   | cloud                           | Anonymized profile only.                                                                                                                                                                    |
+| Employer JD quality / inclusive language | cloud                           | No candidate data involved.                                                                                                                                                                 |
+
 
 Before **any** cloud call, `buildCloudPreview()` builds the exact prompt and the UI shows **"This is all the cloud sees"**. Nothing is sent unless you approve. `findLeaks()`/`assertCloudSafe()` block a request that would include an email, phone number, URL, your name, a verbatim CV line, your salary floor or your visa status.
 
@@ -286,6 +323,8 @@ Before **any** cloud call, `buildCloudPreview()` builds the exact prompt and the
 - `ingestIntervalMinutes`, which is clamped to at least 60
 - `cloudModel` (default `gemini-3.5-flash-lite`)
 - `researchModel` (default `gemini-3.8-flash`, used for grounding)
+
+
 
 ## Chrome setup for Gemini Nano
 
@@ -327,6 +366,8 @@ Everything in this repository was written during the #BuildHybridAI contest peri
 - the extension
 - the ingest function
 - the seed scripts
+
+
 
 ## License
 
