@@ -1,5 +1,7 @@
 # Soarli — a private-by-default AI job copilot
 
+Soarli is a private job copilot; **Relate** is its on-device shared memory so agents ground answers in your applications and rejections — not guesses. [Demo video](https://www.youtube.com/watch?v=B517EgWMdzM).
+
 Soarli finds new jobs from official company feeds and scores each one against your CV **on your device** with Gemini Nano. It only uses the cloud for work that needs it (company research with Google Search, comparing many jobs, interview prep), and **you see exactly what the cloud gets before anything is sent**.
 
 It's one Firebase project with two clients that share the same UI package:
@@ -8,6 +10,12 @@ It's one Firebase project with two clients that share the same UI package:
 - **Chrome extension** (Manifest V3 side panel): everything above, plus **Analyze this page** for a job post you're viewing (LinkedIn, XING, StepStone, any careers page). The page is read only when you click.
 
 Built for the Firebase **#BuildHybridAI** hackathon (2026) with the [Firebase AI Logic Web SDK hybrid inference](https://firebase.google.com/docs/ai-logic/hybrid/get-started).
+
+## Use case
+
+Job seekers accumulate applications and rejections but rarely see patterns across them. Soarli tracks every application on-device and uses a Relate property graph so the Manager can answer “what went wrong?”, “where should I focus?”, and “what should I learn next?” from linked evidence — not from a single rejection or a cloud classifier.
+
+Relationships that matter: **User → Application → Rejection**, **Insight → SUPPORTED_BY → Rejection** (and ABOUT stage / skill / topic), industries and role families on applications, and **Course → TEACHES → Skill/Weakness** for learning next.
 
 ## What it does
 
@@ -22,7 +30,7 @@ Built for the Firebase **#BuildHybridAI** hackathon (2026) with the [Firebase AI
 - Your own actions: paste a link or a job description, or use "Analyze this page" in the extension.
 - Employers posting through the Employer page.
 
-**LinkedIn and XING are never polled or scraped.** Jobs from them enter only when you act. The Bundesagentur für Arbeit Jobsuche API is not used.
+**LinkedIn and XING are never polled or scraped.** Jobs from them enter only when you act.
 
 **Job card.** It follows the Telegram post format line by line:
 
@@ -43,15 +51,6 @@ Apply yourself on the platform. We never submit applications for you.
 - **✅ Applied** moves the job into **My applications** with status Applied and today's date.
 - **❌ Not for me** hides the job and asks for an optional one-line reason. The reason stays on your device and feeds into future on-device matching.
 - The 👤 HR contact line only appears if the name is literally in the posting text. A first name alone is accepted only together with a LinkedIn profile URL. The model's output is checked against the source text, so no person is ever invented.
-
-**My applications.** This is a React port of the Memoway applications tracker, with the same structure, classes, statuses, roadmap and interview steps:
-
-- The list, filters and stats.
-- A detail form.
-- The status/interview roadmap with an **Add** menu (Change status or Add step).
-- The interview-step modal with "When it's scheduled", "After the interview" and "Follow-up tasks".
-
-Each application also keeps the job card and the date you applied. Tracker data is stored in Firestore under your user (`users/{uid}/applications`).
 
 **Your CV and preferences never leave the device.** That covers the CV, salary floor, visa status and dealbreakers, which live in IndexedDB (web) or `chrome.storage.local` (extension), never in Firestore. The Firestore rules also reject `cvText`/`prefs` fields.
 
@@ -96,24 +95,11 @@ flowchart TB
 | **Learning Coach** | Real, URL-verified courses/docs/videos for stored weaknesses and graph Patterns (prefer free providers). |
 | **Optimizer** | Scores pasted replies, suggests improvements + an improved version; tracks recurring gaps. |
 
-## Relate — local shared memory
-
-### Persisted demo graph
-
-The fictional Mira Beispiel demo graph is stored in the repo as `relate-store/` (markdown files + `relate-store/.relate/manifest.json` and `schema/schema.cypher`). The manifest is committed so a fresh clone can open the store with Relate without re-seeding. Real user graphs stay in browser OPFS (`opfs://soarli`) and are never committed — they survive closing the app; **Settings → Local graph + demo tracker → Storage** shows “On this device (OPFS)”.
-
-```bash
-relate query 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n ORDER BY n DESC' -d ./relate-store
-relate query 'MATCH (i:Insight) RETURN i.level, i.evidenceCount, i.text ORDER BY i.evidenceCount DESC' -d ./relate-store
-relate query 'MATCH (i:Insight)-[:SUPPORTED_BY]->(r:Rejection) RETURN count(r) AS links' -d ./relate-store
-```
-
 ## How it uses Relate
 
 - **Mode:** directory. The demo graph is committed as the markdown directory `relate-store/`. In the browser, the app keeps each user's graph in persistent browser storage (OPFS, `opfs://soarli`) and falls back to memory only if OPFS can't be opened.
 - **Why this mode:** a directory keeps the demo graph inspectable in the repo and with the `relate` CLI, and OPFS keeps personal data on the user's device between visits.
 - **What the graph models:** applications, jobs, companies, industries, roles, skills, stages, rejections, interview notes, insights and courses, linked so insights point to the rejections that support them.
-- **Where the data lives:** `relate-store/` in this repo (fictional demo user Mira Beispiel). Real user graphs stay in the browser's OPFS and are never committed.
 
 Built on Soarli (**#BuildHybridAI**). Relate hackathon work starts after commit `e1b7f32` (graph module from `3ef27e1` onward).
 
@@ -141,24 +127,12 @@ flowchart LR
   User[User] -->|APPLIED_TO| Apps
 ```
 
-### Quick start (Relate)
-
-```bash
-npm install --legacy-peer-deps
-npm run seed:relate          # Mira demo → ./relate-store (markdown vault)
-relate query 'MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10' -d ./relate-store
-npm run relate:copy-wasm     # optional public/ copy; Vite also loads @relate/relate-wasm
-npm run dev:local            # Settings → Load demo data → My applications + OPFS graph
-```
-
 **Example questions (after Load demo data — tracker and graph stay in sync):**
 
 - “What went wrong?” → Insights with level + evidence counts  
 - “Where should I focus?” → stage reach by industry / role family  
 - “What should I learn next?” → courses under Patterns  
 - Application detail → **What Soarli sees** (Observation / Possible pattern / Pattern badges)
-
-Inspect the committed demo: `relate-store/` (User **Mira Beispiel**, ~30 applications, ATS + SQL logistics arcs).
 
 ```mermaid
 flowchart LR
@@ -197,54 +171,40 @@ flowchart LR
   Fn --> RC
 ```
 
-## Hybrid routing
+## Where the data lives
 
-All routing lives in `packages/core/src/privacyRouter.ts` (the `ROUTES` table). Every AI result carries a **LOCAL** or **CLOUD** badge based on which model *actually* answered (`response.inferenceSource`), not on which one was requested.
+- **Demo (in the repo):** `relate-store/` — fictional Mira Beispiel (~30 applications), plus `relate-store/.relate/manifest.json` and `schema/schema.cypher` so a fresh clone opens with Relate without re-seeding.
+- **Real users (browser):** OPFS at `opfs://soarli`. Survives closing the app; **Settings → Local graph + demo tracker → Storage** shows “On this device (OPFS)”. Never committed.
 
-| Task | Where | Notes |
-|---|---|---|
-| Parse JD → JSON | `PREFER_ON_DEVICE`, JSON schema | On-device `responseConstraint` / cloud `responseSchema`. Cloud fallback only after a one-time opt-in, and only the public posting text. Without opt-in: `ONLY_ON_DEVICE`, then local rules. |
-| Fit + gaps | on-device only | `ONLY_ON_DEVICE`. A result that comes back from the cloud is discarded. Without Nano: deterministic local scoring. |
-| Dealbreakers | on-device only | Pure rules in `dealbreakers.ts`: salary floor, contract, visa, German level, city/remote. |
-| CV import | local | pdf.js text extraction in the browser, then Gemini Nano extracts the profile facts. |
-| Draft LinkedIn message | on-device first | Written alongside fit. "Redraft in cloud" uses only the anonymized profile. |
-| Company research | cloud | Grounding with Google Search. Sends the company and role only. Sources and Search suggestions are shown. |
-| Compare 10+ jobs / interview prep chat | cloud | Anonymized profile only. |
-| Employer JD quality / inclusive language | cloud | No candidate data involved. |
+Inspect the committed demo:
 
-Before **any** cloud call, `buildCloudPreview()` builds the exact prompt and the UI shows **"This is all the cloud sees"**. Nothing is sent unless you approve. `findLeaks()`/`assertCloudSafe()` block a request that would include an email, phone number, URL, your name, a verbatim CV line, your salary floor or your visa status.
+```bash
+relate query 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n ORDER BY n DESC' -d ./relate-store
+relate query 'MATCH (i:Insight) RETURN i.level, i.evidenceCount, i.text ORDER BY i.evidenceCount DESC' -d ./relate-store
+relate query 'MATCH (i:Insight)-[:SUPPORTED_BY]->(r:Rejection) RETURN count(r) AS links' -d ./relate-store
+```
 
-**Offline:** parsing, fit and dealbreakers keep working (Gemini Nano, or local rules), and cloud buttons explain that they need a connection.
+## Setup and run
 
-**Remote Config** (`remoteconfig.template.json`) holds the thresholds:
-
-- `maxOnDeviceJdChars`
-- `fitExcerptChars`, which accounts for the 9,216-token on-device limit
-- `minMatchScore`
-- `ingestIntervalMinutes`, which is clamped to at least 60
-- `cloudModel` (default `gemini-3.5-flash-lite`)
-- `researchModel` (default `gemini-3.8-flash`, used for grounding)
-
-## Chrome setup for Gemini Nano
-
-1. Use **Chrome 139+** on desktop (Windows 10/11, macOS 13+, Linux or ChromeOS on a Chromebook Plus). You need at least 22 GB of free disk space and either a GPU with more than 4 GB of VRAM or 16 GB of RAM with 4+ CPU cores.
-2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled**, and relaunch.
-3. Open the app and click anywhere. The SDK may only start the model download after a user gesture (`initializeDeviceModel`). The header pill changes from "Enable Gemini Nano" to "Downloading Nano …%" and then "Gemini Nano ready".
-4. To check: `chrome://on-device-internals` → Model Status. In DevTools, `await LanguageModel.availability()` should return `"available"`.
-
-Without Nano, every on-device task falls back to deterministic local rules, which are still labelled **LOCAL**.
-
-## Running locally
+**Prerequisites:** Node 20+, Chrome 139+ for Gemini Nano (optional; local rules work without it), Java 21 for the Firestore emulator (`brew install openjdk@21`).
 
 ```bash
 npm install --legacy-peer-deps          # npm 10 workspace peer bug; plain install may fail
 cp .env.example .env.local              # placeholder values are enough for the emulators
-npm run dev:local                       # Firebase Emulator Suite + web app on http://localhost:5173
-npm test                                # unit tests (core + ingest)
-npm run typecheck
+npm run seed:relate                     # optional: refresh Mira markdown vault (already committed)
+relate query 'MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10' -d ./relate-store
+npm run relate:copy-wasm                # optional public/ copy; Vite also loads @relate/relate-wasm
+npm run dev:local                       # Emulator Suite + web app on http://localhost:5173
 ```
 
-`dev:local` runs the Auth, Firestore and Functions emulators (project `soarli-neo4j-local`, Emulator UI on http://127.0.0.1:4000) and connects the app to them when `VITE_USE_EMULATORS=true`. The Firestore emulator needs Java 21 (`brew install openjdk@21`).
+`dev:local` runs the Auth, Firestore and Functions emulators (project `soarli-neo4j-local`, Emulator UI on http://127.0.0.1:4000) and connects the app to them when `VITE_USE_EMULATORS=true`.
+
+Then in the app: sign in → **Settings → Use demo CV** → **Settings → Load demo data** (My applications + OPFS graph).
+
+```bash
+npm test
+npm run typecheck
+```
 
 **Your own Firebase project** (optional, instead of the emulators):
 
@@ -299,6 +259,43 @@ There are no host permissions and no content scripts, so it reads nothing in the
 
 The extension uses `firebase/auth/web-extension` and the App Check debug provider, because MV3 doesn't allow loading the reCAPTCHA script. Your local build (`apps/extension/dist`) uses `VITE_APPCHECK_DEBUG_TOKEN` from `.env.local`. The downloadable zip has no token; on first run it logs a generated debug token in the side panel console, which the project owner registers in App Check.
 
+## Hybrid routing
+
+All routing lives in `packages/core/src/privacyRouter.ts` (the `ROUTES` table). Every AI result carries a **LOCAL** or **CLOUD** badge based on which model *actually* answered (`response.inferenceSource`), not on which one was requested.
+
+| Task | Where | Notes |
+|---|---|---|
+| Parse JD → JSON | `PREFER_ON_DEVICE`, JSON schema | On-device `responseConstraint` / cloud `responseSchema`. Cloud fallback only after a one-time opt-in, and only the public posting text. Without opt-in: `ONLY_ON_DEVICE`, then local rules. |
+| Fit + gaps | on-device only | `ONLY_ON_DEVICE`. A result that comes back from the cloud is discarded. Without Nano: deterministic local scoring. |
+| Dealbreakers | on-device only | Pure rules in `dealbreakers.ts`: salary floor, contract, visa, German level, city/remote. |
+| CV import | local | pdf.js text extraction in the browser, then Gemini Nano extracts the profile facts. |
+| Draft LinkedIn message | on-device first | Written alongside fit. "Redraft in cloud" uses only the anonymized profile. |
+| Company research | cloud | Grounding with Google Search. Sends the company and role only. Sources and Search suggestions are shown. |
+| Compare 10+ jobs / interview prep chat | cloud | Anonymized profile only. |
+| Employer JD quality / inclusive language | cloud | No candidate data involved. |
+
+Before **any** cloud call, `buildCloudPreview()` builds the exact prompt and the UI shows **"This is all the cloud sees"**. Nothing is sent unless you approve. `findLeaks()`/`assertCloudSafe()` block a request that would include an email, phone number, URL, your name, a verbatim CV line, your salary floor or your visa status.
+
+**Offline:** parsing, fit and dealbreakers keep working (Gemini Nano, or local rules), and cloud buttons explain that they need a connection.
+
+**Remote Config** (`remoteconfig.template.json`) holds the thresholds:
+
+- `maxOnDeviceJdChars`
+- `fitExcerptChars`, which accounts for the 9,216-token on-device limit
+- `minMatchScore`
+- `ingestIntervalMinutes`, which is clamped to at least 60
+- `cloudModel` (default `gemini-3.5-flash-lite`)
+- `researchModel` (default `gemini-3.8-flash`, used for grounding)
+
+## Chrome setup for Gemini Nano
+
+1. Use **Chrome 139+** on desktop (Windows 10/11, macOS 13+, Linux or ChromeOS on a Chromebook Plus). You need at least 22 GB of free disk space and either a GPU with more than 4 GB of VRAM or 16 GB of RAM with 4+ CPU cores.
+2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled**, and relaunch.
+3. Open the app and click anywhere. The SDK may only start the model download after a user gesture (`initializeDeviceModel`). The header pill changes from "Enable Gemini Nano" to "Downloading Nano …%" and then "Gemini Nano ready".
+4. To check: `chrome://on-device-internals` → Model Status. In DevTools, `await LanguageModel.availability()` should return `"available"`.
+
+Without Nano, every on-device task falls back to deterministic local rules, which are still labelled **LOCAL**.
+
 ## Demo credentials
 
 The sign-in screen has **Use the demo account** when `VITE_DEMO_EMAIL`/`VITE_DEMO_PASSWORD` are set in `.env.local`. `npm run seed` creates that user in the Auth emulator.
@@ -311,7 +308,7 @@ The sign-in screen has **Use the demo account** when `VITE_DEMO_EMAIL`/`VITE_DEM
 apps/web          Vite + React web app (Firebase Hosting)
 apps/extension    MV3 side panel extension (same UI)
 packages/core     Pure TypeScript: privacyRouter, parsing, scoring, dealbreakers, schemas, prompts, tracker model, JobSource plugins
-packages/ui       Shared React UI, Firebase services, FirebaseRunner (AI Logic hybrid), Memoway tracker port
+packages/ui       Shared React UI, Firebase services, FirebaseRunner (AI Logic hybrid), applications tracker
 functions         Scheduled ingest (Cloud Functions v2)
 scripts           seed, local ingest, icon generator
 demo              Fictional CV and demo jobs
@@ -330,8 +327,6 @@ Everything in this repository was written during the #BuildHybridAI contest peri
 - the extension
 - the ingest function
 - the seed scripts
-
-The applications tracker's *design* (structure, labels and CSS) is reused from my earlier project Memoway and was ported to React and Firestore during the contest.
 
 ## License
 
