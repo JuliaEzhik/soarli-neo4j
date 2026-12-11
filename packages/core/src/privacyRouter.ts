@@ -1,4 +1,4 @@
-import catalogJson from "./agents/resources.json";
+import catalogJson from "./agents/resources.json" with { type: "json" };
 import { learningSearchPrompt } from "./prompts.ts";
 import { RC_DEFAULTS, type RoutingConfig } from "./remoteConfig.ts";
 import { catalogueSkillNames, isCatalogueSkill, normalizeSkill } from "./skills.ts";

@@ -1,0 +1,2728 @@
+{
+  "codec": "markdown",
+  "checkpoint_lsn": 1377,
+  "commit_ts": 1724,
+  "value_encoding": 4,
+  "next_node_id": 224,
+  "next_rel_id": 568,
+  "indexes": [
+    {
+      "name": "application_id",
+      "labels": [
+        "Application"
+      ],
+      "properties": [
+        "id#RANGE#application_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "application_status",
+      "labels": [
+        "Application"
+      ],
+      "properties": [
+        "status"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "company_id",
+      "labels": [
+        "Company"
+      ],
+      "properties": [
+        "id#RANGE#company_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "company_name",
+      "labels": [
+        "Company"
+      ],
+      "properties": [
+        "name"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "course_id",
+      "labels": [
+        "Course"
+      ],
+      "properties": [
+        "id#RANGE#course_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "industry_id",
+      "labels": [
+        "Industry"
+      ],
+      "properties": [
+        "id#RANGE#industry_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "insight_id",
+      "labels": [
+        "Insight"
+      ],
+      "properties": [
+        "id#RANGE#insight_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "insight_level",
+      "labels": [
+        "Insight"
+      ],
+      "properties": [
+        "level"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "interview_step_id",
+      "labels": [
+        "InterviewStep"
+      ],
+      "properties": [
+        "id#RANGE#interview_step_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "job_id",
+      "labels": [
+        "Job"
+      ],
+      "properties": [
+        "id#RANGE#job_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "job_title",
+      "labels": [
+        "Job"
+      ],
+      "properties": [
+        "title"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "learning_feedback_id",
+      "labels": [
+        "LearningFeedback"
+      ],
+      "properties": [
+        "id#RANGE#learning_feedback_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "lesson_id",
+      "labels": [
+        "Lesson"
+      ],
+      "properties": [
+        "id#RANGE#lesson_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "note_id",
+      "labels": [
+        "Note"
+      ],
+      "properties": [
+        "id#RANGE#note_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "rejection_id",
+      "labels": [
+        "Rejection"
+      ],
+      "properties": [
+        "id#RANGE#rejection_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "reply_id",
+      "labels": [
+        "Reply"
+      ],
+      "properties": [
+        "id#RANGE#reply_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "role_family_id",
+      "labels": [
+        "RoleFamily"
+      ],
+      "properties": [
+        "id#RANGE#role_family_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "skill_id",
+      "labels": [
+        "Skill"
+      ],
+      "properties": [
+        "id#RANGE#skill_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "skill_name",
+      "labels": [
+        "Skill"
+      ],
+      "properties": [
+        "name"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "stage_id",
+      "labels": [
+        "Stage"
+      ],
+      "properties": [
+        "id#RANGE#stage_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "stage_name",
+      "labels": [
+        "Stage"
+      ],
+      "properties": [
+        "name#RANGE#stage_name"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "topic_id",
+      "labels": [
+        "Topic"
+      ],
+      "properties": [
+        "id#RANGE#topic_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "topic_name",
+      "labels": [
+        "Topic"
+      ],
+      "properties": [
+        "name"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "user_id",
+      "labels": [
+        "User"
+      ],
+      "properties": [
+        "id#RANGE#user_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "weakness_id",
+      "labels": [
+        "Weakness"
+      ],
+      "properties": [
+        "id#RANGE#weakness_id"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    },
+    {
+      "name": "weakness_kind",
+      "labels": [
+        "Weakness"
+      ],
+      "properties": [
+        "kind"
+      ],
+      "type": "RANGE",
+      "index_config": {},
+      "entity_type": "NODE"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "application_id",
+      "label": "Application",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "company_id",
+      "label": "Company",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "course_id",
+      "label": "Course",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "industry_id",
+      "label": "Industry",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "insight_id",
+      "label": "Insight",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "interview_step_id",
+      "label": "InterviewStep",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "job_id",
+      "label": "Job",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "learning_feedback_id",
+      "label": "LearningFeedback",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "lesson_id",
+      "label": "Lesson",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "note_id",
+      "label": "Note",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "rejection_id",
+      "label": "Rejection",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "reply_id",
+      "label": "Reply",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "role_family_id",
+      "label": "RoleFamily",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "skill_id",
+      "label": "Skill",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "stage_id",
+      "label": "Stage",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "stage_name",
+      "label": "Stage",
+      "properties": [
+        "name"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "topic_id",
+      "label": "Topic",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "user_id",
+      "label": "User",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    },
+    {
+      "name": "weakness_id",
+      "label": "Weakness",
+      "properties": [
+        "id"
+      ],
+      "type": "unique",
+      "property_type": null,
+      "entity_type": "NODE",
+      "enforced_label": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "application_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Application"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "application_status": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Application"
+        ],
+        "properties": [
+          "status"
+        ],
+        "with_properties": []
+      },
+      "company_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Company"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "company_name": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Company"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "course_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Course"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "industry_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Industry"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "insight_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Insight"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "insight_level": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Insight"
+        ],
+        "properties": [
+          "level"
+        ],
+        "with_properties": []
+      },
+      "interview_step_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "InterviewStep"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "job_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Job"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "job_title": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Job"
+        ],
+        "properties": [
+          "title"
+        ],
+        "with_properties": []
+      },
+      "learning_feedback_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "LearningFeedback"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "lesson_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Lesson"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "note_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Note"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "rejection_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Rejection"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "reply_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Reply"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "role_family_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "RoleFamily"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "skill_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Skill"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "skill_name": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Skill"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "stage_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Stage"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "stage_name": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Stage"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "topic_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Topic"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "topic_name": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Topic"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "user_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "User"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "weakness_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Weakness"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "weakness_kind": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Weakness"
+        ],
+        "properties": [
+          "kind"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "application_id": {},
+      "application_status": {},
+      "company_id": {},
+      "company_name": {},
+      "course_id": {},
+      "industry_id": {},
+      "insight_id": {},
+      "insight_level": {},
+      "interview_step_id": {},
+      "job_id": {},
+      "job_title": {},
+      "learning_feedback_id": {},
+      "lesson_id": {},
+      "note_id": {},
+      "rejection_id": {},
+      "reply_id": {},
+      "role_family_id": {},
+      "skill_id": {},
+      "skill_name": {},
+      "stage_id": {},
+      "stage_name": {},
+      "topic_id": {},
+      "topic_name": {},
+      "user_id": {},
+      "weakness_id": {},
+      "weakness_kind": {}
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "read_only": false,
+  "learned": {
+    "keys": {
+      "Application": "name",
+      "Company": "name",
+      "Course": "title",
+      "Industry": "name",
+      "Insight": "id",
+      "InterviewStep": "name",
+      "Job": "title",
+      "Note": "name",
+      "Rejection": "name",
+      "Reply": "name",
+      "RoleFamily": "name",
+      "Skill": "name",
+      "Stage": "name",
+      "Topic": "name",
+      "User": "name",
+      "Weakness": "id"
+    },
+    "rel_types": [
+      "ABOUT",
+      "APPLIED_TO",
+      "AT_STAGE",
+      "DUPLICATE_OF",
+      "ENDED_WITH",
+      "FOR",
+      "HAS_NOTE",
+      "HAS_SKILL",
+      "HAS_STEP",
+      "IN_INDUSTRY",
+      "MENTIONS",
+      "OF_ROLE",
+      "POINTS_TO",
+      "POSTED_BY",
+      "REACHED",
+      "REQUIRES",
+      "SHOWS",
+      "SUPPORTED_BY",
+      "TEACHES",
+      "WROTE"
+    ],
+    "folded_keys": []
+  },
+  "embeddings": {},
+  "files": {
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst.md": {
+      "len": 408,
+      "crc": 1169277196,
+      "mtime": 1796922810511747079
+    },
+    "Application/Bytewald Software — BI Developer — Bytewald.md": {
+      "len": 233,
+      "crc": 1193530578,
+      "mtime": 1796922810516183297
+    },
+    "Application/Bytewald Software — Data Analyst — Bytewald.md": {
+      "len": 373,
+      "crc": 4054078613,
+      "mtime": 1796922810522503312
+    },
+    "Application/Bytewald Software — Product Analyst — Bytewald.md": {
+      "len": 331,
+      "crc": 2725256784,
+      "mtime": 1796922810528576200
+    },
+    "Application/CleverCart AG — Growth Analyst — CleverCart.md": {
+      "len": 237,
+      "crc": 3459930663,
+      "mtime": 1796922810534518130
+    },
+    "Application/CleverCart AG — Marketing Analyst.md": {
+      "len": 341,
+      "crc": 794231887,
+      "mtime": 1796922810540664436
+    },
+    "Application/Elbe Insights — Analytics Engineer — Elbe.md": {
+      "len": 320,
+      "crc": 1924962113,
+      "mtime": 1796922810546484157
+    },
+    "Application/Elbe Insights — Data Engineer — Elbe.md": {
+      "len": 223,
+      "crc": 358534591,
+      "mtime": 1796922810552648838
+    },
+    "Application/Elbe Insights — Junior Data Analyst — Elbe.md": {
+      "len": 322,
+      "crc": 627911799,
+      "mtime": 1796922810558470809
+    },
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics.md": {
+      "len": 579,
+      "crc": 933547265,
+      "mtime": 1796922810564536239
+    },
+    "Application/Grünstrom Energy — Data Analyst — Grünstrom.md": {
+      "len": 379,
+      "crc": 1639085465,
+      "mtime": 1796922810570484419
+    },
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics.md": {
+      "len": 599,
+      "crc": 2587455330,
+      "mtime": 1796922810577591560
+    },
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich.md": {
+      "len": 633,
+      "crc": 2442080147,
+      "mtime": 1796922810584672659
+    },
+    "Application/Looker Labs Berlin — Analytics Engineer.md": {
+      "len": 374,
+      "crc": 607179434,
+      "mtime": 1796922810592579510
+    },
+    "Application/Looker Labs Berlin — Data Analyst — Looker Labs.md": {
+      "len": 235,
+      "crc": 919216643,
+      "mtime": 1796922810598552566
+    },
+    "Application/Nordstern Bank AG — BI Analyst — Nordstern.md": {
+      "len": 318,
+      "crc": 335352475,
+      "mtime": 1796922810605501706
+    },
+    "Application/Nordstern Bank AG — Data Analyst — Nordstern.md": {
+      "len": 376,
+      "crc": 1374902163,
+      "mtime": 1796922810613508266
+    },
+    "Application/Nordstern Bank AG — Product Analyst — Nordstern.md": {
+      "len": 334,
+      "crc": 36419523,
+      "mtime": 1796922810619548904
+    },
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox.md": {
+      "len": 571,
+      "crc": 2660553895,
+      "mtime": 1796922810627561506
+    },
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Nov repost).md": {
+      "len": 257,
+      "crc": 2239480179,
+      "mtime": 1796922810635558899
+    },
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep).md": {
+      "len": 351,
+      "crc": 3447159063,
+      "mtime": 1796922810641980913
+    },
+    "Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay.md": {
+      "len": 388,
+      "crc": 2695336784,
+      "mtime": 1796922810648703053
+    },
+    "Application/Rhine Pay GmbH — BI Analyst — Rhine Pay.md": {
+      "len": 313,
+      "crc": 1162369284,
+      "mtime": 1796922810656660821
+    },
+    "Application/Rhine Pay GmbH — Data Analyst — Rhine Pay.md": {
+      "len": 318,
+      "crc": 304212698,
+      "mtime": 1796922810664706964
+    },
+    "Application/Siemens AG — Product Manager.md": {
+      "len": 329,
+      "crc": 2303142827,
+      "mtime": 1796922810672690357
+    },
+    "Application/Spree Analytics GmbH — Analytics Engineer — Spree.md": {
+      "len": 341,
+      "crc": 867596681,
+      "mtime": 1796922810680541958
+    },
+    "Application/Spree Analytics GmbH — Data Analyst — Spree.md": {
+      "len": 370,
+      "crc": 3995177894,
+      "mtime": 1796922810688615143
+    },
+    "Application/Spree Analytics GmbH — Product Analyst — Spree.md": {
+      "len": 327,
+      "crc": 1544153529,
+      "mtime": 1796922810697212412
+    },
+    "Application/Wattwagen Mobility GmbH — Product Analyst — Wattwagen.md": {
+      "len": 242,
+      "crc": 2009044653,
+      "mtime": 1796922810703711302
+    },
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen.md": {
+      "len": 629,
+      "crc": 1718873216,
+      "mtime": 1796922810710734901
+    },
+    "Company/Alexander Thamm GmbH.md": {
+      "len": 113,
+      "crc": 1304571033,
+      "mtime": 1796922810727990106
+    },
+    "Company/Bytewald Software.md": {
+      "len": 112,
+      "crc": 2549942936,
+      "mtime": 1796922810737907503
+    },
+    "Company/CleverCart AG.md": {
+      "len": 99,
+      "crc": 1044755437,
+      "mtime": 1796922810750526240
+    },
+    "Company/Elbe Insights.md": {
+      "len": 104,
+      "crc": 898050142,
+      "mtime": 1796922810760945013
+    },
+    "Company/Fleetwise Mobility.md": {
+      "len": 115,
+      "crc": 345997097,
+      "mtime": 1796922810769437657
+    },
+    "Company/Grünstrom Energy.md": {
+      "len": 109,
+      "crc": 3141181137,
+      "mtime": 1796922810774620544
+    },
+    "Company/Kranich Delivery GmbH.md": {
+      "len": 116,
+      "crc": 1099446338,
+      "mtime": 1796922810779522971
+    },
+    "Company/Looker Labs Berlin.md": {
+      "len": 114,
+      "crc": 3771576907,
+      "mtime": 1796922810783606689
+    },
+    "Company/Nordstern Bank AG.md": {
+      "len": 108,
+      "crc": 3581797495,
+      "mtime": 1796922810788784742
+    },
+    "Company/ParcelFox Logistics.md": {
+      "len": 117,
+      "crc": 676594383,
+      "mtime": 1796922810795451632
+    },
+    "Company/Rhine Pay GmbH.md": {
+      "len": 100,
+      "crc": 1014148829,
+      "mtime": 1796922810803123733
+    },
+    "Company/Siemens AG.md": {
+      "len": 54,
+      "crc": 2047166969,
+      "mtime": 1796922810808939413
+    },
+    "Company/Spree Analytics GmbH.md": {
+      "len": 113,
+      "crc": 1524835532,
+      "mtime": 1796922810813071588
+    },
+    "Company/Wattwagen Mobility GmbH.md": {
+      "len": 119,
+      "crc": 381846087,
+      "mtime": 1796922810819136102
+    },
+    "Course/10 minutes to pandas.md": {
+      "len": 191,
+      "crc": 822227314,
+      "mtime": 1796922810838112811
+    },
+    "Course/AWS Skill Builder.md": {
+      "len": 201,
+      "crc": 1846301035,
+      "mtime": 1796922810846242079
+    },
+    "Course/Airflow 101_ Building your first workflow.md": {
+      "len": 279,
+      "crc": 210172505,
+      "mtime": 1796922810853837847
+    },
+    "Course/Apache Kafka Quickstart.md": {
+      "len": 186,
+      "crc": 1421347770,
+      "mtime": 1796922810861741239
+    },
+    "Course/BigQuery documentation_ introduction.md": {
+      "len": 223,
+      "crc": 177625310,
+      "mtime": 1796922810869879883
+    },
+    "Course/Data Engineering Zoomcamp.md": {
+      "len": 348,
+      "crc": 2032436005,
+      "mtime": 1796922810876227730
+    },
+    "Course/Google Cloud Skills Boost.md": {
+      "len": 212,
+      "crc": 3647907563,
+      "mtime": 1796922810882548244
+    },
+    "Course/Kaggle Learn_ Pandas.md": {
+      "len": 200,
+      "crc": 3433022562,
+      "mtime": 1796922810888849925
+    },
+    "Course/Kaggle Learn_ Python.md": {
+      "len": 177,
+      "crc": 2445442312,
+      "mtime": 1796922810896780651
+    },
+    "Course/Looker documentation.md": {
+      "len": 180,
+      "crc": 1359681357,
+      "mtime": 1796922810902525081
+    },
+    "Course/Metabase Learn.md": {
+      "len": 201,
+      "crc": 2116845762,
+      "mtime": 1796922810908668803
+    },
+    "Course/Microsoft Learn_ Azure training.md": {
+      "len": 199,
+      "crc": 2866285823,
+      "mtime": 1796922810915645819
+    },
+    "Course/Microsoft Learn_ Power BI.md": {
+      "len": 245,
+      "crc": 973164898,
+      "mtime": 1796922810921749582
+    },
+    "Course/PostgreSQL official tutorial.md": {
+      "len": 207,
+      "crc": 1511271989,
+      "mtime": 1796922810928636390
+    },
+    "Course/PostgreSQL tutorial_ Window Functions.md": {
+      "len": 243,
+      "crc": 3895883401,
+      "mtime": 1796922810934987904
+    },
+    "Course/R for Data Science (2e).md": {
+      "len": 167,
+      "crc": 243510375,
+      "mtime": 1796922810940787292
+    },
+    "Course/SQLBolt — interactive SQL lessons.md": {
+      "len": 167,
+      "crc": 608699198,
+      "mtime": 1796922810947777182
+    },
+    "Course/Snowflake_ Tutorials to get started.md": {
+      "len": 214,
+      "crc": 4202681824,
+      "mtime": 1796922810952686152
+    },
+    "Course/Spark Quick Start.md": {
+      "len": 198,
+      "crc": 2051994544,
+      "mtime": 1796922810959814751
+    },
+    "Course/Storytelling with Data — blog.md": {
+      "len": 211,
+      "crc": 131995597,
+      "mtime": 1796922810966693808
+    },
+    "Course/Tableau free training videos.md": {
+      "len": 222,
+      "crc": 3066518802,
+      "mtime": 1796922810973785616
+    },
+    "Course/The Python Tutorial.md": {
+      "len": 192,
+      "crc": 3340276917,
+      "mtime": 1796922810980852548
+    },
+    "Course/ThoughtSpot (formerly Mode) SQL Tutorial.md": {
+      "len": 213,
+      "crc": 330881911,
+      "mtime": 1796922810988922858
+    },
+    "Course/dbt Fundamentals.md": {
+      "len": 217,
+      "crc": 930387645,
+      "mtime": 1796922810993079284
+    },
+    "Course/dbt docs_ Add data tests.md": {
+      "len": 215,
+      "crc": 3725867196,
+      "mtime": 1796922811000125591
+    },
+    "Industry/Energy.md": {
+      "len": 51,
+      "crc": 3021331768,
+      "mtime": 1796922811017352255
+    },
+    "Industry/FinTech.md": {
+      "len": 53,
+      "crc": 2177924914,
+      "mtime": 1796922811023736645
+    },
+    "Industry/Logistics.md": {
+      "len": 57,
+      "crc": 1610107195,
+      "mtime": 1796922811031256495
+    },
+    "Industry/Mobility.md": {
+      "len": 55,
+      "crc": 1727332999,
+      "mtime": 1796922811039051970
+    },
+    "Industry/Retail.md": {
+      "len": 51,
+      "crc": 61410816,
+      "mtime": 1796922811047194030
+    },
+    "Industry/Software.md": {
+      "len": 55,
+      "crc": 1208271452,
+      "mtime": 1796922811052885293
+    },
+    "Insight/ins_11f41y.md": {
+      "len": 711,
+      "crc": 2204928373,
+      "mtime": 1796922811068802371
+    },
+    "Insight/ins_1aoxgaf.md": {
+      "len": 697,
+      "crc": 545637152,
+      "mtime": 1796922811074021924
+    },
+    "Insight/ins_1arrtox.md": {
+      "len": 734,
+      "crc": 4161386104,
+      "mtime": 1796922811081987608
+    },
+    "Insight/ins_1cyqk83.md": {
+      "len": 1641,
+      "crc": 1197731915,
+      "mtime": 1796922811089063124
+    },
+    "Insight/ins_1jvc3x3.md": {
+      "len": 678,
+      "crc": 4291987060,
+      "mtime": 1796922811096760267
+    },
+    "Insight/ins_1uf0jct.md": {
+      "len": 829,
+      "crc": 1212832154,
+      "mtime": 1796922811102933822
+    },
+    "Insight/ins_7gm9eo.md": {
+      "len": 2016,
+      "crc": 4293038853,
+      "mtime": 1796922811107222165
+    },
+    "Insight/ins_pew8z.md": {
+      "len": 775,
+      "crc": 3972322992,
+      "mtime": 1796922811113761680
+    },
+    "InterviewStep/Alexander Thamm GmbH · HR Screen · app_prog_3_hr.md": {
+      "len": 164,
+      "crc": 4119482743,
+      "mtime": 1796922811122888367
+    },
+    "InterviewStep/Fleetwise Mobility · HR Screen · app_log_3_hr.md": {
+      "len": 230,
+      "crc": 3177685468,
+      "mtime": 1796922811128974964
+    },
+    "InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech.md": {
+      "len": 317,
+      "crc": 1817695472,
+      "mtime": 1796922811134875352
+    },
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_1_hr.md": {
+      "len": 236,
+      "crc": 2264447610,
+      "mtime": 1796922811140844616
+    },
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_4_hr.md": {
+      "len": 236,
+      "crc": 1359961321,
+      "mtime": 1796922811145956669
+    },
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech.md": {
+      "len": 326,
+      "crc": 494177411,
+      "mtime": 1796922811152000141
+    },
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech.md": {
+      "len": 326,
+      "crc": 3536563636,
+      "mtime": 1796922811158909198
+    },
+    "InterviewStep/Looker Labs Berlin · HR Screen · app_prog_2_hr.md": {
+      "len": 162,
+      "crc": 2320382154,
+      "mtime": 1796922811167243133
+    },
+    "InterviewStep/ParcelFox Logistics · HR Screen · app_log_2_hr.md": {
+      "len": 232,
+      "crc": 3434138760,
+      "mtime": 1796922811173849523
+    },
+    "InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech.md": {
+      "len": 320,
+      "crc": 1452507580,
+      "mtime": 1796922811178673909
+    },
+    "InterviewStep/Wattwagen Mobility GmbH · HR Screen · app_prog_1_hr.md": {
+      "len": 167,
+      "crc": 1980179560,
+      "mtime": 1796922811182183833
+    },
+    "InterviewStep/Wattwagen Mobility GmbH · Hiring Manager · app_prog_1_hm.md": {
+      "len": 199,
+      "crc": 391575096,
+      "mtime": 1796922811187773262
+    },
+    "InterviewStep/Wattwagen Mobility GmbH · Technical Interview · app_prog_1_tech.md": {
+      "len": 269,
+      "crc": 832303139,
+      "mtime": 1796922811192845315
+    },
+    "Job/Analytics Engineer — Elbe.md": {
+      "len": 310,
+      "crc": 4183346104,
+      "mtime": 1796922811204328758
+    },
+    "Job/Analytics Engineer — ParcelFox.md": {
+      "len": 320,
+      "crc": 4276214175,
+      "mtime": 1796922811210348438
+    },
+    "Job/Analytics Engineer — Rhine Pay.md": {
+      "len": 418,
+      "crc": 272754114,
+      "mtime": 1796922811215424158
+    },
+    "Job/Analytics Engineer — Spree.md": {
+      "len": 317,
+      "crc": 1464267250,
+      "mtime": 1796922811223027675
+    },
+    "Job/Analytics Engineer.md": {
+      "len": 356,
+      "crc": 3092636856,
+      "mtime": 1796922811229656731
+    },
+    "Job/BI Analyst — Nordstern.md": {
+      "len": 309,
+      "crc": 2985831319,
+      "mtime": 1796922811237352832
+    },
+    "Job/BI Analyst — Rhine Pay.md": {
+      "len": 308,
+      "crc": 1164840972,
+      "mtime": 1796922811244674057
+    },
+    "Job/BI Developer — Bytewald.md": {
+      "len": 312,
+      "crc": 1938006132,
+      "mtime": 1796922811253219076
+    },
+    "Job/Data Analyst — Bytewald.md": {
+      "len": 362,
+      "crc": 229581815,
+      "mtime": 1796922811257325627
+    },
+    "Job/Data Analyst — Fleetwise Logistics.md": {
+      "len": 323,
+      "crc": 3286726560,
+      "mtime": 1796922811265219728
+    },
+    "Job/Data Analyst — Grünstrom.md": {
+      "len": 387,
+      "crc": 2934234109,
+      "mtime": 1796922811271207325
+    },
+    "Job/Data Analyst — Looker Labs.md": {
+      "len": 315,
+      "crc": 2348682981,
+      "mtime": 1796922811279396510
+    },
+    "Job/Data Analyst — Nordstern.md": {
+      "len": 461,
+      "crc": 46282884,
+      "mtime": 1796922811284200312
+    },
+    "Job/Data Analyst — ParcelFox (Nov repost).md": {
+      "len": 389,
+      "crc": 1332907206,
+      "mtime": 1796922811291812537
+    },
+    "Job/Data Analyst — ParcelFox (Sep).md": {
+      "len": 320,
+      "crc": 1341085113,
+      "mtime": 1796922811298223219
+    },
+    "Job/Data Analyst — Rhine Pay.md": {
+      "len": 309,
+      "crc": 650195935,
+      "mtime": 1796922811311412498
+    },
+    "Job/Data Analyst — Spree.md": {
+      "len": 418,
+      "crc": 4161357323,
+      "mtime": 1796922811318118055
+    },
+    "Job/Data Engineer — Elbe.md": {
+      "len": 305,
+      "crc": 3457313210,
+      "mtime": 1796922811323094358
+    },
+    "Job/Growth Analyst — CleverCart.md": {
+      "len": 312,
+      "crc": 4120053509,
+      "mtime": 1796922811329866998
+    },
+    "Job/Junior Data Analyst — Elbe.md": {
+      "len": 311,
+      "crc": 343800510,
+      "mtime": 1796922811338362142
+    },
+    "Job/Marketing Analyst.md": {
+      "len": 366,
+      "crc": 694968576,
+      "mtime": 1796922811346342660
+    },
+    "Job/Product Analyst — Bytewald.md": {
+      "len": 314,
+      "crc": 1806965652,
+      "mtime": 1796922811354780262
+    },
+    "Job/Product Analyst — Kranich Logistics.md": {
+      "len": 327,
+      "crc": 3829915632,
+      "mtime": 1796922811359626565
+    },
+    "Job/Product Analyst — Nordstern.md": {
+      "len": 316,
+      "crc": 1029286315,
+      "mtime": 1796922811367478332
+    },
+    "Job/Product Analyst — Spree.md": {
+      "len": 313,
+      "crc": 3207778377,
+      "mtime": 1796922811374621682
+    },
+    "Job/Product Analyst — Wattwagen.md": {
+      "len": 321,
+      "crc": 4010314010,
+      "mtime": 1796922811379754568
+    },
+    "Job/Product Manager.md": {
+      "len": 374,
+      "crc": 1469790864,
+      "mtime": 1796922811386441375
+    },
+    "Job/Senior Data Analyst — Kranich.md": {
+      "len": 372,
+      "crc": 2299139653,
+      "mtime": 1796922811393469849
+    },
+    "Job/Senior Data Analyst — Wattwagen.md": {
+      "len": 428,
+      "crc": 2827049627,
+      "mtime": 1796922811400100280
+    },
+    "Job/Senior/ Staff Product Analyst.md": {
+      "len": 384,
+      "crc": 906068228,
+      "mtime": 1796922811411668515
+    },
+    "Note/Fleetwise Mobility · app_log_3_hr_interview.md": {
+      "len": 118,
+      "crc": 3511105524,
+      "mtime": 1796922811426440590
+    },
+    "Note/Fleetwise Mobility · app_log_3_tech_interview.md": {
+      "len": 229,
+      "crc": 3735753293,
+      "mtime": 1796922811432478812
+    },
+    "Note/Fleetwise Mobility · app_log_3_tech_personal.md": {
+      "len": 160,
+      "crc": 150200088,
+      "mtime": 1796922811440734247
+    },
+    "Note/Kranich Delivery GmbH · app_log_1_hr_interview.md": {
+      "len": 121,
+      "crc": 1653181570,
+      "mtime": 1796922811446113217
+    },
+    "Note/Kranich Delivery GmbH · app_log_1_tech_interview.md": {
+      "len": 232,
+      "crc": 1694936987,
+      "mtime": 1796922811450555977
+    },
+    "Note/Kranich Delivery GmbH · app_log_1_tech_personal.md": {
+      "len": 163,
+      "crc": 3782510035,
+      "mtime": 1796922811456852908
+    },
+    "Note/Kranich Delivery GmbH · app_log_4_hr_interview.md": {
+      "len": 121,
+      "crc": 854501097,
+      "mtime": 1796922811462927880
+    },
+    "Note/Kranich Delivery GmbH · app_log_4_tech_interview.md": {
+      "len": 232,
+      "crc": 3081271803,
+      "mtime": 1796922811467918558
+    },
+    "Note/Kranich Delivery GmbH · app_log_4_tech_personal.md": {
+      "len": 163,
+      "crc": 579257535,
+      "mtime": 1796922811474860406
+    },
+    "Note/ParcelFox Logistics · app_log_2_hr_interview.md": {
+      "len": 119,
+      "crc": 950855531,
+      "mtime": 1796922811480965254
+    },
+    "Note/ParcelFox Logistics · app_log_2_tech_interview.md": {
+      "len": 230,
+      "crc": 4012612659,
+      "mtime": 1796922811487982561
+    },
+    "Note/ParcelFox Logistics · app_log_2_tech_personal.md": {
+      "len": 161,
+      "crc": 358999449,
+      "mtime": 1796922811493268698
+    },
+    "Note/ParcelFox Logistics · application notes.md": {
+      "len": 142,
+      "crc": 3472613283,
+      "mtime": 1796922811499231586
+    },
+    "Note/Wattwagen Mobility GmbH · app_prog_1_tech_interview.md": {
+      "len": 149,
+      "crc": 2534661975,
+      "mtime": 1796922811504199139
+    },
+    "Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11).md": {
+      "len": 182,
+      "crc": 2614709071,
+      "mtime": 1796922811521378427
+    },
+    "Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22).md": {
+      "len": 185,
+      "crc": 1760892394,
+      "mtime": 1796922811527160524
+    },
+    "Rejection/CleverCart AG — Marketing Analyst (2026-11-09).md": {
+      "len": 170,
+      "crc": 2102248744,
+      "mtime": 1796922811535029167
+    },
+    "Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24).md": {
+      "len": 180,
+      "crc": 947489473,
+      "mtime": 1796922811543062976
+    },
+    "Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12).md": {
+      "len": 181,
+      "crc": 332267323,
+      "mtime": 1796922811549568574
+    },
+    "Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12).md": {
+      "len": 238,
+      "crc": 937097503,
+      "mtime": 1796922811556054589
+    },
+    "Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14).md": {
+      "len": 184,
+      "crc": 1649149381,
+      "mtime": 1796922811562771770
+    },
+    "Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20).md": {
+      "len": 242,
+      "crc": 3153900380,
+      "mtime": 1796922811570091412
+    },
+    "Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28).md": {
+      "len": 236,
+      "crc": 997599453,
+      "mtime": 1796922811577931805
+    },
+    "Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07).md": {
+      "len": 181,
+      "crc": 3251430073,
+      "mtime": 1796922811583943943
+    },
+    "Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18).md": {
+      "len": 183,
+      "crc": 3435535315,
+      "mtime": 1796922811589158913
+    },
+    "Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13).md": {
+      "len": 186,
+      "crc": 2834341580,
+      "mtime": 1796922811597105764
+    },
+    "Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05).md": {
+      "len": 235,
+      "crc": 3321864178,
+      "mtime": 1796922811605011032
+    },
+    "Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10).md": {
+      "len": 191,
+      "crc": 3387147080,
+      "mtime": 1796922811612031881
+    },
+    "Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21).md": {
+      "len": 186,
+      "crc": 199669792,
+      "mtime": 1796922811619064022
+    },
+    "Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18).md": {
+      "len": 178,
+      "crc": 3830949156,
+      "mtime": 1796922811626955539
+    },
+    "Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15).md": {
+      "len": 180,
+      "crc": 2786041900,
+      "mtime": 1796922811633099137
+    },
+    "Rejection/Siemens AG — Product Manager (2026-12-08).md": {
+      "len": 165,
+      "crc": 1133131409,
+      "mtime": 1796922811641052946
+    },
+    "Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09).md": {
+      "len": 188,
+      "crc": 2572355936,
+      "mtime": 1796922811647876086
+    },
+    "Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08).md": {
+      "len": 182,
+      "crc": 4264884037,
+      "mtime": 1796922811653115056
+    },
+    "Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27).md": {
+      "len": 185,
+      "crc": 2589387926,
+      "mtime": 1796922811659184820
+    },
+    "Reply/Mira reply 1.md": {
+      "len": 167,
+      "crc": 4230053003,
+      "mtime": 1796922811674819313
+    },
+    "Reply/Mira reply 10.md": {
+      "len": 166,
+      "crc": 2559845691,
+      "mtime": 1796922811681939079
+    },
+    "Reply/Mira reply 2.md": {
+      "len": 164,
+      "crc": 3968291339,
+      "mtime": 1796922811686992008
+    },
+    "Reply/Mira reply 3.md": {
+      "len": 167,
+      "crc": 2247332157,
+      "mtime": 1796922811693976940
+    },
+    "Reply/Mira reply 4.md": {
+      "len": 164,
+      "crc": 2647263288,
+      "mtime": 1796922811702505167
+    },
+    "Reply/Mira reply 5.md": {
+      "len": 167,
+      "crc": 3474308437,
+      "mtime": 1796922811710808769
+    },
+    "Reply/Mira reply 6.md": {
+      "len": 164,
+      "crc": 1177159114,
+      "mtime": 1796922811721145292
+    },
+    "Reply/Mira reply 7.md": {
+      "len": 167,
+      "crc": 794740476,
+      "mtime": 1796922811729603436
+    },
+    "Reply/Mira reply 8.md": {
+      "len": 164,
+      "crc": 4198558039,
+      "mtime": 1796922811736012576
+    },
+    "Reply/Mira reply 9.md": {
+      "len": 167,
+      "crc": 2829016122,
+      "mtime": 1796922811743400717
+    },
+    "RoleFamily/Data & Analytics.md": {
+      "len": 70,
+      "crc": 1868346207,
+      "mtime": 1796922811762652385
+    },
+    "RoleFamily/Product.md": {
+      "len": 54,
+      "crc": 3578242454,
+      "mtime": 1796922811768131023
+    },
+    "Skill/AWS.md": {
+      "len": 41,
+      "crc": 180726860,
+      "mtime": 1796922811784415351
+    },
+    "Skill/Airflow.md": {
+      "len": 49,
+      "crc": 3969337213,
+      "mtime": 1796922811790999949
+    },
+    "Skill/Azure.md": {
+      "len": 45,
+      "crc": 303514548,
+      "mtime": 1796922811797012796
+    },
+    "Skill/BigQuery.md": {
+      "len": 51,
+      "crc": 22932099,
+      "mtime": 1796922811804132187
+    },
+    "Skill/Campaign management.md": {
+      "len": 73,
+      "crc": 3363873194,
+      "mtime": 1796922811810415284
+    },
+    "Skill/Data modeling.md": {
+      "len": 61,
+      "crc": 2167736827,
+      "mtime": 1796922811817171758
+    },
+    "Skill/Data quality.md": {
+      "len": 59,
+      "crc": 4190695502,
+      "mtime": 1796922811823399355
+    },
+    "Skill/Docker.md": {
+      "len": 47,
+      "crc": 3818878674,
+      "mtime": 1796922811830969039
+    },
+    "Skill/ETL.md": {
+      "len": 41,
+      "crc": 2098781507,
+      "mtime": 1796922811834824631
+    },
+    "Skill/Energy forecasting.md": {
+      "len": 71,
+      "crc": 3188092950,
+      "mtime": 1796922811841181728
+    },
+    "Skill/Excel.md": {
+      "len": 45,
+      "crc": 2002193485,
+      "mtime": 1796922811844727945
+    },
+    "Skill/GCP.md": {
+      "len": 41,
+      "crc": 2588072317,
+      "mtime": 1796922811849564164
+    },
+    "Skill/Grid modelling.md": {
+      "len": 63,
+      "crc": 1222007639,
+      "mtime": 1796922811855888386
+    },
+    "Skill/KPI dashboards.md": {
+      "len": 63,
+      "crc": 4209575151,
+      "mtime": 1796922811861749233
+    },
+    "Skill/Kafka.md": {
+      "len": 45,
+      "crc": 3147711445,
+      "mtime": 1796922811869098624
+    },
+    "Skill/Looker.md": {
+      "len": 47,
+      "crc": 2290609469,
+      "mtime": 1796922811877390893
+    },
+    "Skill/Metabase.md": {
+      "len": 51,
+      "crc": 1842814833,
+      "mtime": 1796922811885834412
+    },
+    "Skill/PostgreSQL.md": {
+      "len": 55,
+      "crc": 3046341437,
+      "mtime": 1796922811890791381
+    },
+    "Skill/Power BI.md": {
+      "len": 51,
+      "crc": 658361544,
+      "mtime": 1796922811899030650
+    },
+    "Skill/Product analytics.md": {
+      "len": 69,
+      "crc": 2942064156,
+      "mtime": 1796922811905132663
+    },
+    "Skill/Product discovery.md": {
+      "len": 69,
+      "crc": 2360730710,
+      "mtime": 1796922811910559092
+    },
+    "Skill/Python.md": {
+      "len": 47,
+      "crc": 2821844260,
+      "mtime": 1796922811916726606
+    },
+    "Skill/R.md": {
+      "len": 37,
+      "crc": 1165937098,
+      "mtime": 1796922811922709453
+    },
+    "Skill/Redshift.md": {
+      "len": 51,
+      "crc": 2243888568,
+      "mtime": 1796922811930670263
+    },
+    "Skill/Roadmap planning.md": {
+      "len": 67,
+      "crc": 2262207137,
+      "mtime": 1796922811936263608
+    },
+    "Skill/SAS.md": {
+      "len": 41,
+      "crc": 2873567744,
+      "mtime": 1796922811940747702
+    },
+    "Skill/SEO.md": {
+      "len": 41,
+      "crc": 420546154,
+      "mtime": 1796922811946732132
+    },
+    "Skill/SQL.md": {
+      "len": 41,
+      "crc": 1099286105,
+      "mtime": 1796922811952630145
+    },
+    "Skill/Snowflake.md": {
+      "len": 53,
+      "crc": 792210927,
+      "mtime": 1796922811957706531
+    },
+    "Skill/Spark.md": {
+      "len": 45,
+      "crc": 2534285153,
+      "mtime": 1796922811963577420
+    },
+    "Skill/Tableau.md": {
+      "len": 49,
+      "crc": 472504663,
+      "mtime": 1796922811969601725
+    },
+    "Skill/Terraform.md": {
+      "len": 53,
+      "crc": 3078442566,
+      "mtime": 1796922811974622944
+    },
+    "Skill/dbt.md": {
+      "len": 41,
+      "crc": 2707264358,
+      "mtime": 1796922811980662708
+    },
+    "Skill/pandas.md": {
+      "len": 47,
+      "crc": 2924976483,
+      "mtime": 1796922811992828943
+    },
+    "Stage/ats_screening.md": {
+      "len": 64,
+      "crc": 2376712382,
+      "mtime": 1796922812001915964
+    },
+    "Stage/case_study.md": {
+      "len": 58,
+      "crc": 3732660185,
+      "mtime": 1796922812007376601
+    },
+    "Stage/final.md": {
+      "len": 48,
+      "crc": 2408371944,
+      "mtime": 1796922812012623446
+    },
+    "Stage/hiring_manager.md": {
+      "len": 66,
+      "crc": 2299774342,
+      "mtime": 1796922812018531001
+    },
+    "Stage/offer.md": {
+      "len": 48,
+      "crc": 320157329,
+      "mtime": 1796922812030714070
+    },
+    "Stage/recruiter.md": {
+      "len": 56,
+      "crc": 270124735,
+      "mtime": 1796922812036717292
+    },
+    "Stage/technical.md": {
+      "len": 56,
+      "crc": 701190618,
+      "mtime": 1796922812040655801
+    },
+    "Topic/SQL window functions.md": {
+      "len": 78,
+      "crc": 3701184696,
+      "mtime": 1796922812046871565
+    },
+    "User/Mira Beispiel.md": {
+      "len": 2866,
+      "crc": 4144395691,
+      "mtime": 1796922812061752140
+    },
+    "Weakness/gap_no-metrics-in-answers.md": {
+      "len": 101,
+      "crc": 3133026534,
+      "mtime": 1796922812073104124
+    }
+  },
+  "node_ids": {
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst": 111,
+    "Application/Bytewald Software — BI Developer — Bytewald": 136,
+    "Application/Bytewald Software — Data Analyst — Bytewald": 46,
+    "Application/Bytewald Software — Product Analyst — Bytewald": 148,
+    "Application/CleverCart AG — Growth Analyst — CleverCart": 156,
+    "Application/CleverCart AG — Marketing Analyst": 119,
+    "Application/Elbe Insights — Analytics Engineer — Elbe": 151,
+    "Application/Elbe Insights — Data Engineer — Elbe": 138,
+    "Application/Elbe Insights — Junior Data Analyst — Elbe": 26,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics": 81,
+    "Application/Grünstrom Energy — Data Analyst — Grünstrom": 133,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics": 89,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich": 63,
+    "Application/Looker Labs Berlin — Analytics Engineer": 106,
+    "Application/Looker Labs Berlin — Data Analyst — Looker Labs": 154,
+    "Application/Nordstern Bank AG — BI Analyst — Nordstern": 42,
+    "Application/Nordstern Bank AG — Data Analyst — Nordstern": 32,
+    "Application/Nordstern Bank AG — Product Analyst — Nordstern": 55,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox": 72,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Nov repost)": 143,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep)": 140,
+    "Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay": 36,
+    "Application/Rhine Pay GmbH — BI Analyst — Rhine Pay": 58,
+    "Application/Rhine Pay GmbH — Data Analyst — Rhine Pay": 49,
+    "Application/Siemens AG — Product Manager": 126,
+    "Application/Spree Analytics GmbH — Analytics Engineer — Spree": 52,
+    "Application/Spree Analytics GmbH — Data Analyst — Spree": 22,
+    "Application/Spree Analytics GmbH — Product Analyst — Spree": 39,
+    "Application/Wattwagen Mobility GmbH — Product Analyst — Wattwagen": 146,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen": 99,
+    "Company/Alexander Thamm GmbH": 108,
+    "Company/Bytewald Software": 44,
+    "Company/CleverCart AG": 113,
+    "Company/Elbe Insights": 24,
+    "Company/Fleetwise Mobility": 79,
+    "Company/Grünstrom Energy": 128,
+    "Company/Kranich Delivery GmbH": 60,
+    "Company/Looker Labs Berlin": 104,
+    "Company/Nordstern Bank AG": 28,
+    "Company/ParcelFox Logistics": 70,
+    "Company/Rhine Pay GmbH": 34,
+    "Company/Siemens AG": 121,
+    "Company/Spree Analytics GmbH": 16,
+    "Company/Wattwagen Mobility GmbH": 96,
+    "Course/10 minutes to pandas": 183,
+    "Course/AWS Skill Builder": 211,
+    "Course/Airflow 101_ Building your first workflow": 198,
+    "Course/Apache Kafka Quickstart": 206,
+    "Course/BigQuery documentation_ introduction": 207,
+    "Course/Data Engineering Zoomcamp": 200,
+    "Course/Google Cloud Skills Boost": 209,
+    "Course/Kaggle Learn_ Pandas": 182,
+    "Course/Kaggle Learn_ Python": 181,
+    "Course/Looker documentation": 190,
+    "Course/Metabase Learn": 191,
+    "Course/Microsoft Learn_ Azure training": 214,
+    "Course/Microsoft Learn_ Power BI": 188,
+    "Course/PostgreSQL official tutorial": 179,
+    "Course/PostgreSQL tutorial_ Window Functions": 177,
+    "Course/R for Data Science (2e)": 184,
+    "Course/SQLBolt — interactive SQL lessons": 175,
+    "Course/Snowflake_ Tutorials to get started": 208,
+    "Course/Spark Quick Start": 205,
+    "Course/Storytelling with Data — blog": 193,
+    "Course/Tableau free training videos": 186,
+    "Course/The Python Tutorial": 180,
+    "Course/ThoughtSpot (formerly Mode) SQL Tutorial": 176,
+    "Course/dbt Fundamentals": 194,
+    "Course/dbt docs_ Add data tests": 196,
+    "Industry/Energy": 130,
+    "Industry/FinTech": 30,
+    "Industry/Logistics": 62,
+    "Industry/Mobility": 98,
+    "Industry/Retail": 115,
+    "Industry/Software": 19,
+    "Insight/ins_11f41y": 222,
+    "Insight/ins_1aoxgaf": 221,
+    "Insight/ins_1arrtox": 219,
+    "Insight/ins_1cyqk83": 217,
+    "Insight/ins_1jvc3x3": 223,
+    "Insight/ins_1uf0jct": 218,
+    "Insight/ins_7gm9eo": 216,
+    "Insight/ins_pew8z": 220,
+    "InterviewStep/Alexander Thamm GmbH · HR Screen · app_prog_3_hr": 112,
+    "InterviewStep/Fleetwise Mobility · HR Screen · app_log_3_hr": 82,
+    "InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech": 84,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_1_hr": 64,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_4_hr": 90,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech": 66,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech": 92,
+    "InterviewStep/Looker Labs Berlin · HR Screen · app_prog_2_hr": 107,
+    "InterviewStep/ParcelFox Logistics · HR Screen · app_log_2_hr": 73,
+    "InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech": 75,
+    "InterviewStep/Wattwagen Mobility GmbH · HR Screen · app_prog_1_hr": 100,
+    "InterviewStep/Wattwagen Mobility GmbH · Hiring Manager · app_prog_1_hm": 103,
+    "InterviewStep/Wattwagen Mobility GmbH · Technical Interview · app_prog_1_tech": 101,
+    "Job/Analytics Engineer": 105,
+    "Job/Analytics Engineer — Elbe": 150,
+    "Job/Analytics Engineer — ParcelFox": 71,
+    "Job/Analytics Engineer — Rhine Pay": 35,
+    "Job/Analytics Engineer — Spree": 51,
+    "Job/BI Analyst — Nordstern": 41,
+    "Job/BI Analyst — Rhine Pay": 57,
+    "Job/BI Developer — Bytewald": 135,
+    "Job/Data Analyst — Bytewald": 45,
+    "Job/Data Analyst — Fleetwise Logistics": 80,
+    "Job/Data Analyst — Grünstrom": 129,
+    "Job/Data Analyst — Looker Labs": 153,
+    "Job/Data Analyst — Nordstern": 29,
+    "Job/Data Analyst — ParcelFox (Nov repost)": 142,
+    "Job/Data Analyst — ParcelFox (Sep)": 139,
+    "Job/Data Analyst — Rhine Pay": 48,
+    "Job/Data Analyst — Spree": 17,
+    "Job/Data Engineer — Elbe": 137,
+    "Job/Growth Analyst — CleverCart": 155,
+    "Job/Junior Data Analyst — Elbe": 25,
+    "Job/Marketing Analyst": 114,
+    "Job/Product Analyst — Bytewald": 147,
+    "Job/Product Analyst — Kranich Logistics": 88,
+    "Job/Product Analyst — Nordstern": 54,
+    "Job/Product Analyst — Spree": 38,
+    "Job/Product Analyst — Wattwagen": 145,
+    "Job/Product Manager": 122,
+    "Job/Senior Data Analyst — Kranich": 61,
+    "Job/Senior Data Analyst — Wattwagen": 97,
+    "Job/Senior/ Staff Product Analyst": 109,
+    "Note/Fleetwise Mobility · app_log_3_hr_interview": 83,
+    "Note/Fleetwise Mobility · app_log_3_tech_interview": 86,
+    "Note/Fleetwise Mobility · app_log_3_tech_personal": 85,
+    "Note/Kranich Delivery GmbH · app_log_1_hr_interview": 65,
+    "Note/Kranich Delivery GmbH · app_log_1_tech_interview": 68,
+    "Note/Kranich Delivery GmbH · app_log_1_tech_personal": 67,
+    "Note/Kranich Delivery GmbH · app_log_4_hr_interview": 91,
+    "Note/Kranich Delivery GmbH · app_log_4_tech_interview": 94,
+    "Note/Kranich Delivery GmbH · app_log_4_tech_personal": 93,
+    "Note/ParcelFox Logistics · app_log_2_hr_interview": 74,
+    "Note/ParcelFox Logistics · app_log_2_tech_interview": 77,
+    "Note/ParcelFox Logistics · app_log_2_tech_personal": 76,
+    "Note/ParcelFox Logistics · application notes": 144,
+    "Note/Wattwagen Mobility GmbH · app_prog_1_tech_interview": 102,
+    "Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)": 47,
+    "Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)": 149,
+    "Rejection/CleverCart AG — Marketing Analyst (2026-11-09)": 120,
+    "Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)": 152,
+    "Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)": 27,
+    "Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)": 87,
+    "Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14)": 134,
+    "Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)": 95,
+    "Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)": 69,
+    "Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)": 43,
+    "Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)": 33,
+    "Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)": 56,
+    "Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)": 78,
+    "Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)": 141,
+    "Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)": 37,
+    "Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)": 59,
+    "Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)": 50,
+    "Rejection/Siemens AG — Product Manager (2026-12-08)": 127,
+    "Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)": 53,
+    "Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)": 23,
+    "Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)": 40,
+    "Reply/Mira reply 1": 165,
+    "Reply/Mira reply 10": 174,
+    "Reply/Mira reply 2": 166,
+    "Reply/Mira reply 3": 167,
+    "Reply/Mira reply 4": 168,
+    "Reply/Mira reply 5": 169,
+    "Reply/Mira reply 6": 170,
+    "Reply/Mira reply 7": 171,
+    "Reply/Mira reply 8": 172,
+    "Reply/Mira reply 9": 173,
+    "RoleFamily/Data & Analytics": 18,
+    "RoleFamily/Product": 123,
+    "Skill/AWS": 212,
+    "Skill/Airflow": 13,
+    "Skill/Azure": 215,
+    "Skill/BigQuery": 12,
+    "Skill/Campaign management": 118,
+    "Skill/Data modeling": 195,
+    "Skill/Data quality": 197,
+    "Skill/Docker": 203,
+    "Skill/ETL": 199,
+    "Skill/Energy forecasting": 131,
+    "Skill/Excel": 116,
+    "Skill/GCP": 210,
+    "Skill/Grid modelling": 132,
+    "Skill/KPI dashboards": 187,
+    "Skill/Kafka": 202,
+    "Skill/Looker": 14,
+    "Skill/Metabase": 192,
+    "Skill/PostgreSQL": 178,
+    "Skill/Power BI": 189,
+    "Skill/Product analytics": 110,
+    "Skill/Product discovery": 125,
+    "Skill/Python": 10,
+    "Skill/R": 185,
+    "Skill/Redshift": 213,
+    "Skill/Roadmap planning": 124,
+    "Skill/SAS": 31,
+    "Skill/SEO": 117,
+    "Skill/SQL": 9,
+    "Skill/Snowflake": 20,
+    "Skill/Spark": 201,
+    "Skill/Tableau": 21,
+    "Skill/Terraform": 204,
+    "Skill/dbt": 11,
+    "Skill/pandas": 15,
+    "Stage/ats_screening": 1,
+    "Stage/case_study": 5,
+    "Stage/final": 6,
+    "Stage/hiring_manager": 3,
+    "Stage/offer": 7,
+    "Stage/recruiter": 2,
+    "Stage/technical": 4,
+    "Topic/SQL window functions": 163,
+    "User/Mira Beispiel": 8,
+    "Weakness/gap_no-metrics-in-answers": 164
+  },
+  "rel_ids": {
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst\u0001FOR\u0001Job/Senior/ Staff Product Analyst\u0001{}": 244,
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst\u0001HAS_STEP\u0001InterviewStep/Alexander Thamm GmbH · HR Screen · app_prog_3_hr\u0001{}": 247,
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst\u0001REACHED\u0001Stage/ats_screening\u0001{}": 245,
+    "Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst\u0001REACHED\u0001Stage/recruiter\u0001{}": 246,
+    "Application/Bytewald Software — BI Developer — Bytewald\u0001FOR\u0001Job/BI Developer — Bytewald\u0001{}": 287,
+    "Application/Bytewald Software — BI Developer — Bytewald\u0001REACHED\u0001Stage/ats_screening\u0001{}": 288,
+    "Application/Bytewald Software — Data Analyst — Bytewald\u0001ENDED_WITH\u0001Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)\u0001{}": 85,
+    "Application/Bytewald Software — Data Analyst — Bytewald\u0001FOR\u0001Job/Data Analyst — Bytewald\u0001{}": 83,
+    "Application/Bytewald Software — Data Analyst — Bytewald\u0001REACHED\u0001Stage/ats_screening\u0001{}": 84,
+    "Application/Bytewald Software — Product Analyst — Bytewald\u0001ENDED_WITH\u0001Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)\u0001{}": 331,
+    "Application/Bytewald Software — Product Analyst — Bytewald\u0001FOR\u0001Job/Product Analyst — Bytewald\u0001{}": 329,
+    "Application/Bytewald Software — Product Analyst — Bytewald\u0001REACHED\u0001Stage/ats_screening\u0001{}": 330,
+    "Application/CleverCart AG — Growth Analyst — CleverCart\u0001FOR\u0001Job/Growth Analyst — CleverCart\u0001{}": 357,
+    "Application/CleverCart AG — Growth Analyst — CleverCart\u0001REACHED\u0001Stage/ats_screening\u0001{}": 358,
+    "Application/CleverCart AG — Marketing Analyst\u0001ENDED_WITH\u0001Rejection/CleverCart AG — Marketing Analyst (2026-11-09)\u0001{}": 258,
+    "Application/CleverCart AG — Marketing Analyst\u0001FOR\u0001Job/Marketing Analyst\u0001{}": 256,
+    "Application/CleverCart AG — Marketing Analyst\u0001REACHED\u0001Stage/ats_screening\u0001{}": 257,
+    "Application/Elbe Insights — Analytics Engineer — Elbe\u0001ENDED_WITH\u0001Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)\u0001{}": 341,
+    "Application/Elbe Insights — Analytics Engineer — Elbe\u0001FOR\u0001Job/Analytics Engineer — Elbe\u0001{}": 339,
+    "Application/Elbe Insights — Analytics Engineer — Elbe\u0001REACHED\u0001Stage/ats_screening\u0001{}": 340,
+    "Application/Elbe Insights — Data Engineer — Elbe\u0001FOR\u0001Job/Data Engineer — Elbe\u0001{}": 295,
+    "Application/Elbe Insights — Data Engineer — Elbe\u0001REACHED\u0001Stage/ats_screening\u0001{}": 296,
+    "Application/Elbe Insights — Junior Data Analyst — Elbe\u0001ENDED_WITH\u0001Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)\u0001{}": 29,
+    "Application/Elbe Insights — Junior Data Analyst — Elbe\u0001FOR\u0001Job/Junior Data Analyst — Elbe\u0001{}": 27,
+    "Application/Elbe Insights — Junior Data Analyst — Elbe\u0001REACHED\u0001Stage/ats_screening\u0001{}": 28,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001ENDED_WITH\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 184,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001FOR\u0001Job/Data Analyst — Fleetwise Logistics\u0001{}": 174,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001HAS_STEP\u0001InterviewStep/Fleetwise Mobility · HR Screen · app_log_3_hr\u0001{}": 177,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001HAS_STEP\u0001InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech\u0001{}": 180,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001REACHED\u0001Stage/ats_screening\u0001{}": 175,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001REACHED\u0001Stage/recruiter\u0001{}": 176,
+    "Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001REACHED\u0001Stage/technical\u0001{}": 186,
+    "Application/Grünstrom Energy — Data Analyst — Grünstrom\u0001ENDED_WITH\u0001Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14)\u0001{}": 279,
+    "Application/Grünstrom Energy — Data Analyst — Grünstrom\u0001FOR\u0001Job/Data Analyst — Grünstrom\u0001{}": 277,
+    "Application/Grünstrom Energy — Data Analyst — Grünstrom\u0001REACHED\u0001Stage/ats_screening\u0001{}": 278,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001ENDED_WITH\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 203,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001FOR\u0001Job/Product Analyst — Kranich Logistics\u0001{}": 193,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001HAS_STEP\u0001InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_4_hr\u0001{}": 196,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001HAS_STEP\u0001InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech\u0001{}": 199,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001REACHED\u0001Stage/ats_screening\u0001{}": 194,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001REACHED\u0001Stage/recruiter\u0001{}": 195,
+    "Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001REACHED\u0001Stage/technical\u0001{}": 205,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001ENDED_WITH\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 144,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001FOR\u0001Job/Senior Data Analyst — Kranich\u0001{}": 134,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001HAS_STEP\u0001InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_1_hr\u0001{}": 137,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001HAS_STEP\u0001InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech\u0001{}": 140,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001REACHED\u0001Stage/ats_screening\u0001{}": 135,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001REACHED\u0001Stage/recruiter\u0001{}": 136,
+    "Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001REACHED\u0001Stage/technical\u0001{}": 146,
+    "Application/Looker Labs Berlin — Analytics Engineer\u0001FOR\u0001Job/Analytics Engineer\u0001{}": 232,
+    "Application/Looker Labs Berlin — Analytics Engineer\u0001HAS_STEP\u0001InterviewStep/Looker Labs Berlin · HR Screen · app_prog_2_hr\u0001{}": 235,
+    "Application/Looker Labs Berlin — Analytics Engineer\u0001REACHED\u0001Stage/ats_screening\u0001{}": 233,
+    "Application/Looker Labs Berlin — Analytics Engineer\u0001REACHED\u0001Stage/recruiter\u0001{}": 234,
+    "Application/Looker Labs Berlin — Data Analyst — Looker Labs\u0001FOR\u0001Job/Data Analyst — Looker Labs\u0001{}": 349,
+    "Application/Looker Labs Berlin — Data Analyst — Looker Labs\u0001REACHED\u0001Stage/ats_screening\u0001{}": 350,
+    "Application/Nordstern Bank AG — BI Analyst — Nordstern\u0001ENDED_WITH\u0001Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)\u0001{}": 74,
+    "Application/Nordstern Bank AG — BI Analyst — Nordstern\u0001FOR\u0001Job/BI Analyst — Nordstern\u0001{}": 72,
+    "Application/Nordstern Bank AG — BI Analyst — Nordstern\u0001REACHED\u0001Stage/ats_screening\u0001{}": 73,
+    "Application/Nordstern Bank AG — Data Analyst — Nordstern\u0001ENDED_WITH\u0001Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)\u0001{}": 42,
+    "Application/Nordstern Bank AG — Data Analyst — Nordstern\u0001FOR\u0001Job/Data Analyst — Nordstern\u0001{}": 40,
+    "Application/Nordstern Bank AG — Data Analyst — Nordstern\u0001REACHED\u0001Stage/ats_screening\u0001{}": 41,
+    "Application/Nordstern Bank AG — Product Analyst — Nordstern\u0001ENDED_WITH\u0001Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)\u0001{}": 115,
+    "Application/Nordstern Bank AG — Product Analyst — Nordstern\u0001FOR\u0001Job/Product Analyst — Nordstern\u0001{}": 113,
+    "Application/Nordstern Bank AG — Product Analyst — Nordstern\u0001REACHED\u0001Stage/ats_screening\u0001{}": 114,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001ENDED_WITH\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 164,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001FOR\u0001Job/Analytics Engineer — ParcelFox\u0001{}": 154,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001HAS_STEP\u0001InterviewStep/ParcelFox Logistics · HR Screen · app_log_2_hr\u0001{}": 157,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001HAS_STEP\u0001InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech\u0001{}": 160,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001REACHED\u0001Stage/ats_screening\u0001{}": 155,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001REACHED\u0001Stage/recruiter\u0001{}": 156,
+    "Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001REACHED\u0001Stage/technical\u0001{}": 166,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Nov repost)\u0001FOR\u0001Job/Data Analyst — ParcelFox (Nov repost)\u0001{}": 313,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Nov repost)\u0001REACHED\u0001Stage/ats_screening\u0001{}": 314,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep)\u0001ENDED_WITH\u0001Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)\u0001{}": 305,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep)\u0001FOR\u0001Job/Data Analyst — ParcelFox (Sep)\u0001{}": 303,
+    "Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep)\u0001REACHED\u0001Stage/ats_screening\u0001{}": 304,
+    "Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay\u0001ENDED_WITH\u0001Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)\u0001{}": 54,
+    "Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay\u0001FOR\u0001Job/Analytics Engineer — Rhine Pay\u0001{}": 52,
+    "Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay\u0001REACHED\u0001Stage/ats_screening\u0001{}": 53,
+    "Application/Rhine Pay GmbH — BI Analyst — Rhine Pay\u0001ENDED_WITH\u0001Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)\u0001{}": 125,
+    "Application/Rhine Pay GmbH — BI Analyst — Rhine Pay\u0001FOR\u0001Job/BI Analyst — Rhine Pay\u0001{}": 123,
+    "Application/Rhine Pay GmbH — BI Analyst — Rhine Pay\u0001REACHED\u0001Stage/ats_screening\u0001{}": 124,
+    "Application/Rhine Pay GmbH — Data Analyst — Rhine Pay\u0001ENDED_WITH\u0001Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)\u0001{}": 95,
+    "Application/Rhine Pay GmbH — Data Analyst — Rhine Pay\u0001FOR\u0001Job/Data Analyst — Rhine Pay\u0001{}": 93,
+    "Application/Rhine Pay GmbH — Data Analyst — Rhine Pay\u0001REACHED\u0001Stage/ats_screening\u0001{}": 94,
+    "Application/Siemens AG — Product Manager\u0001ENDED_WITH\u0001Rejection/Siemens AG — Product Manager (2026-12-08)\u0001{}": 268,
+    "Application/Siemens AG — Product Manager\u0001FOR\u0001Job/Product Manager\u0001{}": 266,
+    "Application/Siemens AG — Product Manager\u0001REACHED\u0001Stage/ats_screening\u0001{}": 267,
+    "Application/Spree Analytics GmbH — Analytics Engineer — Spree\u0001ENDED_WITH\u0001Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)\u0001{}": 105,
+    "Application/Spree Analytics GmbH — Analytics Engineer — Spree\u0001FOR\u0001Job/Analytics Engineer — Spree\u0001{}": 103,
+    "Application/Spree Analytics GmbH — Analytics Engineer — Spree\u0001REACHED\u0001Stage/ats_screening\u0001{}": 104,
+    "Application/Spree Analytics GmbH — Data Analyst — Spree\u0001ENDED_WITH\u0001Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)\u0001{}": 18,
+    "Application/Spree Analytics GmbH — Data Analyst — Spree\u0001FOR\u0001Job/Data Analyst — Spree\u0001{}": 16,
+    "Application/Spree Analytics GmbH — Data Analyst — Spree\u0001REACHED\u0001Stage/ats_screening\u0001{}": 17,
+    "Application/Spree Analytics GmbH — Product Analyst — Spree\u0001ENDED_WITH\u0001Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)\u0001{}": 64,
+    "Application/Spree Analytics GmbH — Product Analyst — Spree\u0001FOR\u0001Job/Product Analyst — Spree\u0001{}": 62,
+    "Application/Spree Analytics GmbH — Product Analyst — Spree\u0001REACHED\u0001Stage/ats_screening\u0001{}": 63,
+    "Application/Wattwagen Mobility GmbH — Product Analyst — Wattwagen\u0001FOR\u0001Job/Product Analyst — Wattwagen\u0001{}": 321,
+    "Application/Wattwagen Mobility GmbH — Product Analyst — Wattwagen\u0001REACHED\u0001Stage/ats_screening\u0001{}": 322,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001FOR\u0001Job/Senior Data Analyst — Wattwagen\u0001{}": 214,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001HAS_STEP\u0001InterviewStep/Wattwagen Mobility GmbH · HR Screen · app_prog_1_hr\u0001{}": 217,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001HAS_STEP\u0001InterviewStep/Wattwagen Mobility GmbH · Hiring Manager · app_prog_1_hm\u0001{}": 222,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001HAS_STEP\u0001InterviewStep/Wattwagen Mobility GmbH · Technical Interview · app_prog_1_tech\u0001{}": 219,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001REACHED\u0001Stage/ats_screening\u0001{}": 215,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001REACHED\u0001Stage/hiring_manager\u0001{}": 224,
+    "Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001REACHED\u0001Stage/recruiter\u0001{}": 216,
+    "Company/Alexander Thamm GmbH\u0001IN_INDUSTRY\u0001Industry/Software\u0001{}": 239,
+    "Company/Bytewald Software\u0001IN_INDUSTRY\u0001Industry/Software\u0001{}": 78,
+    "Company/CleverCart AG\u0001IN_INDUSTRY\u0001Industry/Retail\u0001{}": 251,
+    "Company/Elbe Insights\u0001IN_INDUSTRY\u0001Industry/Software\u0001{}": 22,
+    "Company/Fleetwise Mobility\u0001IN_INDUSTRY\u0001Industry/Logistics\u0001{}": 169,
+    "Company/Grünstrom Energy\u0001IN_INDUSTRY\u0001Industry/Energy\u0001{}": 272,
+    "Company/Kranich Delivery GmbH\u0001IN_INDUSTRY\u0001Industry/Logistics\u0001{}": 129,
+    "Company/Looker Labs Berlin\u0001IN_INDUSTRY\u0001Industry/Software\u0001{}": 227,
+    "Company/Nordstern Bank AG\u0001IN_INDUSTRY\u0001Industry/FinTech\u0001{}": 33,
+    "Company/ParcelFox Logistics\u0001IN_INDUSTRY\u0001Industry/Logistics\u0001{}": 149,
+    "Company/Rhine Pay GmbH\u0001IN_INDUSTRY\u0001Industry/FinTech\u0001{}": 46,
+    "Company/Spree Analytics GmbH\u0001IN_INDUSTRY\u0001Industry/Software\u0001{}": 10,
+    "Company/Wattwagen Mobility GmbH\u0001IN_INDUSTRY\u0001Industry/Mobility\u0001{}": 208,
+    "Course/10 minutes to pandas\u0001TEACHES\u0001Skill/pandas\u0001{}": 462,
+    "Course/AWS Skill Builder\u0001TEACHES\u0001Skill/AWS\u0001{}": 491,
+    "Course/AWS Skill Builder\u0001TEACHES\u0001Skill/Redshift\u0001{}": 492,
+    "Course/Airflow 101_ Building your first workflow\u0001TEACHES\u0001Skill/Airflow\u0001{}": 476,
+    "Course/Airflow 101_ Building your first workflow\u0001TEACHES\u0001Skill/ETL\u0001{}": 477,
+    "Course/Apache Kafka Quickstart\u0001TEACHES\u0001Skill/Kafka\u0001{}": 486,
+    "Course/BigQuery documentation_ introduction\u0001TEACHES\u0001Skill/BigQuery\u0001{}": 487,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/Airflow\u0001{}": 479,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/BigQuery\u0001{}": 482,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/Docker\u0001{}": 483,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/ETL\u0001{}": 478,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/Kafka\u0001{}": 481,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/Spark\u0001{}": 480,
+    "Course/Data Engineering Zoomcamp\u0001TEACHES\u0001Skill/Terraform\u0001{}": 484,
+    "Course/Google Cloud Skills Boost\u0001TEACHES\u0001Skill/BigQuery\u0001{}": 490,
+    "Course/Google Cloud Skills Boost\u0001TEACHES\u0001Skill/GCP\u0001{}": 489,
+    "Course/Kaggle Learn_ Pandas\u0001TEACHES\u0001Skill/Python\u0001{}": 461,
+    "Course/Kaggle Learn_ Pandas\u0001TEACHES\u0001Skill/pandas\u0001{}": 460,
+    "Course/Kaggle Learn_ Python\u0001TEACHES\u0001Skill/Python\u0001{}": 459,
+    "Course/Looker documentation\u0001TEACHES\u0001Skill/Looker\u0001{}": 468,
+    "Course/Metabase Learn\u0001TEACHES\u0001Skill/KPI dashboards\u0001{}": 470,
+    "Course/Metabase Learn\u0001TEACHES\u0001Skill/Metabase\u0001{}": 469,
+    "Course/Microsoft Learn_ Azure training\u0001TEACHES\u0001Skill/Azure\u0001{}": 493,
+    "Course/Microsoft Learn_ Power BI\u0001TEACHES\u0001Skill/KPI dashboards\u0001{}": 467,
+    "Course/Microsoft Learn_ Power BI\u0001TEACHES\u0001Skill/Power BI\u0001{}": 466,
+    "Course/PostgreSQL official tutorial\u0001TEACHES\u0001Skill/PostgreSQL\u0001{}": 457,
+    "Course/PostgreSQL tutorial_ Window Functions\u0001TEACHES\u0001Skill/PostgreSQL\u0001{}": 456,
+    "Course/PostgreSQL tutorial_ Window Functions\u0001TEACHES\u0001Skill/SQL\u0001{}": 455,
+    "Course/R for Data Science (2e)\u0001TEACHES\u0001Skill/R\u0001{}": 463,
+    "Course/SQLBolt — interactive SQL lessons\u0001TEACHES\u0001Skill/SQL\u0001{}": 453,
+    "Course/Snowflake_ Tutorials to get started\u0001TEACHES\u0001Skill/Snowflake\u0001{}": 488,
+    "Course/Spark Quick Start\u0001TEACHES\u0001Skill/Spark\u0001{}": 485,
+    "Course/Storytelling with Data — blog\u0001TEACHES\u0001Skill/KPI dashboards\u0001{}": 471,
+    "Course/Tableau free training videos\u0001TEACHES\u0001Skill/KPI dashboards\u0001{}": 465,
+    "Course/Tableau free training videos\u0001TEACHES\u0001Skill/Tableau\u0001{}": 464,
+    "Course/The Python Tutorial\u0001TEACHES\u0001Skill/Python\u0001{}": 458,
+    "Course/ThoughtSpot (formerly Mode) SQL Tutorial\u0001TEACHES\u0001Skill/SQL\u0001{}": 454,
+    "Course/dbt Fundamentals\u0001TEACHES\u0001Skill/Data modeling\u0001{}": 473,
+    "Course/dbt Fundamentals\u0001TEACHES\u0001Skill/dbt\u0001{}": 472,
+    "Course/dbt docs_ Add data tests\u0001TEACHES\u0001Skill/Data quality\u0001{}": 474,
+    "Course/dbt docs_ Add data tests\u0001TEACHES\u0001Skill/dbt\u0001{}": 475,
+    "Insight/ins_11f41y\u0001ABOUT\u0001Topic/SQL window functions\u0001{}": 563,
+    "Insight/ins_11f41y\u0001SUPPORTED_BY\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 560,
+    "Insight/ins_11f41y\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 559,
+    "Insight/ins_11f41y\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 562,
+    "Insight/ins_11f41y\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 561,
+    "Insight/ins_1aoxgaf\u0001ABOUT\u0001Stage/technical\u0001{}": 558,
+    "Insight/ins_1aoxgaf\u0001SUPPORTED_BY\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 555,
+    "Insight/ins_1aoxgaf\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 554,
+    "Insight/ins_1aoxgaf\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 557,
+    "Insight/ins_1aoxgaf\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 556,
+    "Insight/ins_1arrtox\u0001ABOUT\u0001Industry/FinTech\u0001{}": 547,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)\u0001{}": 544,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)\u0001{}": 546,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)\u0001{}": 542,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)\u0001{}": 545,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)\u0001{}": 541,
+    "Insight/ins_1arrtox\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)\u0001{}": 543,
+    "Insight/ins_1cyqk83\u0001ABOUT\u0001Stage/ats_screening\u0001{}": 532,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)\u0001{}": 525,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)\u0001{}": 516,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/CleverCart AG — Marketing Analyst (2026-11-09)\u0001{}": 520,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)\u0001{}": 515,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)\u0001{}": 530,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14)\u0001{}": 518,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)\u0001{}": 526,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)\u0001{}": 529,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)\u0001{}": 522,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)\u0001{}": 517,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)\u0001{}": 528,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)\u0001{}": 521,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)\u0001{}": 524,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Siemens AG — Product Manager (2026-12-08)\u0001{}": 519,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)\u0001{}": 523,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)\u0001{}": 531,
+    "Insight/ins_1cyqk83\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)\u0001{}": 527,
+    "Insight/ins_1jvc3x3\u0001SUPPORTED_BY\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 565,
+    "Insight/ins_1jvc3x3\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 564,
+    "Insight/ins_1jvc3x3\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 567,
+    "Insight/ins_1jvc3x3\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 566,
+    "Insight/ins_1uf0jct\u0001ABOUT\u0001Industry/Software\u0001{}": 540,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)\u0001{}": 536,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)\u0001{}": 534,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)\u0001{}": 533,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)\u0001{}": 538,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)\u0001{}": 535,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)\u0001{}": 539,
+    "Insight/ins_1uf0jct\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)\u0001{}": 537,
+    "Insight/ins_7gm9eo\u0001ABOUT\u0001RoleFamily/Data & Analytics\u0001{}": 514,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)\u0001{}": 507,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)\u0001{}": 495,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/CleverCart AG — Marketing Analyst (2026-11-09)\u0001{}": 498,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)\u0001{}": 494,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)\u0001{}": 512,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 500,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14)\u0001{}": 497,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 499,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 502,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)\u0001{}": 508,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)\u0001{}": 511,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)\u0001{}": 504,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 501,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)\u0001{}": 496,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)\u0001{}": 510,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)\u0001{}": 503,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)\u0001{}": 506,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)\u0001{}": 505,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)\u0001{}": 513,
+    "Insight/ins_7gm9eo\u0001SUPPORTED_BY\u0001Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)\u0001{}": 509,
+    "Insight/ins_pew8z\u0001ABOUT\u0001Industry/Logistics\u0001{}": 553,
+    "Insight/ins_pew8z\u0001SUPPORTED_BY\u0001Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001{}": 550,
+    "Insight/ins_pew8z\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001{}": 549,
+    "Insight/ins_pew8z\u0001SUPPORTED_BY\u0001Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001{}": 552,
+    "Insight/ins_pew8z\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001{}": 551,
+    "Insight/ins_pew8z\u0001SUPPORTED_BY\u0001Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)\u0001{}": 548,
+    "InterviewStep/Alexander Thamm GmbH · HR Screen · app_prog_3_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 248,
+    "InterviewStep/Fleetwise Mobility · HR Screen · app_log_3_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 178,
+    "InterviewStep/Fleetwise Mobility · HR Screen · app_log_3_hr\u0001HAS_NOTE\u0001Note/Fleetwise Mobility · app_log_3_hr_interview\u0001{}": 179,
+    "InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 181,
+    "InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech\u0001HAS_NOTE\u0001Note/Fleetwise Mobility · app_log_3_tech_interview\u0001{}": 183,
+    "InterviewStep/Fleetwise Mobility · Technical Interview · app_log_3_tech\u0001HAS_NOTE\u0001Note/Fleetwise Mobility · app_log_3_tech_personal\u0001{}": 182,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_1_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 138,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_1_hr\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_1_hr_interview\u0001{}": 139,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_4_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 197,
+    "InterviewStep/Kranich Delivery GmbH · HR Screen · app_log_4_hr\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_4_hr_interview\u0001{}": 198,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 141,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_1_tech_interview\u0001{}": 143,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_1_tech\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_1_tech_personal\u0001{}": 142,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 200,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_4_tech_interview\u0001{}": 202,
+    "InterviewStep/Kranich Delivery GmbH · Technical Interview · app_log_4_tech\u0001HAS_NOTE\u0001Note/Kranich Delivery GmbH · app_log_4_tech_personal\u0001{}": 201,
+    "InterviewStep/Looker Labs Berlin · HR Screen · app_prog_2_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 236,
+    "InterviewStep/ParcelFox Logistics · HR Screen · app_log_2_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 158,
+    "InterviewStep/ParcelFox Logistics · HR Screen · app_log_2_hr\u0001HAS_NOTE\u0001Note/ParcelFox Logistics · app_log_2_hr_interview\u0001{}": 159,
+    "InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 161,
+    "InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech\u0001HAS_NOTE\u0001Note/ParcelFox Logistics · app_log_2_tech_interview\u0001{}": 163,
+    "InterviewStep/ParcelFox Logistics · Technical Interview · app_log_2_tech\u0001HAS_NOTE\u0001Note/ParcelFox Logistics · app_log_2_tech_personal\u0001{}": 162,
+    "InterviewStep/Wattwagen Mobility GmbH · HR Screen · app_prog_1_hr\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 218,
+    "InterviewStep/Wattwagen Mobility GmbH · Hiring Manager · app_prog_1_hm\u0001AT_STAGE\u0001Stage/hiring_manager\u0001{}": 223,
+    "InterviewStep/Wattwagen Mobility GmbH · Technical Interview · app_prog_1_tech\u0001AT_STAGE\u0001Stage/recruiter\u0001{}": 220,
+    "InterviewStep/Wattwagen Mobility GmbH · Technical Interview · app_prog_1_tech\u0001HAS_NOTE\u0001Note/Wattwagen Mobility GmbH · app_prog_1_tech_interview\u0001{}": 221,
+    "Job/Analytics Engineer\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 225,
+    "Job/Analytics Engineer\u0001POSTED_BY\u0001Company/Looker Labs Berlin\u0001{}": 226,
+    "Job/Analytics Engineer\u0001REQUIRES\u0001Skill/Looker\u0001{\"importance\":1}": 230,
+    "Job/Analytics Engineer\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 228,
+    "Job/Analytics Engineer\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 229,
+    "Job/Analytics Engineer — Elbe\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 333,
+    "Job/Analytics Engineer — Elbe\u0001POSTED_BY\u0001Company/Elbe Insights\u0001{}": 334,
+    "Job/Analytics Engineer — Elbe\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 336,
+    "Job/Analytics Engineer — Elbe\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 335,
+    "Job/Analytics Engineer — Elbe\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 337,
+    "Job/Analytics Engineer — ParcelFox\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 147,
+    "Job/Analytics Engineer — ParcelFox\u0001POSTED_BY\u0001Company/ParcelFox Logistics\u0001{}": 148,
+    "Job/Analytics Engineer — ParcelFox\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 151,
+    "Job/Analytics Engineer — ParcelFox\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 150,
+    "Job/Analytics Engineer — ParcelFox\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 152,
+    "Job/Analytics Engineer — Rhine Pay\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 44,
+    "Job/Analytics Engineer — Rhine Pay\u0001POSTED_BY\u0001Company/Rhine Pay GmbH\u0001{}": 45,
+    "Job/Analytics Engineer — Rhine Pay\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 48,
+    "Job/Analytics Engineer — Rhine Pay\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 47,
+    "Job/Analytics Engineer — Rhine Pay\u0001REQUIRES\u0001Skill/Snowflake\u0001{\"importance\":1}": 50,
+    "Job/Analytics Engineer — Rhine Pay\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 49,
+    "Job/Analytics Engineer — Spree\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 97,
+    "Job/Analytics Engineer — Spree\u0001POSTED_BY\u0001Company/Spree Analytics GmbH\u0001{}": 98,
+    "Job/Analytics Engineer — Spree\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 100,
+    "Job/Analytics Engineer — Spree\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 99,
+    "Job/Analytics Engineer — Spree\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 101,
+    "Job/BI Analyst — Nordstern\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 66,
+    "Job/BI Analyst — Nordstern\u0001POSTED_BY\u0001Company/Nordstern Bank AG\u0001{}": 67,
+    "Job/BI Analyst — Nordstern\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 69,
+    "Job/BI Analyst — Nordstern\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 68,
+    "Job/BI Analyst — Nordstern\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 70,
+    "Job/BI Analyst — Rhine Pay\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 117,
+    "Job/BI Analyst — Rhine Pay\u0001POSTED_BY\u0001Company/Rhine Pay GmbH\u0001{}": 118,
+    "Job/BI Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 120,
+    "Job/BI Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 119,
+    "Job/BI Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 121,
+    "Job/BI Developer — Bytewald\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 281,
+    "Job/BI Developer — Bytewald\u0001POSTED_BY\u0001Company/Bytewald Software\u0001{}": 282,
+    "Job/BI Developer — Bytewald\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 284,
+    "Job/BI Developer — Bytewald\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 283,
+    "Job/BI Developer — Bytewald\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 285,
+    "Job/Data Analyst — Bytewald\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 76,
+    "Job/Data Analyst — Bytewald\u0001POSTED_BY\u0001Company/Bytewald Software\u0001{}": 77,
+    "Job/Data Analyst — Bytewald\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 80,
+    "Job/Data Analyst — Bytewald\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 79,
+    "Job/Data Analyst — Bytewald\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 81,
+    "Job/Data Analyst — Fleetwise Logistics\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 167,
+    "Job/Data Analyst — Fleetwise Logistics\u0001POSTED_BY\u0001Company/Fleetwise Mobility\u0001{}": 168,
+    "Job/Data Analyst — Fleetwise Logistics\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 171,
+    "Job/Data Analyst — Fleetwise Logistics\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 170,
+    "Job/Data Analyst — Fleetwise Logistics\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 172,
+    "Job/Data Analyst — Grünstrom\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 270,
+    "Job/Data Analyst — Grünstrom\u0001POSTED_BY\u0001Company/Grünstrom Energy\u0001{}": 271,
+    "Job/Data Analyst — Grünstrom\u0001REQUIRES\u0001Skill/Energy forecasting\u0001{\"importance\":1}": 274,
+    "Job/Data Analyst — Grünstrom\u0001REQUIRES\u0001Skill/Grid modelling\u0001{\"importance\":1}": 275,
+    "Job/Data Analyst — Grünstrom\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 273,
+    "Job/Data Analyst — Looker Labs\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 343,
+    "Job/Data Analyst — Looker Labs\u0001POSTED_BY\u0001Company/Looker Labs Berlin\u0001{}": 344,
+    "Job/Data Analyst — Looker Labs\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 346,
+    "Job/Data Analyst — Looker Labs\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 345,
+    "Job/Data Analyst — Looker Labs\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 347,
+    "Job/Data Analyst — Nordstern\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 31,
+    "Job/Data Analyst — Nordstern\u0001POSTED_BY\u0001Company/Nordstern Bank AG\u0001{}": 32,
+    "Job/Data Analyst — Nordstern\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 35,
+    "Job/Data Analyst — Nordstern\u0001REQUIRES\u0001Skill/SAS\u0001{\"importance\":1}": 38,
+    "Job/Data Analyst — Nordstern\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 34,
+    "Job/Data Analyst — Nordstern\u0001REQUIRES\u0001Skill/Snowflake\u0001{\"importance\":1}": 37,
+    "Job/Data Analyst — Nordstern\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 36,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001DUPLICATE_OF\u0001Job/Data Analyst — ParcelFox (Sep)\u0001{}": 432,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 307,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001POSTED_BY\u0001Company/ParcelFox Logistics\u0001{}": 308,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 310,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 309,
+    "Job/Data Analyst — ParcelFox (Nov repost)\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 311,
+    "Job/Data Analyst — ParcelFox (Sep)\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 297,
+    "Job/Data Analyst — ParcelFox (Sep)\u0001POSTED_BY\u0001Company/ParcelFox Logistics\u0001{}": 298,
+    "Job/Data Analyst — ParcelFox (Sep)\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 300,
+    "Job/Data Analyst — ParcelFox (Sep)\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 299,
+    "Job/Data Analyst — ParcelFox (Sep)\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 301,
+    "Job/Data Analyst — Rhine Pay\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 87,
+    "Job/Data Analyst — Rhine Pay\u0001POSTED_BY\u0001Company/Rhine Pay GmbH\u0001{}": 88,
+    "Job/Data Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 90,
+    "Job/Data Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 89,
+    "Job/Data Analyst — Rhine Pay\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 91,
+    "Job/Data Analyst — Spree\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 8,
+    "Job/Data Analyst — Spree\u0001POSTED_BY\u0001Company/Spree Analytics GmbH\u0001{}": 9,
+    "Job/Data Analyst — Spree\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 12,
+    "Job/Data Analyst — Spree\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 11,
+    "Job/Data Analyst — Spree\u0001REQUIRES\u0001Skill/Snowflake\u0001{\"importance\":1}": 13,
+    "Job/Data Analyst — Spree\u0001REQUIRES\u0001Skill/Tableau\u0001{\"importance\":1}": 14,
+    "Job/Data Engineer — Elbe\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 289,
+    "Job/Data Engineer — Elbe\u0001POSTED_BY\u0001Company/Elbe Insights\u0001{}": 290,
+    "Job/Data Engineer — Elbe\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 292,
+    "Job/Data Engineer — Elbe\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 291,
+    "Job/Data Engineer — Elbe\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 293,
+    "Job/Growth Analyst — CleverCart\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 351,
+    "Job/Growth Analyst — CleverCart\u0001POSTED_BY\u0001Company/CleverCart AG\u0001{}": 352,
+    "Job/Growth Analyst — CleverCart\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 354,
+    "Job/Growth Analyst — CleverCart\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 353,
+    "Job/Growth Analyst — CleverCart\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 355,
+    "Job/Junior Data Analyst — Elbe\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 20,
+    "Job/Junior Data Analyst — Elbe\u0001POSTED_BY\u0001Company/Elbe Insights\u0001{}": 21,
+    "Job/Junior Data Analyst — Elbe\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 24,
+    "Job/Junior Data Analyst — Elbe\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 23,
+    "Job/Junior Data Analyst — Elbe\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 25,
+    "Job/Marketing Analyst\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 249,
+    "Job/Marketing Analyst\u0001POSTED_BY\u0001Company/CleverCart AG\u0001{}": 250,
+    "Job/Marketing Analyst\u0001REQUIRES\u0001Skill/Campaign management\u0001{\"importance\":1}": 254,
+    "Job/Marketing Analyst\u0001REQUIRES\u0001Skill/Excel\u0001{\"importance\":1}": 252,
+    "Job/Marketing Analyst\u0001REQUIRES\u0001Skill/SEO\u0001{\"importance\":1}": 253,
+    "Job/Product Analyst — Bytewald\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 323,
+    "Job/Product Analyst — Bytewald\u0001POSTED_BY\u0001Company/Bytewald Software\u0001{}": 324,
+    "Job/Product Analyst — Bytewald\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 326,
+    "Job/Product Analyst — Bytewald\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 325,
+    "Job/Product Analyst — Bytewald\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 327,
+    "Job/Product Analyst — Kranich Logistics\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 187,
+    "Job/Product Analyst — Kranich Logistics\u0001POSTED_BY\u0001Company/Kranich Delivery GmbH\u0001{}": 188,
+    "Job/Product Analyst — Kranich Logistics\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 190,
+    "Job/Product Analyst — Kranich Logistics\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 189,
+    "Job/Product Analyst — Kranich Logistics\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 191,
+    "Job/Product Analyst — Nordstern\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 107,
+    "Job/Product Analyst — Nordstern\u0001POSTED_BY\u0001Company/Nordstern Bank AG\u0001{}": 108,
+    "Job/Product Analyst — Nordstern\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 110,
+    "Job/Product Analyst — Nordstern\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 109,
+    "Job/Product Analyst — Nordstern\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 111,
+    "Job/Product Analyst — Spree\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 56,
+    "Job/Product Analyst — Spree\u0001POSTED_BY\u0001Company/Spree Analytics GmbH\u0001{}": 57,
+    "Job/Product Analyst — Spree\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 59,
+    "Job/Product Analyst — Spree\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 58,
+    "Job/Product Analyst — Spree\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 60,
+    "Job/Product Analyst — Wattwagen\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 315,
+    "Job/Product Analyst — Wattwagen\u0001POSTED_BY\u0001Company/Wattwagen Mobility GmbH\u0001{}": 316,
+    "Job/Product Analyst — Wattwagen\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 318,
+    "Job/Product Analyst — Wattwagen\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 317,
+    "Job/Product Analyst — Wattwagen\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 319,
+    "Job/Product Manager\u0001OF_ROLE\u0001RoleFamily/Product\u0001{}": 260,
+    "Job/Product Manager\u0001POSTED_BY\u0001Company/Siemens AG\u0001{}": 261,
+    "Job/Product Manager\u0001REQUIRES\u0001Skill/Product analytics\u0001{\"importance\":1}": 262,
+    "Job/Product Manager\u0001REQUIRES\u0001Skill/Product discovery\u0001{\"importance\":1}": 264,
+    "Job/Product Manager\u0001REQUIRES\u0001Skill/Roadmap planning\u0001{\"importance\":1}": 263,
+    "Job/Senior Data Analyst — Kranich\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 127,
+    "Job/Senior Data Analyst — Kranich\u0001POSTED_BY\u0001Company/Kranich Delivery GmbH\u0001{}": 128,
+    "Job/Senior Data Analyst — Kranich\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 131,
+    "Job/Senior Data Analyst — Kranich\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 130,
+    "Job/Senior Data Analyst — Kranich\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 132,
+    "Job/Senior Data Analyst — Wattwagen\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 206,
+    "Job/Senior Data Analyst — Wattwagen\u0001POSTED_BY\u0001Company/Wattwagen Mobility GmbH\u0001{}": 207,
+    "Job/Senior Data Analyst — Wattwagen\u0001REQUIRES\u0001Skill/BigQuery\u0001{\"importance\":1}": 212,
+    "Job/Senior Data Analyst — Wattwagen\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 210,
+    "Job/Senior Data Analyst — Wattwagen\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 209,
+    "Job/Senior Data Analyst — Wattwagen\u0001REQUIRES\u0001Skill/dbt\u0001{\"importance\":1}": 211,
+    "Job/Senior/ Staff Product Analyst\u0001OF_ROLE\u0001RoleFamily/Data & Analytics\u0001{}": 237,
+    "Job/Senior/ Staff Product Analyst\u0001POSTED_BY\u0001Company/Alexander Thamm GmbH\u0001{}": 238,
+    "Job/Senior/ Staff Product Analyst\u0001REQUIRES\u0001Skill/Product analytics\u0001{\"importance\":1}": 242,
+    "Job/Senior/ Staff Product Analyst\u0001REQUIRES\u0001Skill/Python\u0001{\"importance\":1}": 241,
+    "Job/Senior/ Staff Product Analyst\u0001REQUIRES\u0001Skill/SQL\u0001{\"importance\":1}": 240,
+    "Note/Fleetwise Mobility · app_log_3_tech_interview\u0001MENTIONS\u0001Topic/SQL window functions\u0001{}": 428,
+    "Note/Kranich Delivery GmbH · app_log_1_tech_interview\u0001MENTIONS\u0001Topic/SQL window functions\u0001{}": 424,
+    "Note/Kranich Delivery GmbH · app_log_4_tech_interview\u0001MENTIONS\u0001Topic/SQL window functions\u0001{}": 430,
+    "Note/ParcelFox Logistics · app_log_2_tech_interview\u0001MENTIONS\u0001Topic/SQL window functions\u0001{}": 426,
+    "Rejection/Bytewald Software — Data Analyst — Bytewald (2026-10-11)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 86,
+    "Rejection/Bytewald Software — Product Analyst — Bytewald (2026-11-22)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 332,
+    "Rejection/CleverCart AG — Marketing Analyst (2026-11-09)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 259,
+    "Rejection/Elbe Insights — Analytics Engineer — Elbe (2026-11-24)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 342,
+    "Rejection/Elbe Insights — Junior Data Analyst — Elbe (2026-09-12)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 30,
+    "Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001AT_STAGE\u0001Stage/technical\u0001{}": 185,
+    "Rejection/Fleetwise Mobility — Data Analyst — Fleetwise Logistics (2026-11-12)\u0001POINTS_TO\u0001Topic/SQL window functions\u0001{}": 429,
+    "Rejection/Grünstrom Energy — Data Analyst — Grünstrom (2026-11-14)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 280,
+    "Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001AT_STAGE\u0001Stage/technical\u0001{}": 204,
+    "Rejection/Kranich Delivery GmbH — Product Analyst — Kranich Logistics (2026-11-20)\u0001POINTS_TO\u0001Topic/SQL window functions\u0001{}": 431,
+    "Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001AT_STAGE\u0001Stage/technical\u0001{}": 145,
+    "Rejection/Kranich Delivery GmbH — Senior Data Analyst — Kranich (2026-10-28)\u0001POINTS_TO\u0001Topic/SQL window functions\u0001{}": 425,
+    "Rejection/Nordstern Bank AG — BI Analyst — Nordstern (2026-10-07)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 75,
+    "Rejection/Nordstern Bank AG — Data Analyst — Nordstern (2026-09-18)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 43,
+    "Rejection/Nordstern Bank AG — Product Analyst — Nordstern (2026-11-13)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 116,
+    "Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001AT_STAGE\u0001Stage/technical\u0001{}": 165,
+    "Rejection/ParcelFox Logistics — Analytics Engineer — ParcelFox (2026-11-05)\u0001POINTS_TO\u0001Topic/SQL window functions\u0001{}": 427,
+    "Rejection/ParcelFox Logistics — Data Analyst — ParcelFox (Sep) (2026-09-10)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 306,
+    "Rejection/Rhine Pay GmbH — Analytics Engineer — Rhine Pay (2026-09-21)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 55,
+    "Rejection/Rhine Pay GmbH — BI Analyst — Rhine Pay (2026-11-18)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 126,
+    "Rejection/Rhine Pay GmbH — Data Analyst — Rhine Pay (2026-10-15)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 96,
+    "Rejection/Siemens AG — Product Manager (2026-12-08)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 269,
+    "Rejection/Spree Analytics GmbH — Analytics Engineer — Spree (2026-11-09)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 106,
+    "Rejection/Spree Analytics GmbH — Data Analyst — Spree (2026-09-08)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 19,
+    "Rejection/Spree Analytics GmbH — Product Analyst — Spree (2026-09-27)\u0001AT_STAGE\u0001Stage/ats_screening\u0001{}": 65,
+    "Reply/Mira reply 1\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 434,
+    "Reply/Mira reply 10\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 452,
+    "Reply/Mira reply 2\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 436,
+    "Reply/Mira reply 3\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 438,
+    "Reply/Mira reply 4\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 440,
+    "Reply/Mira reply 5\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 442,
+    "Reply/Mira reply 6\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 444,
+    "Reply/Mira reply 7\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 446,
+    "Reply/Mira reply 8\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 448,
+    "Reply/Mira reply 9\u0001SHOWS\u0001Weakness/gap_no-metrics-in-answers\u0001{}": 450,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Alexander Thamm GmbH — Senior/ Staff Product Analyst\u0001{}": 243,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Bytewald Software — BI Developer — Bytewald\u0001{}": 286,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Bytewald Software — Data Analyst — Bytewald\u0001{}": 82,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Bytewald Software — Product Analyst — Bytewald\u0001{}": 328,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/CleverCart AG — Growth Analyst — CleverCart\u0001{}": 356,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/CleverCart AG — Marketing Analyst\u0001{}": 255,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Elbe Insights — Analytics Engineer — Elbe\u0001{}": 338,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Elbe Insights — Data Engineer — Elbe\u0001{}": 294,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Elbe Insights — Junior Data Analyst — Elbe\u0001{}": 26,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Fleetwise Mobility — Data Analyst — Fleetwise Logistics\u0001{}": 173,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Grünstrom Energy — Data Analyst — Grünstrom\u0001{}": 276,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Kranich Delivery GmbH — Product Analyst — Kranich Logistics\u0001{}": 192,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Kranich Delivery GmbH — Senior Data Analyst — Kranich\u0001{}": 133,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Looker Labs Berlin — Analytics Engineer\u0001{}": 231,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Looker Labs Berlin — Data Analyst — Looker Labs\u0001{}": 348,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Nordstern Bank AG — BI Analyst — Nordstern\u0001{}": 71,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Nordstern Bank AG — Data Analyst — Nordstern\u0001{}": 39,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Nordstern Bank AG — Product Analyst — Nordstern\u0001{}": 112,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/ParcelFox Logistics — Analytics Engineer — ParcelFox\u0001{}": 153,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/ParcelFox Logistics — Data Analyst — ParcelFox (Nov repost)\u0001{}": 312,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/ParcelFox Logistics — Data Analyst — ParcelFox (Sep)\u0001{}": 302,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Rhine Pay GmbH — Analytics Engineer — Rhine Pay\u0001{}": 51,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Rhine Pay GmbH — BI Analyst — Rhine Pay\u0001{}": 122,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Rhine Pay GmbH — Data Analyst — Rhine Pay\u0001{}": 92,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Siemens AG — Product Manager\u0001{}": 265,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Spree Analytics GmbH — Analytics Engineer — Spree\u0001{}": 102,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Spree Analytics GmbH — Data Analyst — Spree\u0001{}": 15,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Spree Analytics GmbH — Product Analyst — Spree\u0001{}": 61,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Wattwagen Mobility GmbH — Product Analyst — Wattwagen\u0001{}": 320,
+    "User/Mira Beispiel\u0001APPLIED_TO\u0001Application/Wattwagen Mobility GmbH — Senior Data Analyst — Wattwagen\u0001{}": 213,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/Airflow\u0001{\"level\":2}": 5,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/BigQuery\u0001{\"level\":3}": 4,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/Looker\u0001{\"level\":2}": 6,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/Python\u0001{\"level\":3}": 2,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/SQL\u0001{\"level\":3}": 1,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/dbt\u0001{\"level\":2}": 3,
+    "User/Mira Beispiel\u0001HAS_SKILL\u0001Skill/pandas\u0001{\"level\":3}": 7,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 1\u0001{}": 433,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 10\u0001{}": 451,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 2\u0001{}": 435,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 3\u0001{}": 437,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 4\u0001{}": 439,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 5\u0001{}": 441,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 6\u0001{}": 443,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 7\u0001{}": 445,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 8\u0001{}": 447,
+    "User/Mira Beispiel\u0001WROTE\u0001Reply/Mira reply 9\u0001{}": 449
+  }
+}

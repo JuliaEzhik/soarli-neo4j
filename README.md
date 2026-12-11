@@ -98,6 +98,16 @@ flowchart TB
 
 ## Relate — local shared memory
 
+### Persisted demo graph
+
+The fictional Mira Beispiel demo graph is stored in the repo as `relate-store/` (markdown files + `relate-store/.relate/manifest.json` and `schema/schema.cypher`). The manifest is committed so a fresh clone can open the store with Relate without re-seeding. Real user graphs stay in browser OPFS (`opfs://soarli`) and are never committed — they survive closing the app; **Settings → Local graph + demo tracker → Storage** shows “On this device (OPFS)”.
+
+```bash
+relate query 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n ORDER BY n DESC' -d ./relate-store
+relate query 'MATCH (i:Insight) RETURN i.level, i.evidenceCount, i.text ORDER BY i.evidenceCount DESC' -d ./relate-store
+relate query 'MATCH (i:Insight)-[:SUPPORTED_BY]->(r:Rejection) RETURN count(r) AS links' -d ./relate-store
+```
+
 ## How it uses Relate
 
 - **Mode:** directory. The demo graph is committed as the markdown directory `relate-store/`. In the browser, the app keeps each user's graph in persistent browser storage (OPFS, `opfs://soarli`) and falls back to memory only if OPFS can't be opened.
@@ -136,7 +146,7 @@ flowchart LR
 ```bash
 npm install --legacy-peer-deps
 npm run seed:relate          # Mira demo → ./relate-store (markdown vault)
-npx relate query ./relate-store "MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10"
+relate query 'MATCH (i:Insight) RETURN i.level, i.text, i.evidenceCount LIMIT 10' -d ./relate-store
 npm run relate:copy-wasm     # optional public/ copy; Vite also loads @relate/relate-wasm
 npm run dev:local            # Settings → Load demo data → My applications + OPFS graph
 ```

@@ -11,7 +11,7 @@
 | 0:35 | Soarli chat: **“What went wrong?”** → Agent trace **read from graph** · evidence levels, no invented reason. |
 | 0:55 | **“Where should I focus?”** → stage counts by industry / role. |
 | 1:10 | **Learn next** → courses under Patterns. Caption: notes & insights stay on-device (OPFS); Delete my graph never touches Firestore. |
-| 1:30 | Optional: `npx relate query ./relate-store "MATCH (i:Insight) RETURN i.level, i.evidenceCount"` |
+| 1:30 | Optional: `relate query 'MATCH (i:Insight) RETURN i.level, i.evidenceCount' -d ./relate-store` — show `relate-store/` on GitHub, e.g. `Insight/ins_pew8z.md` with its `SUPPORTED_BY` links. |
 
 ---
 

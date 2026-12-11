@@ -17,10 +17,15 @@ apps/extension/release/
 
 # Relate: never commit live user graphs or lock/WAL noise.
 # Demo seed markdown under relate-store/ is committed intentionally (hackathon).
+# Keep the demo manifest + schema so a fresh clone can open relate-store/ with Relate.
 *.rl
 **/.relate.lock
 **/.relate.writer
-relate-store/.relate/
+relate-store/.relate/*
+!relate-store/.relate/manifest.json
+!relate-store/.relate/schema/
+relate-store/.relate/schema/*
+!relate-store/.relate/schema/schema.cypher
 # Copied by `npm run relate:copy-wasm` (optional; Vite also loads from node_modules).
 apps/web/public/relate/
 

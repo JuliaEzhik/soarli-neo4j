@@ -6,8 +6,8 @@ import { normalizeSkill } from "../skills.ts";
 import { skillId } from "./ids.ts";
 import type { GapKind, LearningResourceDoc, WeaknessDoc } from "./model.ts";
 import { formatLengthHint, type TipPreferences } from "./optimizer.ts";
-import catalogJson from "./resources.json";
-import verifiedJson from "./resources.verified.json";
+import catalogJson from "./resources.json" with { type: "json" };
+import verifiedJson from "./resources.verified.json" with { type: "json" };
 import { distinctApplicationCount, levelForWeakness } from "./weaknessEvidence.ts";
 
 export type ResourceFormat = LearningResourceDoc["format"];
